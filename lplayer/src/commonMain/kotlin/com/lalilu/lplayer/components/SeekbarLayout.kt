@@ -44,6 +44,7 @@ import com.lalilu.RemixIcon
 import com.lalilu.lplayer.extensions.AccumulatedValue
 import com.skydoves.compose.stability.runtime.TraceRecomposition
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -118,10 +119,7 @@ fun SeekbarLayout(
         )
     }
 
-    BoxWithConstraints(
-        modifier = modifier
-    ) {
-        val boxSize = constraints
+    Box(modifier = modifier) {
         val haptic = LocalHapticFeedback.current
         val density = LocalDensity.current
         val scope = rememberCoroutineScope()
@@ -129,8 +127,6 @@ fun SeekbarLayout(
         val seekbarHeight = remember { 56.dp }
 
         val gesture = remember { SeekbarGestureState() }
-        // 每次重组都刷新宽度，手势回调里读到的是当前尺寸而不是首次组合时的尺寸。
-        gesture.width = boxSize.maxWidth.toFloat()
 
         val switchMode = remember { mutableStateOf(false) }
         val switchModeX = remember { mutableFloatStateOf(0f) }
@@ -282,6 +278,7 @@ fun SeekbarLayout(
                         awaitPointerEventScope {
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
+                                gesture.width = size.width.toFloat()
 
                                 when (event.type) {
                                     PointerEventType.Press -> {
@@ -794,17 +791,18 @@ private fun Long.durationToTime(): String {
     val hour = this / 3600000
     val minute = this / 60000 % 60
     val second = this / 1000 % 60
-    return timeToString(hour, minute, second)
-}
 
-fun timeToString(hour: Number, minute: Number, second: Number): String {
-    val hourText = hour.toLong().coerceAtLeast(0).let { if (it >= 10) it.toString() else "0$it" }
-    val minuteText =
-        minute.toLong().coerceAtLeast(0).let { if (it >= 10) it.toString() else "0$it" }
-    val secondText =
-        second.toLong().coerceAtLeast(0).let { if (it >= 10) it.toString() else "0$it" }
+    val hourText = hour
+        .coerceAtLeast(0)
+        .let { if (it >= 10) it.toString() else "0$it" }
+    val minuteText = minute
+        .coerceAtLeast(0)
+        .let { if (it >= 10) it.toString() else "0$it" }
+    val secondText = second
+        .coerceAtLeast(0)
+        .let { if (it >= 10) it.toString() else "0$it" }
 
-    return if (hour.toLong() > 0L) "$hourText:$minuteText:$secondText"
+    return if (hour > 0L) "$hourText:$minuteText:$secondText"
     else "$minuteText:$secondText"
 }
 
@@ -815,28 +813,9 @@ private fun durationToText(
     val durationText = remember { mutableStateOf(duration().durationToTime()) }
 
     LaunchedEffect(Unit) {
-        var lastTime = -1L
-        var hour = 0
-        var minute = 0
-        var second = 0
-
         snapshotFlow { duration() }
-            .onEach { timeValue ->
-                if (timeValue / 1000L != lastTime) {
-                    val hourTemp = (timeValue / 3600000).toInt()
-                    val minuteTemp = (timeValue / 60000 % 60).toInt()
-                    val secondTemp = (timeValue / 1000 % 60).toInt()
-
-                    if (hourTemp != hour || minuteTemp != minute || secondTemp != second) {
-                        hour = hourTemp
-                        minute = minuteTemp
-                        second = secondTemp
-
-                        durationText.value = timeToString(hour, minute, second)
-                    }
-                }
-                lastTime = timeValue / 1000L
-            }
+            .distinctUntilChangedBy { it / 1000L }
+            .onEach { durationText.value = it.durationToTime() }
             .launchIn(this)
     }
 
