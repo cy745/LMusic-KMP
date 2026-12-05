@@ -94,8 +94,7 @@ data object FontsScreen : Screen, ScreenInfoFactory, ScreenActionFactory, Screen
                 onAction = {
                     scope.launch {
                         val file = FileKit.openFilePicker(
-                            type = FileKitType.File("ttf", "otf", "woff2"),
-                            title = "选择字体文件"
+                            type = FileKitType.File("ttf", "otf", "woff2")
                         ) ?: return@launch
 
                         try {

@@ -35,7 +35,6 @@ import com.lalilu.animated
 import com.lalilu.extensions.LocalToaster
 import com.lalilu.preview.preview
 
-@OptIn(ExperimentalGridApi::class)
 @Composable
 fun MetadataInfos(
     modifier: Modifier,

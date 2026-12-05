@@ -33,7 +33,6 @@ import org.koin.core.annotation.Single
 @Named("history_panel")
 @Single
 class HistoryPanel : LazyGridContent {
-    @OptIn(ExperimentalGridApi::class)
     @Composable
     override fun register(): LazyGridScope.() -> Unit {
         val scope = rememberCoroutineScope()

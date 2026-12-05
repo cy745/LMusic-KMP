@@ -66,6 +66,12 @@ fun KotlinMultiplatformExtension.setupMultiplatform(
             iosSimulatorArm64()
         ).setupIosTarget()
     }
+
+    // Kotlin/Native 桌面目标（compose-desktop-native）。默认关闭，
+    // 用 -Plalilu.enable.native.desktop=true 或写进 local.properties 打开。
+    if (project.enableNativeDesktop) {
+        mingwX64()
+    }
 }
 
 /**

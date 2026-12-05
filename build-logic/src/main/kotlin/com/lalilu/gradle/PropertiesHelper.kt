@@ -4,6 +4,7 @@ import org.gradle.api.Project
 import java.util.Properties
 
 private const val DISABLE_IOS_TARGETS = "lalilu.disable.ios.targets"
+private const val ENABLE_NATIVE_DESKTOP = "lalilu.enable.native.desktop"
 
 internal val Project.localProperties: Map<String, Any?>
     get() = rootProject.file("local.properties")
@@ -19,6 +20,16 @@ private inline fun <reified T> Project.getFromProperties(key: String, elseValue:
 
 internal val Project.disableIosTargets: Boolean
     get() = getFromProperties(DISABLE_IOS_TARGETS) { false }
+
+/**
+ * 是否开启 Kotlin/Native 桌面目标（Windows 上的 mingwX64）。
+ *
+ * 迁移到 compose-desktop-native 期间默认关闭：打开后所有走 setupMultiplatform
+ * 的模块都会多一个 native 目标，未完成的模块会编译失败，正常的 android/jvm
+ * /wasm/iOS 构建不受影响。
+ */
+internal val Project.enableNativeDesktop: Boolean
+    get() = getFromProperties(ENABLE_NATIVE_DESKTOP) { false }
 
 private inline fun <reified T> Map<String, Any?>.safeGet(
     key: String, elseValue: () -> T
