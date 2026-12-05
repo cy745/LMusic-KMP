@@ -24,6 +24,13 @@ fun KotlinTarget.kspDependencies(block: KspDependencies.() -> Unit) {
     }
 }
 
+/**
+ * 给所有支持 KSP 的目标挂上处理器。
+ *
+ * Kotlin/Native 目标（mingwX64 等）会被跳过：KSP 不支持 native，
+ * 硬挂上去只会得到一个 `FileNotFoundException: .../kspCaches/mingwX64/...`。
+ * native 端的代码生成需要另找办法（见 docs/desktop-native-migration.md）。
+ */
 fun KotlinMultiplatformExtension.kspDependenciesForAllTargets(block: KspDependencies.() -> Unit) {
     targets.configureEach {
         if (targetName != "metadata") {
@@ -31,6 +38,10 @@ fun KotlinMultiplatformExtension.kspDependenciesForAllTargets(block: KspDependen
         }
     }
 }
+
+/** KSP 目前只支持 JVM / JS / wasm，没有 Kotlin/Native 后端。 */
+private val KotlinTarget.isKspUnsupportedTarget: Boolean
+    get() = this is org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
 fun KotlinMultiplatformExtension.commonMainKspDependencies(
     block: KspDependencies.() -> Unit,

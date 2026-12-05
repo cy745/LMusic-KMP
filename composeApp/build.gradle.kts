@@ -10,6 +10,8 @@ plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
+    // 把 official 坐标在 native desktop 目标上换成端口发布的 klib，并产出 mingwX64 可执行文件
+    id("com.bitsycore.compose-desktop-native.bridge")
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.ksp)
@@ -120,6 +122,12 @@ kotlin {
         findByName("webMain")?.dependsOn(roomMain)
         findByName("iosMain")?.dependsOn(roomMain)
 
+        mingwX64Main.dependencies {
+            // Ktor 在 Windows 原生的 HTTP 引擎（基于 WinHTTP）
+            implementation("io.ktor:ktor-client-winhttp:" + libs.versions.ktor.get())
+            // 端口的原生窗口壳（SDL3 + Skia）
+            implementation("com.bitsycore.compose:desktop-native-window:" + composeDesktopNative.version)
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
@@ -207,5 +215,12 @@ compose.desktop {
                 iconFile.set(project.layout.projectDirectory.file("src/main/resources/icons/icon-windows.ico"))
             }
         }
+    }
+}
+// Windows 原生桌面端（mingwX64）：SDL3 + Skia，无 JVM。
+// 由 com.bitsycore.compose-desktop-native.bridge 插件提供，产出可执行文件。
+compose.desktop {
+    native {
+        entryPoint = "com.lalilu.lmusic.main"
     }
 }
