@@ -1,0 +1,15 @@
+CREATE TABLE playlist (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    mediaIds TEXT NOT NULL,
+    createTime INTEGER NOT NULL
+);
+
+selectAll:
+SELECT * FROM playlist;
+
+insertOne:
+INSERT OR REPLACE INTO playlist(id, title, mediaIds, createTime) VALUES (?, ?, ?, ?);
+
+deleteAll:
+DELETE FROM playlist;
