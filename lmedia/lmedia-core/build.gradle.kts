@@ -67,14 +67,24 @@ kotlin {
 
         // 网络门控：konnection 只有 android / ios / jvm 变体，因此依赖与实现都放在非 Web 源集，
         // 避免把"没有 wasm 变体"的依赖带进 commonMain 打挂 Web 编译。
-        nonWebMain.dependencies {
+        val konnectionMain by creating {
+            dependsOn(nonWebMain)
+        }
+        konnectionMain.dependencies {
             implementation(libs.konnection)
         }
+        androidMain.get().dependsOn(konnectionMain)
+        jvmMain.get().dependsOn(konnectionMain)
+        // iOS 目标在 Windows 上会被关掉，用 findByName 兜底
+        findByName("iosMain")?.dependsOn(konnectionMain)
 
         commonMain.dependencies {
             api(project(":lmedia:lmedia-domain"))
             api(project(":common"))
             api(libs.compose.ui)
+            // 显式声明 ui-graphics：native 目标的 compose.ui klib 不带这个传递依赖，
+            // 会导致 common metadata 编译时访问不到 androidx.compose.ui.graphics.painter
+            api(libs.compose.ui.graphics)
             api(libs.compose.resources)
             api(libs.koin.core)
             api(libs.koin.annotations)
