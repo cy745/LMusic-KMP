@@ -13,38 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package com.lalilu.lfont.store
 
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.io.files.Path
 
 actual fun createFontFileStore(): FontFileStore = InMemoryFontFileStore()
 
 internal actual fun fontFileRoot(): Path = Path("lfont")
-
-/**
- * wasm 端的内存兜底实现；IndexedDB 持久化在后续阶段接入。
- */
-class InMemoryFontFileStore : FontFileStore {
-
-    private val mutex = Mutex()
-    private val files = LinkedHashMap<String, ByteArray>()
-
-    override suspend fun save(fileName: String, bytes: ByteArray): Result<Unit> = mutex.withLock {
-        runCatching { files[fileName] = bytes }
-    }
-
-    override suspend fun read(fileName: String): ByteArray? = mutex.withLock {
-        files[fileName]
-    }
-
-    override suspend fun delete(fileName: String): Result<Unit> = mutex.withLock {
-        runCatching { files.remove(fileName); Unit }
-    }
-
-    override suspend fun list(): List<Pair<String, Long>> = mutex.withLock {
-        files.map { it.key to it.value.size.toLong() }
-    }
-}

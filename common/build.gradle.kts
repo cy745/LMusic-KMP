@@ -42,8 +42,7 @@ kotlin {
             api(libs.ktorfit)
             api(kotlincrypto.hash.md)
             api(libs.diff.utils)
-            api(libs.room3.common)
-            api(libs.paging.common)
+                    api(libs.paging.common)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

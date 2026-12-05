@@ -102,11 +102,24 @@ kotlin {
             implementation(libs.compose.ui.backhandler)
             implementation(libs.compose.resources)
             implementation(libs.compose.preview)
-            implementation(libs.room3.paging)
 
             implementation(libs.filekit.dialogs)
             // filekit-dialogs-compose 没有 mingwX64 变体，且本模块未使用
         }
+        // Room 的 @Database 与迁移只存在于有 room3 制品的目标上；
+        // mingwX64Main 用纯内存实现替代（见 docs/desktop-native-migration.md 第二十七节）。
+        val roomMain by creating {
+            dependsOn(getByName("commonMain"))
+        }
+        roomMain.dependencies {
+            implementation(libs.room3.runtime)
+            implementation(libs.room3.paging)
+        }
+        getByName("androidMain").dependsOn(roomMain)
+        getByName("jvmMain").dependsOn(roomMain)
+        findByName("webMain")?.dependsOn(roomMain)
+        findByName("iosMain")?.dependsOn(roomMain)
+
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)

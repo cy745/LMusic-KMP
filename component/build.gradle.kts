@@ -64,7 +64,6 @@ kotlin {
                 api(libs.remixicon.kmp)
                 api(libs.paging.compose)
 
-                api(libs.room3.runtime)
             }
         }
         val commonTest by getting {
