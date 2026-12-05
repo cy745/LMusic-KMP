@@ -34,6 +34,19 @@ kotlin {
     setupKoin()
 
     sourceSets {
+        // sh.calvin.reorderable 没有 mingwX64 制品，只给能用它的目标继承。
+        // mingwX64Main 自己给出退化实现（见 ReorderableList.mingw.kt）。
+        val reorderableMain by creating {
+            dependsOn(getByName("commonMain"))
+        }
+        reorderableMain.dependencies {
+            implementation(libs.reorderable)
+        }
+        getByName("androidMain").dependsOn(reorderableMain)
+        getByName("jvmMain").dependsOn(reorderableMain)
+        getByName("webMain").dependsOn(reorderableMain)
+        findByName("iosMain")?.dependsOn(reorderableMain)
+
         commonMain.dependencies {
             implementation(project(":component"))
             implementation(project(":lmedia:lmedia-core"))

@@ -30,8 +30,8 @@ import com.lalilu.navigation.AppRouter
 import com.lalilu.navigation.smartbar.NavigatorHeader
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.lalilu.lplaylist.reorder.ReorderableRow
+import com.lalilu.lplaylist.reorder.rememberReorderableListState
 
 @Composable
 internal fun PlaylistScreenContent(
@@ -52,13 +52,13 @@ internal fun PlaylistScreenContent(
         playlists().toMutableStateList()
     }
 
-    val reorderableState = rememberReorderableLazyListState(
+    val reorderableState = rememberReorderableListState(
         lazyListState = listState
-    ) { from, to ->
+    ) { fromKey, toKey ->
         playlistState.toMutableList().apply {
-            val toIndex = indexOfFirst { it.id == to.key }
-            val fromIndex = indexOfFirst { it.id == from.key }
-            if (toIndex < 0 || fromIndex < 0) return@rememberReorderableLazyListState
+            val toIndex = indexOfFirst { it.id == toKey }
+            val fromIndex = indexOfFirst { it.id == fromKey }
+            if (toIndex < 0 || fromIndex < 0) return@rememberReorderableListState
 
             add(toIndex, removeAt(fromIndex))
             playlistState.clear()
@@ -144,13 +144,13 @@ internal fun PlaylistScreenContent(
             key = { it.id },
             contentType = { LPlaylist::class }
         ) { playlist ->
-            ReorderableItem(
+            ReorderableRow(
                 state = reorderableState,
                 key = playlist.id
             ) { isDragging ->
                 PlaylistCard(
                     playlist = playlist,
-                    draggingModifier = Modifier.draggableHandle(
+                    draggingModifier = Modifier.dragHandle(
                         onDragStopped = { onUpdatePlaylist(playlistState) }
                     ),
                     isDragging = { isDragging },

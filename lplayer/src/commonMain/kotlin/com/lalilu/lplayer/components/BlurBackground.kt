@@ -39,7 +39,6 @@ import coil3.toBitmap
 import com.lalilu.RemixIcon
 import co.touchlab.kermit.Logger
 import com.lalilu.common.ext.io
-import com.materialkolor.ktx.themeColorOrNull
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.launchIn
@@ -208,7 +207,7 @@ class BlurBackgroundViewModel : ViewModel() {
 
             val image = result.image
             val color = image?.toBitmap()?.toImageBitmap()
-                ?.themeColorOrNull(maxColors = 8)
+                ?.themeColorOrNullLocal(maxColors = 8)
                 ?: Color.DarkGray
 
             ensureActive()

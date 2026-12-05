@@ -21,7 +21,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -79,7 +78,7 @@ enum class BottomSheetValue {
  * @param animationSpec The default animation that will be used to animate to a new state.
  * @param confirmValueChange Optional callback invoked to confirm or veto a pending state change.
  */
-@OptIn(ExperimentalMaterialApi::class)
+@OptIn(ExperimentalBottomSheetApi::class)
 @Stable
 class BottomSheetState(
     initialValue: BottomSheetValue,
@@ -127,7 +126,7 @@ class BottomSheetState(
         replaceWith = ReplaceWith("progress(from = 0f, to = 1f)"),
     )
     @get:FloatRange(from = 0.0, to = 1.0)
-    @ExperimentalMaterialApi
+    @ExperimentalBottomSheetApi
     val progress: Float
         get() = anchoredDraggableState.progress
 
@@ -316,7 +315,7 @@ fun rememberBottomSheetScaffoldState(
  * @param content The main content of the screen. You should use the provided [PaddingValues] to
  *   properly offset the content, so that it is not obstructed by the bottom sheet when collapsed.
  */
-@OptIn(ExperimentalMaterialApi::class)
+@OptIn(ExperimentalBottomSheetApi::class)
 @Composable
 fun BottomSheetScaffold(
     sheetContent: @Composable ColumnScope.() -> Unit,
@@ -376,7 +375,7 @@ fun BottomSheetScaffold(
     }
 }
 
-@OptIn(ExperimentalMaterialApi::class)
+@OptIn(ExperimentalBottomSheetApi::class)
 @Composable
 private fun BottomSheet(
     state: BottomSheetState,
@@ -463,7 +462,7 @@ object BottomSheetScaffoldDefaults {
         tween(durationMillis = 300, easing = FastOutSlowInEasing)
 }
 
-@OptIn(ExperimentalMaterialApi::class)
+@OptIn(ExperimentalBottomSheetApi::class)
 @Composable
 private fun BottomSheetScaffoldLayout(
     topBar: @Composable (() -> Unit)?,
@@ -545,7 +544,7 @@ private fun BottomSheetScaffoldLayout(
     }
 }
 
-@OptIn(ExperimentalMaterialApi::class)
+@OptIn(ExperimentalBottomSheetApi::class)
 private fun ConsumeSwipeWithinBottomSheetBoundsNestedScrollConnection(
     state: AnchoredDraggableState<*>,
     orientation: Orientation,

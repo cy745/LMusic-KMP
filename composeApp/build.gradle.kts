@@ -100,13 +100,12 @@ kotlin {
             implementation(project(":lfont"))
 
             implementation(libs.compose.ui.backhandler)
-            implementation(libs.compose.material)
             implementation(libs.compose.resources)
             implementation(libs.compose.preview)
             implementation(libs.room3.paging)
 
             implementation(libs.filekit.dialogs)
-            implementation(libs.filekit.dialogs.compose)
+            // filekit-dialogs-compose 没有 mingwX64 变体，且本模块未使用
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

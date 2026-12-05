@@ -32,8 +32,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.lalilu.lplaylist.reorder.ReorderableRow
+import com.lalilu.lplaylist.reorder.rememberReorderableListState
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -64,13 +64,13 @@ internal fun PlaylistDetailScreenContent(
     )
 
     val playlistState = remember(songs) { songs.itemList.toMutableStateList() }
-    val reorderableState = rememberReorderableLazyListState(
+    val reorderableState = rememberReorderableListState(
         lazyListState = listState
-    ) { from, to ->
+    ) { fromKey, toKey ->
         playlistState.toMutableList().apply {
-            val toIndex = indexOfFirst { it.playbackId == to.key }
-            val fromIndex = indexOfFirst { it.playbackId == from.key }
-            if (toIndex < 0 || fromIndex < 0) return@rememberReorderableLazyListState
+            val toIndex = indexOfFirst { it.playbackId == toKey }
+            val fromIndex = indexOfFirst { it.playbackId == fromKey }
+            if (toIndex < 0 || fromIndex < 0) return@rememberReorderableListState
 
             add(toIndex, removeAt(fromIndex))
             playlistState.clear()
@@ -157,14 +157,14 @@ internal fun PlaylistDetailScreenContent(
                     key = { it.playbackId },
                     contentType = { it::class }
                 ) { item ->
-                    ReorderableItem(
+                    ReorderableRow(
                         state = reorderableState,
                         key = item.playbackId
                     ) { isDragging ->
                         AudioItemCard(
                             modifier = Modifier.fillMaxWidth(),
                             coverModifier = Modifier
-                                .draggableHandle(onDragStopped = { onUpdatePlaylist(playlistState.map { it.playbackId }) }),
+                                .dragHandle(onDragStopped = { onUpdatePlaylist(playlistState.map { it.playbackId }) }),
                             id = item.playbackId,
                             title = item.title,
                             subtitle = item.subtitle,

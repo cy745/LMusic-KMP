@@ -21,7 +21,6 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
-import com.materialkolor.DynamicMaterialTheme
 
 val LocalFontFamily = staticCompositionLocalOf<FontFamily> { error("No font family provided") }
 val LocalLyricFontFamily = staticCompositionLocalOf<FontFamily?> { null }
@@ -87,12 +86,10 @@ fun LMusicTheme(
         LocalFontFamily provides appliedGlobalFont,
         LocalLyricFontFamily provides appliedLyricFont
     ) {
-        DynamicMaterialTheme(
+        PlatformDynamicTheme(
             seedColor = seedColorState.value,
             typography = createTypography(MaterialTheme.typography, appliedGlobalFont),
             isDark = isDarkTheme,
-            // 全局主题只发布最终颜色；需要过渡的视觉元素在局部绘制阶段读取动画 State。
-            animate = false,
             content = content,
         )
     }
