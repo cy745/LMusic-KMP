@@ -115,7 +115,6 @@ kotlin {
             implementation(libs.compose.preview)
 
             implementation(libs.filekit.dialogs)
-            // filekit-dialogs-compose 没有 mingwX64 变体，且本模块未使用
         }
         // Room 的 @Database 与迁移只存在于有 room3 制品的目标上；
         // mingwX64Main 用纯内存实现替代（见 docs/desktop-native-migration.md 第二十七节）。

@@ -9,7 +9,9 @@ import org.gradle.api.file.ArchiveOperations
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
@@ -17,6 +19,7 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.kotlin.dsl.*
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+import org.jetbrains.kotlin.gradle.plugin.KotlinSourceSet
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.konan.target.KonanTarget
 import org.jetbrains.kotlin.konan.target.presetName
@@ -95,20 +98,40 @@ class TargetOverridesPlugin : Plugin<Project> {
     private data class OverrideRule(val coordinate: String, val target: String, val path: String)
 }
 
+/** Attach selected source sets from the pinned Maven sources JAR to a local source set. */
+@OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
+fun Project.includeUpstreamSources(destination: KotlinSourceSet, vararg names: String) {
+    val extraction = tasks.named<ExtractCommonSources>("extractUpstreamCommonSources") {
+        sourceSetNames.addAll(names.toList())
+    }
+    for (name in names) {
+        destination.generatedKotlin.srcDir(extraction.flatMap { it.destination.dir(name) })
+    }
+}
+
 @CacheableTask
 abstract class ExtractCommonSources : DefaultTask() {
+    @get:Input abstract val sourceSetNames: SetProperty<String>
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
     abstract val archive: RegularFileProperty
     @get:OutputDirectory abstract val destination: DirectoryProperty
     @get:Inject abstract val archives: ArchiveOperations
     @get:Inject abstract val files: FileSystemOperations
 
+    init {
+        sourceSetNames.add("commonMain")
+    }
+
     @TaskAction
     fun extract() {
-        val entries = archives.zipTree(archive).matching { include("commonMain/**/*.kt") }
-        require(!entries.isEmpty) { "No commonMain Kotlin sources in ${archive.get().asFile.name}" }
+        val tree = archives.zipTree(archive)
+        val sourceSets = sourceSetNames.get().map { name ->
+            tree.matching { include("$name/**/*.kt") }.also {
+                require(!it.isEmpty) { "No $name Kotlin sources in ${archive.get().asFile.name}" }
+            }
+        }
         files.sync {
-            from(entries)
+            from(sourceSets)
             into(destination)
         }
     }

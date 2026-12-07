@@ -44,16 +44,9 @@ kotlin {
             api(libs.kotlinx.io)
             api(libs.filekit.core)
             api(libs.filekit.dialogs)
+            api(libs.filekit.dialogs.compose)
             api(libs.bundles.settings)
             api(kotlincrypto.hash.md)
-        }
-        // 目录选择器只在 android / jvm 的源集里用（各自已有平台实现），
-        // filekit-dialogs-compose 没有 mingwX64 变体，放 commonMain 会堵住 native。
-        androidMain.dependencies {
-            api(libs.filekit.dialogs.compose)
-        }
-        jvmMain.dependencies {
-            api(libs.filekit.dialogs.compose)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

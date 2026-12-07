@@ -6,11 +6,13 @@
 
 ## 新增或升级适配
 
-1. **检查上游发布物。** 确认当前版本缺少所需的 Native 变体，并检查同坐标的 `sources.jar`。插件只提取 `commonMain/**/*.kt`。如果库还依赖 `nativeMain` 源码、生成代码或资源，需要单独评估这些输入。升级时若上游已支持该目标，可先让新版本直接走 Maven，再用下面的命令验证。
+1. **检查上游发布物。** 确认当前版本缺少所需的 Native 变体，并检查同坐标的 `sources.jar`。插件默认提取 `commonMain/**/*.kt`。如果所需实现已在同一个源码包的其他源集里，可用 `includeUpstreamSources(本地源集, "上游源集名")` 加入，并保留 `expect` 所在源集与 `actual` 所在源集的依赖关系。生成代码和资源需要单独检查。升级时若上游已支持该目标，可先让新版本直接走 Maven，再用下面的命令验证。
 2. **按 Maven 坐标建目录。** 在根目录创建 `target-overrides/<group>/<artifact>/<version>/`，组名中的点保留，例如 `dev.tmapps/konnection/1.4.4/`。目录内放 `build.gradle.kts` 或 `build.gradle` 即可被 settings 自动发现。版本升级时，目录版本要与业务声明匹配，并按新版本的公共 API 核对本地实现。
 3. **声明要补的目标和依赖。** 参照示例，在模块脚本中用 `apply false` 声明 KMP 插件，在 `if (enableTargetOverrides)` 内应用它并配置目标，如 `mingwX64`。适配模块自行声明公共源码与平台实现所需的依赖。Konnection 的 `commonMain` 使用协程，Windows 使用 Ktor WinHTTP，并通过 cinterop 调用 Win32。[Konnection 构建脚本](dev.tmapps/konnection/1.4.4/build.gradle.kts)
 4. **添加平台代码。** 按 Kotlin 包路径将实现放在 `src/<target>Main/kotlin/` 下，与上游 `expect` 的包名和签名一致。同一版本可以补多个 Native 目标，每个目标都要有对应的源码目录和 KMP 目标声明。需要 C 绑定时，参考示例的 [cinterop 定义](dev.tmapps/konnection/1.4.4/src/nativeInterop/cinterop/network.def)。
 5. **从消费方验证。** 业务模块使用原坐标，例如 `commonMain.dependencies { implementation(libs.konnection) }`。Gradle 同步后，编辑适配模块的 `src/` 即可，下一次相关构建会编译修改。上游公共代码位于模块的 `build/upstream-sources/commonMain/`，重新提取时会覆盖该目录。
+
+FileKit 的 Compose 封装复用上游的 `nonWebMain`、`nonAndroidMain` 和 `jvmAndNativeMain`，由官方 `filekit-dialogs-mingwx64` 打开系统对话框。Windows 只需实现对话框设置的传递。给目录选择器指定起始目录时，请使用 Windows 路径（如 `C:\Music`）。0.17.1 的系统对话框会拒绝带正斜杠的起始路径。[FileKit 构建脚本](io.github.vinceglb/filekit-dialogs-compose/0.17.1/build.gradle.kts)
 
 ## 用 Konnection 验证
 
@@ -38,6 +40,6 @@
 | --- | --- |
 | 发现模块 | 根 `settings.gradle.kts` 应用一次 `com.lalilu.target-overrides-discovery`，根据目录坐标自动 `include` 子模块。新增库、版本或消费模块都无需手写项目路径。[发现插件](../build-logic/settings-plugins/src/main/kotlin/com.lalilu.target-overrides-discovery.settings.gradle.kts) |
 | 解析依赖 | 根项目启用 `com.lalilu.target-overrides` 后，从 `src/<target>Main/kotlin/` 识别目标。只有请求的组名、库名、版本和 Native 目标都匹配时，才将依赖替换为本地子模块。直接和传递依赖均按这条规则匹配。[替换规则](../build-logic/src/main/kotlin/com/lalilu/gradle/TargetOverridesPlugin.kt) |
-| 编译 | `extractUpstreamCommonSources` 解析同版本 Maven 源码包，将公共 Kotlin 文件注册为 `commonMain` 生成源码。Kotlin 将它们与本地平台源码一起编译，产物作为项目依赖直接供业务模块使用。 |
+| 编译 | `extractUpstreamCommonSources` 从同版本 Maven 源码包提取 `commonMain` 和显式选用的共享源集。Kotlin 在各自注册的源集里将这些文件与本地平台实现一起编译，业务模块直接使用项目产物。 |
 
 如果 `projects` 列出了模块，Windows 却仍报 `No matching variant`，先用上面的 `dependencyInsight` 核对实际请求的版本和目标，再检查模块脚本与 `src/<target>Main/kotlin/` 是否对应。如果错误为 `No commonMain Kotlin sources`，应检查该版本 Maven 源码包内的路径。
