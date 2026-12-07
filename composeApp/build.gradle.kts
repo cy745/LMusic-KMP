@@ -84,6 +84,7 @@ kotlin {
         .matching { it.konanTarget == org.jetbrains.kotlin.konan.target.KonanTarget.MINGW_X64 }
         .configureEach {
             compilations.getByName("main").cinterops.create("layered") {
+                definitionFile.set(file("src/nativeInterop/mingwX64/layered.def"))
                 // Only Win32 headers are needed. Passing the entire app classpath exceeds CreateProcess limits.
                 dependencyFiles = files()
             }

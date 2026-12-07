@@ -10,8 +10,9 @@ if (enableTargetOverrides) {
     configure<KotlinMultiplatformExtension> {
         mingwX64 {
             compilations.getByName("main").cinterops.create("network") {
-                includeDirs(project.file("src/nativeInterop/cinterop/include"))
-                tasks.named(interopProcessingTaskName) { inputs.file("src/nativeInterop/cinterop/include/konnection_network.h") }
+                definitionFile.set(file("src/nativeInterop/mingwX64/network.def"))
+                includeDirs(project.file("src/nativeInterop/mingwX64/include"))
+                tasks.named(interopProcessingTaskName) { inputs.file("src/nativeInterop/mingwX64/include/konnection_network.h") }
             }
         }
         sourceSets.commonMain.dependencies { api(libs.kotlinx.coroutines.core) }
