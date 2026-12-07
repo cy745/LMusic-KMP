@@ -18,19 +18,21 @@ package com.lalilu
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import com.materialkolor.DynamicMaterialTheme
 
-/**
- * 由种子色生成主题的宿主。
- *
- * Android / JVM / iOS / Web 走 material-kolor 的 `DynamicMaterialTheme`（Material You 配色）；
- * mingwX64 没有 material-kolor 的制品，退化为由种子色直接推导的静态配色。
- *
- * 抽出这一层的原因见 `docs/desktop-native-migration.md` 第十四节。
- */
 @Composable
-internal expect fun PlatformDynamicTheme(
+internal fun PlatformDynamicTheme(
     seedColor: Color,
     typography: Typography,
     isDark: Boolean,
     content: @Composable () -> Unit,
-)
+) {
+    DynamicMaterialTheme(
+        seedColor = seedColor,
+        typography = typography,
+        isDark = isDark,
+        // 全局主题只发布最终颜色；需要过渡的视觉元素在局部绘制阶段读取动画 State。
+        animate = false,
+        content = content,
+    )
+}

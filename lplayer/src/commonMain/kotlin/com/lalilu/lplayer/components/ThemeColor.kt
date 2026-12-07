@@ -17,13 +17,7 @@ package com.lalilu.lplayer.components
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import com.materialkolor.ktx.themeColorOrNull
 
-/**
- * 从封面图里取主题色。
- *
- * Android / JVM / iOS / Web 走 material-kolor 的 `themeColorOrNull`；
- * mingwX64 没有它的制品，返回 null（调用方回落到 `Color.DarkGray`）。
- *
- * 见 `docs/desktop-native-migration.md` 第十四节。
- */
-internal expect fun ImageBitmap.themeColorOrNullLocal(maxColors: Int = 8): Color?
+internal fun ImageBitmap.themeColorOrNullLocal(maxColors: Int = 8): Color? =
+    themeColorOrNull(maxColors = maxColors)

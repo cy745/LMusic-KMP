@@ -58,19 +58,6 @@ kotlin {
     setupKoin()
 
     sourceSets {
-        // material-kolor 没有 mingwX64 制品，只给能用它的目标继承。
-        // mingwX64Main 自己给出退化实现（见 components/ThemeColor.mingw.kt）。
-        val materialColorMain by creating {
-            dependsOn(getByName("commonMain"))
-        }
-        materialColorMain.dependencies {
-            api(libs.materialKolor)
-        }
-        getByName("androidMain").dependsOn(materialColorMain)
-        getByName("jvmMain").dependsOn(materialColorMain)
-        findByName("webMain")?.dependsOn(materialColorMain)
-        findByName("iosMain")?.dependsOn(materialColorMain)
-
         commonMain.dependencies {
             api(project(":lplayer:playback-core"))
             api(project(":lmedia:lmedia-content"))
@@ -80,6 +67,7 @@ kotlin {
             api(project(":llyricview"))
             implementation(project(":lsettings"))
             api(libs.compose.resources)
+            api(libs.materialKolor)
             api(libs.compose.preview)
             api(libs.koin.core)
             api(libs.koin.annotations)

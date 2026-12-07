@@ -14,6 +14,8 @@
 
 FileKit 的 Compose 封装复用上游的 `nonWebMain`、`nonAndroidMain` 和 `jvmAndNativeMain`，由官方 `filekit-dialogs-mingwx64` 打开系统对话框。Windows 只需实现对话框设置的传递。给目录选择器指定起始目录时，请使用 Windows 路径（如 `C:\Music`）。0.17.1 的系统对话框会拒绝带正斜杠的起始路径。[FileKit 构建脚本](io.github.vinceglb/filekit-dialogs-compose/0.17.1/build.gradle.kts)
 
+MaterialKolor 4.0.4 的配色和取色算法来自上游公共源码，Windows 源目录用 `.gitkeep` 标记目标。`material-color-utilities` 应用与上游一致的 Poko 插件，生成值比较方法。[MaterialKolor](com.materialkolor/material-kolor/4.0.4/build.gradle.kts) · [配色算法](com.materialkolor/material-color-utilities/4.0.4/build.gradle.kts)
+
 ## 用 Konnection 验证
 
 在 Windows 仓库根目录使用 JDK 21 和 PowerShell 执行。先确认模块被发现，再分别检查 Windows 和 JVM 的依赖解析，最后运行真实消费方的网络测试。

@@ -36,6 +36,7 @@ kotlin {
                 api("org.jetbrains.compose.ui:ui-unit:" + libs.versions.composeMultiplatform.get())
                 api("org.jetbrains.compose.ui:ui-util:" + libs.versions.composeMultiplatform.get())
                 api(compose.material3)
+                api(libs.materialKolor)
                 api(compose.ui)
                 // native 目标的 compose.ui klib 不带 ui-graphics 传递依赖，
                 // 会导致 common metadata 编译时 Color / Painter 解析不到
@@ -93,18 +94,5 @@ kotlin {
         webMain.dependencies {
             api(libs.sqlite.web)
         }
-
-        // material-kolor 没有 mingwX64 制品。单独开一层源集，只给能用它的目标继承；
-        // mingwX64Main 自己给出退化实现（见 PlatformDynamicTheme.mingw.kt）。
-        val dynamicColorMain by creating {
-            dependsOn(getByName("commonMain"))
-        }
-        dynamicColorMain.dependencies {
-            api(libs.materialKolor)
-        }
-        getByName("androidMain").dependsOn(dynamicColorMain)
-        getByName("jvmMain").dependsOn(dynamicColorMain)
-        getByName("webMain").dependsOn(dynamicColorMain)
-        findByName("iosMain")?.dependsOn(dynamicColorMain)
     }
 }
