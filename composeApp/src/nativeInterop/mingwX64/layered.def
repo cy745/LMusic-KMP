@@ -302,7 +302,8 @@ typedef struct {
     HWND child;
     HDC glDC;
     HGLRC gl;
-    bool glShown;
+    bool glShown, swapVsync;
+    int (WINAPI *getSwapInterval)(void);
     int glWidth, glHeight;
 } LmLayer;
 
@@ -343,6 +344,11 @@ static inline void lm_gl_close(LmLayer *layer) {
     layer->child = NULL;
 }
 
+static inline bool lm_wgl_proc_valid(PROC address) {
+    UINT_PTR value = (UINT_PTR)address;
+    return value > 3 && value != (UINT_PTR)-1;
+}
+
 static inline bool lm_gl_open(LmLayer *layer) {
     HINSTANCE instance = GetModuleHandleW(NULL);
     WNDCLASSW cls = {0};
@@ -369,6 +375,12 @@ static inline bool lm_gl_open(LmLayer *layer) {
         !SetPixelFormat(layer->glDC, index, &actual)) goto failed;
     layer->gl = wglCreateContext(layer->glDC);
     if (!layer->gl || !wglMakeCurrent(layer->glDC, layer->gl)) goto failed;
+    // SDL normally sets interval 1 on its own GL drawable. Here the child owns that drawable.
+    PROC setInterval = wglGetProcAddress("wglSwapIntervalEXT");
+    PROC getInterval = wglGetProcAddress("wglGetSwapIntervalEXT");
+    if (lm_wgl_proc_valid(setInterval) && lm_wgl_proc_valid(getInterval) &&
+        ((BOOL (WINAPI *)(int))setInterval)(1))
+        layer->getSwapInterval = (int (WINAPI *)(void))getInterval;
     return true;
 failed:
     lm_gl_close(layer);
@@ -396,8 +408,10 @@ static inline bool lm_gl_size(LmLayer *layer, int width, int height) {
 static inline bool lm_gl_swap(LmLayer *layer) {
     if (!SwapBuffers(layer->glDC)) return false;
     if (!layer->glShown) {
+        // The requested interval takes effect on a successful swap.
+        layer->swapVsync = layer->getSwapInterval && layer->getSwapInterval() == 1;
         // The parent owns the complete final frame while this first swap retires.
-        // Only the handoff waits for composition. Steady GPU swaps stay asynchronous.
+        // The additional DWM wait is needed only for the handoff.
         DwmFlush();
         ShowWindow(layer->child, SW_SHOWNOACTIVATE);
         layer->glShown = true;

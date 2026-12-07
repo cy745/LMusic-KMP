@@ -27,7 +27,8 @@ private class LayeredWindow(
     override fun swapGlWindow(): Boolean {
         val wasVisible = layer.pointed.glShown
         val swapped = lm_gl_swap(layer)
-        if (swapped && !wasVisible && trace) println("LMusic present: GPU swap")
+        frameSwappedWithVsync = swapped && layer.pointed.swapVsync
+        if (swapped && !wasVisible && trace) println("LMusic present: GPU swap (vsync=$frameSwappedWithVsync)")
         return swapped
     }
 

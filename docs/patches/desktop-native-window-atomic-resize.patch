@@ -1,5 +1,5 @@
 diff --git a/build.gradle.kts b/build.gradle.kts
-index 7334edc..7d10c63 100644
+index 7334edc..080f3b0 100644
 --- a/build.gradle.kts
 +++ b/build.gradle.kts
 @@ -284,3 +284,17 @@ allprojects {
@@ -10,7 +10,7 @@ index 7334edc..7d10c63 100644
 +// Build only the two Windows variants changed by LMusic. Keep their upstream dependencies pinned.
 +val layeredModules = setOf(":compose:ui:ui", ":compose:desktop:native:desktop-native-window")
 +configure(layeredModules.map(::project)) {
-+    version = "$vPublishVersion.9-lmusic"
++    version = "$vPublishVersion.11-lmusic"
 +    configurations.configureEach {
 +        resolutionStrategy.dependencySubstitution {
 +            substitute(module("com.bitsycore.compose.ui:ui")).using(project(":compose:ui:ui"))
@@ -21,7 +21,7 @@ index 7334edc..7d10c63 100644
 +    }
 +}
 diff --git a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt
-index 020f214..44f90c8 100644
+index 020f214..74f6928 100644
 --- a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt
 +++ b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt
 @@ -31,6 +31,8 @@ import kotlinx.coroutines.*
@@ -41,56 +41,64 @@ index 020f214..44f90c8 100644
  			FrameProfiler.mark()
  			// One virtual 16.6ms tick per loop iteration (no-op unless useVirtualFrameTime) -
  			// all windows' clocks share the same timestamp this iteration.
-@@ -318,6 +321,7 @@ fun nativeComposeApp(content: @Composable ApplicationScope.() -> Unit) {
+@@ -318,11 +321,8 @@ fun nativeComposeApp(content: @Composable ApplicationScope.() -> Unit) {
  			// ============
  			//  Per-window pump + render.
  			var vAnyRendered = false
+-			var vAllVsync = true
+-			// Non-vsync fallback cap: the shortest frame interval among the
+-			// rendered non-vsync windows' displays (60Hz default). Only used when
+-			// no window is vsync-paced (Software renderer / vsync unavailable).
+-			var vFallbackDelayMs = 16u
 +			var resizeIntervalNs: ULong? = null
- 			var vAllVsync = true
- 			// Non-vsync fallback cap: the shortest frame interval among the
- 			// rendered non-vsync windows' displays (60Hz default). Only used when
-@@ -342,7 +346,12 @@ fun nativeComposeApp(content: @Composable ApplicationScope.() -> Unit) {
++			var windowIntervalNs: ULong? = null
+ 			val vAppPending = appRecomposer.hasPendingWork
+ 			for (vW in runtime.windows.toList()) {
+ 				// A hidden window (Window(visible = false) / hide()) gets no frame at all - no
+@@ -341,8 +341,12 @@ fun nativeComposeApp(content: @Composable ApplicationScope.() -> Unit) {
+ 					vW.renderFrame()
  					vAnyRendered = true
  					if (!vW.backend.vsyncEnabled) {
- 						vAllVsync = false
+-						vAllVsync = false
 -						vFallbackDelayMs = minOf(vFallbackDelayMs, displayFrameDelayMs(vW.backend.window))
++						val period = displayFrameIntervalNs(vW.backend.window)
 +						if (vW.backend.rasterTarget?.resizing == true) {
-+							val period = displayFrameIntervalNs(vW.backend.window)
 +							resizeIntervalNs = minOf(resizeIntervalNs ?: period, period)
 +						} else {
-+							vFallbackDelayMs = minOf(vFallbackDelayMs, displayFrameDelayMs(vW.backend.window))
++							windowIntervalNs = minOf(windowIntervalNs ?: period, period)
 +						}
  					}
  				}
  				FrameProfiler.phase("render")
-@@ -361,7 +370,14 @@ fun nativeComposeApp(content: @Composable ApplicationScope.() -> Unit) {
+@@ -361,7 +365,15 @@ fun nativeComposeApp(content: @Composable ApplicationScope.() -> Unit) {
  			// ============
  			//  Pace / idle-skip.
  			if (vAnyRendered) {
 -				SDL_Delay(if (vAllVsync) 1u else vFallbackDelayMs)
-+				val period = resizeIntervalNs
++				// A window being resized keeps its existing pacing priority.
++				val period = resizeIntervalNs ?: windowIntervalNs
 +				if (period != null) {
-+					// Layout, readback and the atomic window update already used part of this refresh.
++					// Rendering and presentation already consumed part of this refresh.
 +					val elapsed = SDL_GetTicksNS() - frameStartNs
 +					if (elapsed < period) SDL_DelayPrecise(period - elapsed)
 +				} else {
-+					SDL_Delay(if (vAllVsync) 1u else vFallbackDelayMs)
++					SDL_Delay(1u)
 +				}
  			} else if (!vAppPending) {
  				// Nothing invalidated anywhere: block for events instead of
  				// spinning. A real input/redraw event wakes this immediately; the
 diff --git a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/FrameTiming.kt b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/FrameTiming.kt
-index d426738..588f176 100644
+index d426738..5294374 100644
 --- a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/FrameTiming.kt
 +++ b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/FrameTiming.kt
-@@ -70,14 +70,17 @@ fun windowHasInvalidations(): Boolean = renderingWindow?.hasInvalidations() ?: f
+@@ -70,14 +70,12 @@ fun windowHasInvalidations(): Boolean = renderingWindow?.hasInvalidations() ?: f
  @OptIn(kotlin.native.runtime.NativeRuntimeApi::class)
  internal fun collectNativeGarbage() = kotlin.native.runtime.GC.collect()
  
 -/** Frame interval (ms) of the window's current display, for the non-vsync
-+/** Refresh period of the window's current display, for the non-vsync
-    fallback pacing (SDL_Delay). Falls back to 16ms (~60Hz) when the mode can't
-    be read, so a 144Hz panel on a non-vsync path isn't capped to 60. */
+-   fallback pacing (SDL_Delay). Falls back to 16ms (~60Hz) when the mode can't
+-   be read, so a 144Hz panel on a non-vsync path isn't capped to 60. */
++/** Refresh period for software frame pacing, with a 60 Hz fallback. */
  @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 -internal fun displayFrameDelayMs(window: COpaquePointer?): UInt {
 -	val vWindow = window ?: return 16u
@@ -103,9 +111,6 @@ index d426738..588f176 100644
 -	return if (vHz > 0f) (1000f / vHz).toUInt().coerceAtLeast(1u) else 16u
 +	return if (vHz > 0f) (1_000_000_000.0 / vHz).toULong() else 16_666_667uL
  }
-+
-+internal fun displayFrameDelayMs(window: COpaquePointer?): UInt =
-+	(displayFrameIntervalNs(window) / 1_000_000uL).toUInt().coerceAtLeast(1u)
 diff --git a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt
 index e51cb61..a321dc2 100644
 --- a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt
@@ -196,10 +201,10 @@ index 664db4a..c3d32a0 100644
      private var mPixelHeight by mutableStateOf(backend.pixelHeight)
 diff --git a/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/RasterWindowTarget.kt b/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/RasterWindowTarget.kt
 new file mode 100644
-index 0000000..e168979
+index 0000000..59f6539
 --- /dev/null
 +++ b/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/RasterWindowTarget.kt
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,82 @@
 +package com.compose.sdl
 +
 +import kotlinx.cinterop.COpaquePointer
@@ -237,7 +242,12 @@ index 0000000..e168979
 +        requestFrame()
 +    }
 +
++    /** Set by a presenter only after this frame successfully swapped with vertical sync. */
++    var frameSwappedWithVsync = false
++        protected set
++
 +    fun beginFrame() {
++        frameSwappedWithVsync = false
 +        needsFrame = false
 +        // The very first motion and button-up can arrive in the same pump.
 +        // Cover the GPU child at the current geometry before moving any edge.
@@ -278,7 +288,7 @@ index 0000000..e168979
 +    }
 +}
 diff --git a/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/Sdl3Backend.kt b/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/Sdl3Backend.kt
-index 42fd92e..18a9868 100644
+index 42fd92e..93aacd3 100644
 --- a/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/Sdl3Backend.kt
 +++ b/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/Sdl3Backend.kt
 @@ -63,6 +63,7 @@ class Sdl3Backend(
@@ -289,7 +299,18 @@ index 42fd92e..18a9868 100644
      var renderer: COpaquePointer? = null; private set
      var glContext: COpaquePointer? = null; private set
      var metalView: COpaquePointer? = null; private set
-@@ -124,8 +125,11 @@ class Sdl3Backend(
+@@ -77,7 +78,9 @@ class Sdl3Backend(
+     // main loop can skip its manual frame delay. Set per GPU mode in init():
+     // GL from SDL_GL_SetSwapInterval, Metal always (CAMetalLayer blocks on the
+     // vertical blank), Software from SDL_SetRenderVSync.
+-    var vsyncEnabled: Boolean = false; private set
++    var vsyncEnabled: Boolean = false
++        get() = field || rasterTarget?.frameSwappedWithVsync == true
++        private set
+ 
+     /** Requests a GL core context of the given version. Must run BEFORE
+        SDL_CreateWindow - SDL latches these when the window is created, which is
+@@ -124,8 +127,11 @@ class Sdl3Backend(
          if (alwaysOnTop) attrFlags = attrFlags or SDL_WINDOW_ALWAYS_ON_TOP
          if (!focusable) attrFlags = attrFlags or SDL_WINDOW_NOT_FOCUSABLE
          if (!visible) attrFlags = attrFlags or SDL_WINDOW_HIDDEN
@@ -302,7 +323,7 @@ index 42fd92e..18a9868 100644
              is GpuMode.Metal  -> SDL_WINDOW_METAL
              is GpuMode.CpuRaster        -> 0UL
              is GpuMode.Auto        -> error("unreachable")
-@@ -136,7 +140,11 @@ class Sdl3Backend(
+@@ -136,7 +142,11 @@ class Sdl3Backend(
              return false
          }
  
@@ -315,7 +336,7 @@ index 42fd92e..18a9868 100644
              is GpuMode.OpenGL -> {
                  glContext = SDL_GL_CreateContext(window?.reinterpret())
                  if (glContext == null) {
-@@ -250,6 +258,8 @@ class Sdl3Backend(
+@@ -250,6 +260,8 @@ class Sdl3Backend(
      fun destroy(inQuitSdl: Boolean = true) {
          glContext?.let { SDL_GL_DestroyContext(it.reinterpret()) }
          metalView?.let { SDL_Metal_DestroyView(it.reinterpret()) }
@@ -324,7 +345,7 @@ index 42fd92e..18a9868 100644
          renderer?.let { SDL_DestroyRenderer(it.reinterpret()) }
          window?.let { SDL_DestroyWindow(it.reinterpret()) }
          if (inQuitSdl) SDL_Quit()
-@@ -260,6 +270,15 @@ class Sdl3Backend(
+@@ -260,6 +272,15 @@ class Sdl3Backend(
      }
  
      fun updateWindowSize() {
