@@ -5,12 +5,15 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import com.lalilu.component.BottomSheetScaffold
 import com.lalilu.component.BottomSheetState
@@ -120,15 +123,32 @@ fun PlayerBottomSheetScaffold(
     }
 }
 
+internal val LocalWindowResizeInProgress = staticCompositionLocalOf<MutableState<Boolean>?> { null }
+
 @Composable
 fun PlayerBottomSheetContent(
     modifier: Modifier = Modifier,
     bottomSheetState: BottomSheetState,
     playerScreen: @Composable BoxScope.() -> Unit,
 ) {
+    val resizing = LocalWindowResizeInProgress.current
+    val measurePlayer = if (resizing == null) Modifier else Modifier.layout { measurable, constraints ->
+        // The scaffold still needs the full sheet size for its drag anchors. Its player is
+        // entirely outside the viewport when collapsed and can be measured on release.
+        val hidden = resizing.value && constraints.hasFixedWidth && constraints.hasFixedHeight &&
+                bottomSheetState.targetValue == BottomSheetValue.Collapsed &&
+                bottomSheetState.progress(BottomSheetValue.Collapsed, BottomSheetValue.Expanded) == 0f
+        if (hidden) {
+            layout(constraints.maxWidth, constraints.maxHeight) {}
+        } else {
+            val content = measurable.measure(constraints)
+            layout(content.width, content.height) { content.place(0, 0) }
+        }
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
+            .then(measurePlayer)
             .graphicsLayer {
                 val progress = bottomSheetState.progress(
                     BottomSheetValue.Collapsed,

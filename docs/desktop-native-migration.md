@@ -1335,3 +1335,374 @@ exe 能跑，SQLDelight 仍然报 CANTOPEN。
 - 应用启动：`gradlew :composeApp:run` 正常，UI 与改动前逐像素一致
 
 **每一步都做了 JVM 与 Android 回归，没有为了 native 牺牲现有平台。**
+---
+
+## 二十七、缩放拉伸的根因与修复路线（五路调研汇总）
+
+### 根因（代码级证据，已推翻我们之前的猜测）
+
+**不是「表面重建导致旧帧拉伸」，也不是「等下一轮才画」。**
+
+`onResizedEvent()` 和 `renderFrame()` 在**同一次循环迭代**里（`ComposeWindow.kt:279` 派发事件，`:341` 渲染）。
+
+真实的空窗是：**一次 present 到下一次 present 之间**。
+- `SDL_SetWindowSize` 一调用，客户区立刻是新尺寸（`NativeWindowSdl.kt:69-70`）
+- 但新帧要等一整轮 recompose/measure/draw **再加一次 vsync 阻塞的 swap**（`Sdl3Backend.kt:168` GL swap interval = 1）
+- 这段里合成器只能把上一帧按新客户区拉伸
+
+端口侧代码事实：
+- 默认后端是 **OpenGL**（`PlatformGpu.kt:20`），不是 CPU
+- resize **不重建**任何东西；重建发生在 `renderFrame()` 里（`WindowInstance.kt:701-702`）
+- 没有用 `SDL_SetRenderLogicalPresentation` / `SDL_RenderSetLogicalSize`（零命中）
+- 保留旧内容：零（`SkiaRenderBackend.kt:83` 每帧 `canvas.clear(深灰)`）
+
+### 一个真实的代码级拉伸（只在 CPU 后端）
+
+`SkiaSurfaceBridge.kt:80`：
+```kotlin
+SDL_RenderTexture(vRenderer, vTexture, null, null)  // dst=null = 铺满整个 target
+```
+稳态下 1:1 看不出来；尺寸一差就拉伸。**所以 CPU 后端比默认的 GL 后端更差**，不能作为退路。
+
+### 修复候选（按性价比排序）
+
+| # | 方案 | 位置 | 效果 | 成本 |
+|---|---|---|---|---|
+| 1 | **拖拽期间临时关 vsync** | `:compose:ui:ui`（`Sdl3Backend.kt:168/193`）| 砍掉空窗里最大的一块（≤16.7ms） | 需编 `:ui`（vendor sync ~1400 文件）|
+| 2 | 每批 resize 事件后立刻 present | `:desktop-native-window`（`ComposeWindow.kt` / `WindowInstance.kt`）| 缩短事件到 present 的距离 | 低（只需编 window，12 个文件）|
+| 3 | CPU 路径 dstrect 不再传 null | `:ui`（`SkiaSurfaceBridge.kt:80`）| 修掉该路径的代码级拉伸 | 中 |
+| 4 | 保留旧帧贴新表面 | `:ui` / `:desktop-native-window` | **无效**：合成器缩的是整个表面 | — |
+
+### 关键发现：不必编整个端口
+
+端口全编需要 SDL 源码（cmake + mingw g++）和 5 个上游仓库 vendor sync（数 GB）。但：
+
+- **`desktop-native-window` 这个 module 零 vendor 依赖**（只有 12 个 .kt）
+- 可以用一个**独立的最小 Gradle 工程**，把它的源码目录当源集，依赖直接用已发布的 `com.bitsycore.compose.ui:ui:1.13.0-2` 等 klib
+- 产物用**同一个版本号** `1.13.0-2` 发布到 mavenLocal
+- 主工程 `settings.gradle.kts` 里 **mavenLocal 排在 bitsycore 之前**（D 节已核），所以同坐标同版本会被我们的产物顶掉，**不用改主工程任何配置**，回滚只需删 mavenLocal 里那个目录
+
+成本：冷 5~10 分钟，热 1~3 分钟。
+
+想改 `:ui`（vsync 那条）则要 vendor sync，成本上一个量级（sync 10~30 分钟 + 编译 10~25 分钟）。
+
+### 下一步
+
+1. 先按「最小工程」把 `desktop-native-window` 编通，验证链路（改一行、发布、主工程吃到）
+2. 在上面实现方案 2，实测
+3. 若不够，再上 `:ui` 做方案 1（vsync 开关）
+### 二十八、vsync 修复的 A/B 实测结果：无效
+
+给端口加了 `[LMUSIC_LATENCY]` 统计：记录「resize 事件 → 该帧 present」的耗时，
+每次缩放会话结束时打印 n / avg / max。
+
+| 组 | 样本 | avg | max |
+|---|---:|---:|---:|
+| `vsyncFixEnabled = true`（关 vsync） | 15 | 15ms | 17ms |
+| `vsyncFixEnabled = false`（原版） | 16 | 11ms | 24ms |
+
+**关闭 vsync 没有降低延迟**，平均反而略高。结论：空窗里的大头不是 vsync 等待，
+而是渲染管线本身（两次协程 yield → 快照应用 → 重组 → 布局 → 绘制 → present）。
+
+代码里的 `vsyncFixEnabled` 已置 false，统计与开关保留（后续改动能直接量化对比）。
+
+补丁：`docs/patches/desktop-native-window-latency.patch`
+
+### 二十九、为什么「调时序」都无效，以及真正的解法
+
+只要「窗口尺寸先变、内容后到」，合成器就会把上一帧拉伸到新客户区。
+窗口 resize 是 OS 同步生效的，而内容呈现是异步的，两者之间必然有 gap。
+
+我们试过并且都失败的：
+- 限流写入（60Hz）→ 只降低频率，不消 gap
+- 帧对齐（pending rect + 帧循环）→ 无效
+- 拖动预览 + 松手提交 → 松手那一帧仍然拉伸
+- 缩放期关 vsync → 延迟没降（本轮实测）
+
+**唯一能真正消除的结构**：让「内容按新尺寸画好」发生在「窗口尺寸改变」之前。
+即：
+1. 先把下一帧按**目标尺寸**渲染到离屏表面
+2. 再 `SDL_SetWindowSize(目标)`
+3. 同一帧内把离屏结果 blit 到窗口并 present
+
+这样 gap 只剩一次 blit（~1ms 量级），远小于一个刷新周期，肉眼不可见。
+
+端口的 CPU 路径（`SkiaSurfaceBridge`）本来就是「Skia 画到离屏像素缓冲 → 上传纹理 → 呈现」，
+天然支持这个结构，只是当前顺序是「先 resize 表面、再画」。
+
+**代价**：`SkiaSurfaceBridge` / `SkiaRenderBackend` / `Sdl3Backend` 都在 `:compose:ui:ui`
+（894 个 vendor 文件），需要走 vendor sync 才能编（10~30 分钟 sync + 10~25 分钟编译）。
+比我们现在只编 `desktop-native-window`（12 个文件，3 秒）贵一个量级，但可行。
+
+### 三十、当前状态
+
+- 自编译链路：已验证可用（window 模块 3 秒发布）
+- 量化手段：`[LMUSIC_LATENCY]` 日志，每次改动可对比 n/avg/max
+- 已排除：vsync 假设、帧对齐、限流、松手提交
+- 待做：离屏渲染 + 原子 resize/present（需要编 `:ui`）
+### 三十一、:ui 编译链路已打通（关键解锁）
+
+端口 `:compose:ui:ui` 现在可以本地编译并发布：**首次 1 分钟、发布 5 秒、主工程链接 2m36s**。
+
+打通过程：
+1. vendor sync 8 个 ui 模块（614 个文件）
+   `ui=311 ui-graphics=118 ui-text=109 ui-skiko=36 ui-unit=17 ui-util=9 ui-geometry=8 ui-backhandler=6`
+2. 绕开 SDL 源码编译：根 build 注入依赖替换
+   `substitute(project(":sdl:sdl-core")).using(module("com.bitsycore.compose.sdl:sdl-core:1.13.0-2"))`
+3. 修仓库解析：`maven.bitsycore.com` 原本只对 `com.bitsycore.skiko` 开放，
+   且 `includeGroup` 是精确匹配，`com.bitsycore.compose.sdl` 匹配不上
+   `com.bitsycore.compose`。改用 `includeGroupByRegex("com\\.bitsycore\\.compose(\\..*)?")`。
+4. 构建要 `--no-configuration-cache`（otherwise 配置缓存会复用旧的仓库解析结果）。
+
+现在 `SkiaGLBridge` / `SkiaSurfaceBridge` / `Sdl3Backend` / `SkiaRenderBackend` 全部可改。
+
+### 三十二、结构修复的详细设计（待实现）
+
+**目标**：消除「SetWindowSize 之后、新帧 present 之前」的空窗。
+
+**方案 A（GL 路径，首选）**：`SkiaGLBridge` 改为离屏渲染 + 原子呈现
+1. `ensureSize(w,h)`：不包装窗口默认 FBO，改为创建/复用 `w×h` 的离屏表面
+2. `canvas`：指向离屏表面
+3. `present()`：
+   - `flushAndSubmit()` → `makeImageSnapshot()`
+   - `SDL_SetWindowSize(window, w, h)`      ← 窗口此刻才变
+   - 在 fb 0 上建新 Surface，`drawImage(snapshot, 0, 0)` 1:1 贴
+   - `flushAndSubmit()` → `SDL_GL_SwapWindow`
+   
+   全程只用 Skia 已有 API（`Surface.makeFromBackendRenderTarget` / `BackendRenderTarget.makeGL`
+   在现 ensureSize 里就在用），**不需要额外 GL 函数**。
+
+**方案 B（CPU 路径，更简单）**：`SkiaSurfaceBridge` 天然就是离屏（Skia 画到像素缓冲再上传纹理），
+只要把 `ensureSize` 用的尺寸从「窗口当前尺寸」换成「目标尺寸」，并在 `present()` 里
+`SDL_SetWindowSize` 之后再 `UpdateTexture` + `RenderPresent` 即可。
+代价：CPU 光栅在 4K 下更慢，且该路径的 `SDL_RenderTexture(dst=null)` 要一并改成显式 rect。
+
+**共同前置**：应用侧不再直接 `SDL_SetWindowSize`，而是把目标尺寸传给端口
+（新增 `ComposeNativeWindow.requestSurfaceSize(w,h)`），由桥在 present 时统一施加。
+
+此阶段的假设是把改尺寸和换帧尽量靠近就能消除变形。下两节记录了实现与桌面采样结果。
+
+### 三十三、OpenGL 离屏渲染实验（2ff9e502）
+
+**实现**（`SkiaGLBridge.kt`，`:ui`）：
+```kotlin
+// ensureSize：不再包窗口默认 FBO，改为离屏渲染目标
+Surface.makeRenderTarget(context, false, ImageInfo(w, h, RGBA_8888, PREMUL))
+
+// present：截图 → 改窗口尺寸 → 1:1 贴到 fb0 → swap
+val img = surface.makeImageSnapshot()
+if (mWidth != mAppliedWidth || mHeight != mAppliedHeight) {
+    SDL_SetWindowSize(window, mWidth, mHeight)
+    mAppliedWidth = mWidth; mAppliedHeight = mHeight
+}
+fbSurface.canvas.drawImage(img, 0f, 0f, null)
+SDL_GL_SwapWindow(window)
+```
+
+**配套**：
+- 新增 `SdlResizeRequest`（`:ui`）：应用侧只登记目标尺寸，不直接改窗口
+- `WindowInstance.renderFrame`：有待决尺寸时按它渲染（窗口仍是旧尺寸 → 不拉伸）
+- `NativeWindowSdl.applyWindowRectPx`：位置立刻改，尺寸走 `SdlResizeRequest`
+- 外部尺寸变化（最大化/还原）优先：`onResizedEvent` 里与待决尺寸不一致时清空待决
+
+**关键坑**：待决尺寸**不能**在 present 后清空。清空会让下一帧退回旧窗口尺寸，
+和拖拽请求互相打架，表现为「拖 180px 只增长 72px」。改成待决尺寸一直有效，
+直到被下一个请求替换，比例立刻变成 1:1。
+
+**实测（真实鼠标事件，200% DPI）**：
+
+| 操作 | 结果 |
+|---|---|
+| 向右拖 180px | 1280 → 1460（期望 1460）✅ |
+| 向右拖 200px | 1280 → 1480（期望 1480）✅ |
+| 向左拖 200px | 1460 → 1260（期望 1260）✅ |
+| 双击标题栏最大化 | → 3866×2090 ✅ |
+| 按住时截图 | 内容按新宽度重排，侧边栏 238px 不变，无拉伸 ✅ |
+
+这些测量确认了松手后的尺寸，也捕获到了按新尺寸绘制的画面。后续对连续拖动的桌面采样仍发现短暂变形。
+
+### 三十四、Windows 边缘缩放与像素同步提交
+
+Windows 原生主窗口使用 SDL 3.4.22。提交 `8b9804b9` 改成由 Compose 接收拖动，按住鼠标时应用已经能持续重排和绘制。`2ff9e502` 先在离屏表面画好目标尺寸的内容，然后依次改变 HWND 大小、贴图和交换 OpenGL 缓冲。拖左边或上边时还会提前移动窗口。两次系统调用之间，桌面有机会把现有内容显示在新的窗口矩形里。这解释了为什么松手后的尺寸完全正确，拖动过程中文字和图标仍会一下变宽、一下恢复。桌面采样能确认短暂变形，单凭截图不能判定具体由驱动还是 DWM 执行了每一次缩放。
+
+**CPU 光栅化对照实现。** 鼠标移动和抬起都提交目标矩形。每个窗口独立保存最新请求，渲染线程在一帧开始时取出它，按目标宽高执行 Compose 布局。Skia 直接画入一个自顶向下的 BGRA 位图。整帧就绪后，通过一次 `UpdateLayeredWindow(ULW_OPAQUE)` 提交桌面位置、宽高和像素。浮动窗口在整次拖动中保持这条路径。接口语义见 [Microsoft 文档](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-updatelayeredwindow)。
+
+提交后同步通知 SDL 窗口过程更新输入范围。下一次拖动从 HWND 实际客户区取起点，避免 SDL 旧尺寸导致底边无法再次命中，或从左侧按下时右边界跳回原处。最大化时，Windows 外框可以伸出工作区。布局和点击统一使用客户区坐标，位图提交时补上系统外框的偏移。
+
+**显示结果。** 同一台 Windows 11 机器，3840 × 2160，系统缩放 200%，以 1280 × 800 的 LMusic 窗口为起点。脚本向前和反向移动系统鼠标三轮，同时使用 `BitBlt` 抽样桌面最终可见的像素。以静止时侧栏宽度 240 px、标题栏高度 36 px 为基准，任一尺寸变化或无法识别都算异常。下表是同一份脚本在两个可执行文件上的一轮结果，分母为桌面采样次数，可能包含重复显示的同一帧。
+
+| 操作 | `2ff9e502` 异常 / 总采样 | Windows 位图提交路径异常 / 总采样 |
+| --- | ---: | ---: |
+| 右边缘连续放大、缩小 | 33 / 338 | 0 / 311 |
+| 左上角同时改变宽高 | 12 / 211 | 0 / 211 |
+
+将鼠标位置更新间隔从 21 ms 缩短至 6 ms 并增加为六轮往返后，右边缘的 214 次、左上角的 140 次采样也都保持了 240 × 36 的基准读数。
+
+另在同一窗口依次拖动四边和四角，每个方向都收到 7 种不同的中间矩形。八个方向的固定边偏移均为 0 px，松手坐标与期望完全一致。最大化、还原、最小化后还原以及标题栏按钮悬停重绘均已验证。这组数据来自全程 CPU 光栅化，覆盖窗口交互。4K 下复杂动画的帧耗时还需要独立测量。
+
+**从干净的端口源码构建。** 在 Windows 上，从 LMusic 项目根目录打开 PowerShell，使用 JDK 21、Git 和 Python 3。下例在相邻的新目录检出上游标签，补丁独立应用于该标签。端口的两个定制组件通过 Maven Local 提供。当前系统窗框与原子缩放使用 `1.13.0-2.9-lmusic`。
+
+```powershell
+$lmusic = (Get-Location).Path
+$port = Join-Path (Split-Path $lmusic) 'compose-desktop-native-lmusic'
+$patch = Join-Path $lmusic 'docs/patches/desktop-native-window-atomic-resize.patch'
+git clone --branch v1.13.0-2 https://github.com/bitsycore/compose-desktop-native.git $port
+git -C $port apply --check $patch
+git -C $port apply $patch
+
+Push-Location $port
+python -X utf8 scripts/compose-fork/sync.py
+$env:PUBLISH_VERSION = '1.13.0-2'
+$publishTasks = @(
+    ':compose:ui:ui:publishKotlinMultiplatformPublicationToMavenLocal'
+    ':compose:ui:ui:publishMingwX64PublicationToMavenLocal'
+    ':compose:desktop:native:desktop-native-window:publishKotlinMultiplatformPublicationToMavenLocal'
+    ':compose:desktop:native:desktop-native-window:publishMingwX64PublicationToMavenLocal'
+)
+.\gradlew.bat --no-configuration-cache @publishTasks
+Pop-Location
+
+.\gradlew.bat '-Plalilu.enable.native.desktop=true' --no-configuration-cache :composeApp:linkDebugExecutableMingwX64
+```
+
+**重复测量。** 在主屏幕至少 1600 × 900 物理像素的 Windows 桌面运行，使用默认展开的 LMusic 侧栏。脚本会启动一个测试窗口、移动鼠标并在退出时恢复指针。输出依次给出侧栏宽、标题栏高和最右侧可辨认按钮图标到窗口右边缘的像素组合、各组合出现的次数、窗口实际经历的矩形数量、固定边最大偏移和松手坐标。脚本还会在六次按下和松手时对整窗像素采样。退出码 0 表示这些检查全部通过。
+
+```powershell
+python -m pip install numpy pywin32
+python scripts/verify-native-window-resize.py composeApp/build/bin/mingwX64/debugExecutable/composeApp.exe
+```
+
+### 三十五、保留 GPU 加速的 Windows 边缘缩放
+
+Windows 原生端默认用 Skia 的 OpenGL 后端绘制。SDL 主窗口接收输入，一个带独立 DC 的子 HWND 交换 GPU 缓冲区。子窗口把命中测试交回主窗口。正常播放、悬停和动画使用 GPU 到 GPU 的贴图及交换，窗口尺寸稳定时无需每帧把像素读回内存。
+
+按住边缘时，默认仍由 GPU 按当前目标宽高绘制 Compose 内容。每个完成的拖动帧读回一张 BGRA 位图，再用一次 `UpdateLayeredWindow` 提交位图和桌面矩形。初始化或外部改变窗口尺寸时，也会用一帧完整图像填充分层窗口。另一种模式在拖动期间让 Skia 直接画入这张位图，保留原来的 GPU 上下文。收到释放或手势取消后，两种模式都会恢复 GPU 交换。
+
+如果按下、移动和抬起在一次事件轮询中到达，先在原位置显示一帧完整的分层内容，再应用最后的目标矩形。松手时，分层窗口继续显示最后一帧。GPU 子窗口在隐藏状态调整缓冲区尺寸，绘制并交换首帧，在交接时等待桌面合成，再显示。正常交换路径不执行这次额外的合成等待。
+
+单独做过一个无 SDL 的 OpenGL 对照实验。子窗口的 GPU 缓冲区保持固定宽度，外层 HWND 的边缘逐步移动。桌面采样的 824 次里，左侧标尺一直是 240 px，但右侧有 36 次露出 12 px 填充区，另有 8 次完全裁掉边缘标记。固定画布可以避免整幅画面拉伸，裁剪区与缓冲区仍有机会分属两次更新。
+
+在项目根目录的 PowerShell 中可以切换同一个可执行文件。直接启动是默认的 `gpu` 模式。
+
+```powershell
+$exe = '.\composeApp\build\bin\mingwX64\debugExecutable\composeApp.exe'
+$env:LMUSIC_NATIVE_RENDERER = 'hybrid'
+& $exe
+```
+
+`LMUSIC_NATIVE_RENDERER=cpu` 可用于对照全程 CPU 光栅化。`LMUSIC_TRACE_PRESENT=1` 输出 GPU 名称以及分层显示和 GPU 交换之间的切换。需要确认实机成功启用 GPU 时，用 `python scripts/verify-native-window-resize.py $exe --require-gpu` 运行回归检查。该选项同时检查按下后 GPU 子窗口已隐藏、松手后又恢复可见。
+
+SDL 3.4.22 在默认的无边框窗口上仍设置 `WS_CAPTION` 来启用系统最小化动画。在本机，`GetWindowRgn` 读到一个随窗口宽高重建的非矩形区域。拖动时检查提交给 Windows 的位图，关闭按钮始终在正确位置，桌面采样却拍到了按钮被裁掉的帧。单独清除区域、扩大区域、禁用系统圆角、改用逐像素 Alpha 或每帧等待 DWM 都仍有裁切。保留 `WS_THICKFRAME`、仅移除 `WS_CAPTION` 时，同样的右边缘和左上角拖动分别有 220 和 206 个桌面样本通过，区域也未重建。最终实现创建窗口前通过 `SDL_BORDERLESS_WINDOWED_STYLE=0` 选择 SDL 的无系统标题栏样式，标题栏和三个按钮由 LMusic 绘制。[SDL 3.4.22 的 Win32 窗口样式实现](https://github.com/libsdl-org/SDL/blob/release-3.4.22/src/video/windows/SDL_windowswindow.c)
+
+在旧版 `2ff9e502` 上单独启用这个样式，仍拍到了侧栏宽度在 231 到 249 px 之间变化的帧。这解释了两个不同的现象。像素和窗口矩形分开提交会导致整幅内容短暂变形，系统标题栏的裁剪区域还能单独截掉已按正确大小绘制的右边缘。
+
+在同一台 RTX 4090 D 的 Windows 11 桌面、3840 × 2160、200% 缩放下，使用最终构建的 LMusic 调整真实窗口。下表的右边缘和左上角两列取自 DXGI Desktop Duplication，8 ms 移动鼠标一次，九轮往返。每张桌面图像均同时检测左侧栏宽 240 px、标题栏高 36 px、关闭图标距右边缘 19 px。按下和松手两列来自每种模式各八次真实交接，在动作后的 240 ms 内对整窗按 4 px 网格逐帧比对，任一通道差值超过 24 的采样点多于 1% 就记为闪帧。
+
+| 模式 | 右边缘异常 / 采样 | 左上角异常 / 采样 | 按下闪帧 / 采样 | 松手闪帧 / 采样 |
+| --- | ---: | ---: | ---: | ---: |
+| `gpu` | 0 / 211 | 0 / 195 | 0 / 249 | 0 / 268 |
+| `hybrid` | 0 / 224 | 0 / 214 | 0 / 271 | 0 / 263 |
+
+松手阶段每次都确认 GPU 子窗口重新可见。两个模式松手时最大的像素变化面积分别为 0.0000% 和 0.0031%。DXGI 报告按下时分别合并了 5、13 次桌面更新，松手时分别合并了 9、10 次。早期混合版曾捕获到一次侧栏从 240 px 变为 247 px，交接顺序已据此调整。最终版另对两种模式各做了 32 次左上角最后一次移动后约 1 ms 就松手的测试，分别取到 658、658 个侧栏及标题栏样本，两处尺寸和松手位置均正确。
+
+在同一窗口验证了四边、四角，固定边最大偏移为 0 px。还验证了最大化、还原、最小化后还原和标题栏按钮悬停。以上采样覆盖本机静态页面，未测量不同显示驱动或 4K 复杂动画下读回像素的帧耗时。
+
+### 三十六、连续拖动时的显示帧率
+
+在 160 Hz 屏幕上，每个刷新周期只有 6.25 ms。旧版在每次非垂直同步的渲染结束后，再等待约一个刷新周期。调试构建在 1280 × 800 的首页水平拖动时，端口计时还测到平均约 12 ms 的 Compose 布局和约 7 ms 的提交阶段，后者包含 GPU 读回、Win32 位图提交和窗口状态同步。
+
+现在，拖动期间的主循环按窗口所在显示器的刷新周期扣除本轮已经用掉的时间。布局和绘制超出预算时，下一轮可以立即处理最新输入。窗口按 128 像素粒度复用离屏 GPU 表面和位图，布局、绘制裁剪和提交给 Windows 的区域仍取本帧的实际宽高。GPU 表面与目标位图使用相同的行方向。播放器完全收起时保留其组合状态和面板锚点尺寸，拖动期间跳过不可见播放器内容的测量，展开或松手时恢复正常测量。
+
+从项目根目录打开 PowerShell。先按第三十四节发布定制端口，再构建开启 Kotlin/Native 优化的可执行文件。测量时让测试进程控制鼠标，测试会自动复原指针位置。
+
+```powershell
+.\gradlew.bat '-Plalilu.enable.native.desktop=true' --no-configuration-cache :composeApp:linkReleaseExecutableMingwX64
+$exe = '.\composeApp\build\bin\mingwX64\releaseExecutable\composeApp.exe'
+python -m pip install numpy pywin32 'dxcam>=0.3.0'
+$env:LMUSIC_NATIVE_RENDERER = 'gpu'
+python scripts/verify-native-window-resize.py $exe --fps
+python scripts/verify-native-window-resize.py $exe --fps 2560x1440
+$env:LMUSIC_NATIVE_RENDERER = 'hybrid'
+python scripts/verify-native-window-resize.py $exe --fps
+python scripts/verify-native-window-resize.py $exe --require-gpu
+```
+
+`--fps` 在主屏幕上沿右边缘往返拖动两轮，每轮 6 秒，速度约 850 物理像素/秒。脚本从 DXGI 采集最终桌面，用标题栏的实际右边界识别每次可见的宽度变化，再用桌面呈现时间戳计算 FPS 和帧间隔。连续相同的宽度只计一次。采集器可能合并桌面更新，所以结果是此次观测到的更新率。[DXGI Desktop Duplication 时间戳和累积帧数](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/ns-dxgi1_2-dxgi_outdupl_frame_info)
+
+单独用 Win32 做了提交耗时对照。在同一台机器上，给一个分层窗口准备好 32 位位图，固定高度，让宽度在起始值和起始值加 390 px 之间往返变化。用性能计数器只包围 `UpdateLayeredWindow(ULW_OPAQUE)` 调用，预热 20 次，再统计 160 次。起始 1280 × 800 时，中位耗时 2.38 ms，P95 为 3.00 ms。起始 2560 × 1440 时，中位耗时 6.74 ms，P95 为 7.95 ms。后者仅提交就用完了 160 Hz 的单帧预算，减少 Compose 重排或切到 CPU 绘制都不能消掉这部分时间。
+
+同一台 RTX 4090 D 的 3840 × 2160、160 Hz 桌面，Windows 缩放 200%。以下结果取自两次相同轨迹的右边缘往返，首页曲库为空。构建类型和起始窗口大小都会影响体验。
+
+| 起始窗口（物理像素） | 绘制模式 | 旧 Release FPS（两轮） | 新 Release FPS（两轮） | 新 Release 帧间隔中位数 / P95 |
+| --- | --- | ---: | ---: | ---: |
+| 1280 × 800 | GPU | 53.9 / 54.5 | 144.0 / 138.5 | 6.3 / 13.3 ms |
+| 2560 × 1440 | GPU | 30.2 / 30.6 | 78.0 / 78.8 | 12.3 / 16.0–16.2 ms |
+| 1280 × 800 | 拖动期间 CPU | 67.5 / 68.0 | 141.0 / 140.5 | 6.3 / 13.2–13.3 ms |
+| 2560 × 1440 | 拖动期间 CPU | 40.6 / 40.5 | 74.2 / 74.9 | 12.6–12.7 / 19.7–20.2 ms |
+
+在新版 1280 × 800 的 GPU Release 中，展开播放器再拖动，两轮分别为 128.1 和 130.3 FPS。拖动后能正常打开播放器，播放器展开状态下，抵达新尺寸并保持鼠标按下时的整窗截图与松手后的截图一致。相同尺寸、播放器收起时，旧 Debug 的两轮为 32.1 和 32.9 FPS，新 Debug 为 66.4 和 66.6 FPS。
+
+沿右边缘、左上角快速往返时，新 Release 的 GPU 和混合模式各取得 279 和 283 个桌面样本，侧栏、标题栏及最右按钮均维持 240、36、19 px，固定边偏移 0 px。每种模式另做八次按下和松手。GPU 在按下时取得 303 个样本，松手时取得 285 个。混合模式分别取得 300 和 296 个。均未检出超过上一节阈值的闪帧，松手后均恢复 GPU 子窗口。采集器在这四组里分别合并了 7、1、8、0 次桌面更新。
+
+### 三十七、Windows 原生标题栏交互
+
+SDL 的无边框窗口由 Compose 绘制标题和按钮。保留最大化框、最小化框，给窗口加回 `WS_CAPTION` 和 `WS_SYSMENU`，然后向窗口发送 `WM_SYSCOMMAND`，Windows 就能按系统动画设置执行最大化、最小化和还原。边缘拖动仍由 Compose 处理。原子缩放提交暂时移除 `WS_CAPTION` 并清除旧的裁切区域，回到普通 GPU 呈现时恢复窗口样式。
+
+四边和四角使用与缩放手势相同的命中范围。Win32 在这些位置设置系统的水平、垂直或对角光标。指针首次从窗口外进入时，SDL 和 Compose 还会依次应用自己的光标，因此缩放热区收到 Compose 悬停事件后会再按当前鼠标位置确认一次光标。最大化时关闭边缘缩放热区。
+
+最大化按钮的命中区随 Compose 的按钮宽高和密度更新，Win32 消息 `WM_NCHITTEST` 在这里返回 `HTMAXBUTTON`。鼠标悬停会打开 Windows 11 的贴靠布局。立即按住按钮时，LMusic 在系统双击等待时间后释放鼠标捕获，通过系统的 Win+Z 快捷键打开同一菜单。这个操作只对仍在前台、鼠标仍按在按钮上的窗口生效。短按执行最大化或还原。菜单布局和贴靠区域由 Windows 提供。[Microsoft 的 Snap Layouts 接入说明](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-snap-layout-menu)
+
+窗口内容和透明标题栏叠放在同一个 `Box`。参照 JVM 入口，通过 `LocalPlatformWindowInsets` 将标题栏的 36 dp 高度换算成物理像素并提供给 `statusBars.top`。侧栏和页面背景可以延伸到窗口顶部，已有的 `statusBarsPadding()` 和 `WindowInsets.statusBars` 负责内容避让。
+
+在已开启贴靠布局的 Windows 11 桌面可运行以下检查。第一项实测八个方向的系统光标、按钮行为和 Shell 弹窗。第二项采样侧栏、标题图标、关闭按钮以及 GPU 切换时的桌面图像。
+
+```powershell
+python scripts/verify-native-window-resize.py $exe --chrome
+python scripts/verify-native-window-resize.py $exe --require-gpu
+```
+
+在本机 Windows 11 的 160 Hz 桌面上，用鼠标点击标题按钮并采样桌面中的窗口轮廓。旧版最大化、还原、最小化、从任务栏还原分别取到 3、2、2、2 个不同矩形，新 Release 分别取到 20、20、15、16 个。长按最大化后松手，贴靠菜单仍可选择。点击左半屏布局，工作区中的窗口实际变为 1920 × 2064。
+
+同一时段交替测试新旧 GPU Release，从 1280 × 800 开始沿右边缘往返拖动。旧版两轮为 121.2、120.8 FPS，新版为 116.4、118.1 FPS。从 2560 × 1440 起步，旧版为 68.7、69.0 FPS，新版为 67.1、67.0 FPS。两版的实际显示帧率都低于第三十六节那次测量，测试依然以最终显示的尺寸变化计数。
+
+在右边缘和左上角往返拖动时，全程 GPU 和拖动期间 CPU 分别取得 390、395 个桌面样本。侧栏宽度、标题图标的上边距及高度、关闭图标的右边距均保持 240、9、18、19 px，固定边偏移为 0 px。两种模式各测试了六次按下和松手，均未检出超过 1% 窗口面积的闪帧，松手后 GPU 子窗口均恢复可见。
+
+### 三十八、系统窗框、拖动贴靠和每显示器 DPI
+
+Windows 入口使用 `undecorated = false`。SDL 创建带标题、系统菜单和可调整大小边框的普通窗口。通过 `WM_NCCALCSIZE` 将客户区延伸到标题区域，最大化时取当前显示器工作区。标题栏空白处返回 `HTCAPTION`，由系统执行移动、贴靠和双击最大化。最大化按钮保留 `HTMAXBUTTON` 命中。顶边和四角优先命中已有的缩放手势。DWM 接管窗口四角和外阴影，失焦时 Compose 降低悬浮标题及按钮的不透明度。[Microsoft 自定义窗口框架](https://learn.microsoft.com/en-us/windows/win32/dwm/customframe)
+
+Windows 上，SDL 窗口坐标和帧缓冲像素的比例在高 DPI 下仍可能是 1。进程在创建窗口前启用每显示器 DPI 感知，窗口以 `GetDpiForWindow / 96` 设置 Compose 密度，通过 `WM_DPICHANGED` 更新。针对 `WM_GETDPISCALEDSIZE` 请求系统按比例换算完整窗口，避免 SDL 再计入已延伸为客户区的标准标题栏。[Microsoft 的 DPI 尺寸换算说明](https://learn.microsoft.com/en-us/windows/win32/hidpi/wm-getdpiscaledsize)
+
+初始客户区以 1280 × 800 dp 为目标，受工作区大小限制。36 dp 标题栏 inset、按钮、鼠标命中区和布局共用该密度。窗口的逻辑宽高也按该密度导出给自适应布局。渲染表面及拖边时的窗口矩形使用物理像素。[SDL 的高 DPI 坐标说明](https://wiki.libsdl.org/SDL3/README-highdpi)
+
+端口补丁允许 LMusic 为带系统边框的窗口安装同一个 `RasterWindowTarget`。普通绘制使用 GPU 子窗口，边缘拖动仍将新位置、尺寸和完整画面一起提交。提交拖动帧时暂时移除标题样式，避免 Windows 用上一尺寸裁切新帧，交接完成后恢复。测试命令沿用上一节，`--chrome` 还从标题栏实际拖到左侧及顶部，检查贴靠后的矩形和最大化状态。
+
+本机 Windows 11 桌面为 3840 × 2160，缩放 200%，可用工作区为 3840 × 2064。实测拖到左右边缘分别贴靠半屏，拖到顶部松手后最大化。继续按住鼠标移入顶部贴靠栏的左半屏格子并松手，客户区变为 1920 × 2064。普通状态下双击标题栏可以最大化，再次双击还原。
+
+初始 1280 × 800 dp 的客户区实际为 2560 × 1600 px，18 dp 标题图标实测为 36 px。窗口宽度在 740、560、740 dp 之间切换时，侧栏依次展开、收起、展开。浮动窗口四角均由 DWM 裁切，白色背景上能测到窗外阴影，失焦时标题图标的亮度下降。另在使用相同 SDL 静态库和窗口子类的测试窗口中依次发送 125%、150%、200%、100%、200% 的 DPI 消息，回调值和系统建议的窗口矩形均匹配。实际跨显示器拖动仍需在混合 DPI 的双屏环境验证。
+
+Release 的四边和四角分别向外拖动 24 px，八次都到达预期位置。沿右边缘和左上角往返拖动时，默认 GPU 模式与拖动期间 CPU 模式分别取得 216、206 个桌面样本，标题图标及侧栏的测量尺寸稳定，固定边偏移均为 0 px。两种模式各做六次按下和松手，总共 120 个交接样本中均未检出覆盖客户区 1% 以上的闪帧，松手后 GPU 子窗口每次都恢复可见。点击最大化、还原、最小化、从最小化状态还原时，桌面采样分别得到 33、35、26、25 个不同窗口轮廓。
+
+同一台 160 Hz 显示器上，窗口从 2560 × 1440 物理像素起步连续拖动右边缘。默认 GPU 模式下，本版两轮实际显示 78.4、78.6 FPS，帧间隔 P95 为 16.3、16.6 ms。此前的无边框 Release 在同一时段为 77.1、77.5 FPS。
+
+### 三十九、160 Hz 显示器上的拖边呈现开销
+
+在同一台 RTX 4090 D、3840 × 2160、系统缩放 200% 的 Windows 11 机器上，给上一版 Release 开启 `CDN_PROFILE`。从 2560 × 1440 物理像素起步拖动，稳定阶段每帧平均布局约 1.4 ms，发出绘制指令约 0.7 ms，呈现约 9.8–10.1 ms。呈现计时包括等待 GPU、读回像素并把新矩形和位图一起交给 Windows。第三十六节的独立 Win32 测试里，同尺寸的位图已准备好时，单次整窗提交中位数仍要 6.74 ms。160 Hz 每次刷新相隔 6.25 ms。[UpdateLayeredWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-updatelayeredwindow)
+
+默认 GPU 模式在每次按下边缘时，以起始客户区的物理像素面积选定拖动期间的呈现方式。在本机，小窗口继续用 Skia GPU 绘制并读回位图更快。起始面积达到 1920 × 1080 个像素时，驱动若支持 `WGL_NV_DX_interop2`，Skia 就把画面复制到与 D3D11 共享的 GPU 纹理，使用纹理的设备上下文提交客户区。此路径省去应用逐帧执行的 `readPixels`。共享失败时，同一帧可用原来的位图路径提交。系统在一次调用中收到新位置、尺寸和对应画面，松手后恢复常规 GPU 交换。若一帧提前完成，拖动循环用 `SDL_DelayPrecise` 等待本次显示周期剩余的时间。[WGL_NV_DX_interop2](https://registry.khronos.org/OpenGL/extensions/NV/WGL_NV_DX_interop2.txt) · [SDL_DelayPrecise](https://wiki.libsdl.org/SDL3/SDL_DelayPrecise)
+
+另在完整播放器上测过 DirectComposition 方案，2560 × 1440 两轮为 104.6、107.9 FPS。快速拖动左上角时，桌面采集到两帧关闭按钮右边距从 35 px 缩到 18 px。窗口边缘和内容的更新时间存在偏差，最终构建保留两者一起提交的实现。
+
+下表用第三十六节的 `--fps` 脚本测量 Release 首页右边缘的实际显示更新，每个尺寸拖动两轮。尺寸为手势开始时的客户区，拖动时宽度最多再增加 390 px。
+
+| 起始尺寸（物理像素） | 原版 FPS | 本版 FPS | 本版帧间隔中位数 | 本版 P95 |
+| --- | ---: | ---: | ---: | ---: |
+| 1280 × 800 | 140.9 / 137.0 | 140.9 / 140.5 | 6.3 / 6.3 ms | 13.6 / 13.3 ms |
+| 2560 × 1440 | 76.2 / 77.2 | 85.6 / 81.3 | 11.4 / 11.7 ms | 14.3 / 16.3 ms |
+| 2560 × 1600 | 67.8 / 68.6 | 79.3 / 77.4 | 12.3 / 12.4 ms | 15.4 / 17.3 ms |
+
+在其余测试结束后连续比较同尺寸的两个构建，2560 × 1440 旧版为 77.5 / 79.1 FPS，中位帧间隔 12.4 / 12.3 ms。本版为 84.1 / 84.4 FPS，中位帧间隔 11.5 / 11.3 ms。呈现日志在两个大窗口尺寸下均记录到共享纹理帧，1280 × 800 使用原有 GPU 读回路径。
+
+在最终 Release 上设置 `CDN_PROFILE=1`，用同一条 2560 × 1440 轨迹取得四个持续拖动的两秒统计区间。各区间的平均布局为 1.36–1.41 ms，发出绘制指令为 0.66–0.68 ms，呈现为 8.62–8.87 ms。仅呈现阶段仍长于一次显示刷新。分段记录写入可执行文件工作目录的 `cdn_profile.log`。
+
+快速往返拖动右边、左边和两个上角，共取得 4,091 个桌面样本。侧栏宽度、标题图标尺寸及关闭图标右边距均与各自手势开始时一致。另测八次最后一步移动后立即松手，窗口每次都到达预期矩形并恢复 GPU 子窗口。分别在 1280 × 800、2560 × 1440 做八组按下和松手的桌面采集，取得 603、504 个样本，均未检出超过客户区 1% 的闪帧。采集器分别合并了 8、83 次更新。八个系统缩放光标、最大化、还原、最小化、贴靠菜单、拖到左半屏和拖到顶部最大化均通过实机验证。

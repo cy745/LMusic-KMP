@@ -277,7 +277,7 @@ fun WindowWrapper(
     val contentSize = remember { mutableStateOf(windowInfo.containerSize) }
 
     // 创建自定义的 WindowInfo 实现，覆盖容器尺寸信息
-    val newWindowInfo = remember {
+    val newWindowInfo = remember(windowInfo, density) {
         object : WindowInfo by windowInfo {
             override val containerSize: IntSize get() = contentSize.value
             override val containerDpSize: DpSize get() = density.run { contentSize.value.toSize().toDpSize() }

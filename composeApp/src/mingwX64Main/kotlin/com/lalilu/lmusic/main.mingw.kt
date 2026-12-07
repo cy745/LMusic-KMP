@@ -15,8 +15,19 @@
  */
 package com.lalilu.lmusic
 
-import com.compose.sdl.nativeComposeWindow
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.rememberWindowState
+import com.lalilu.lmusic.win32.lm_initial_extent
+import kotlinx.cinterop.ExperimentalForeignApi
+import com.compose.sdl.Window
+import com.compose.sdl.nativeComposeApp
+import com.lalilu.lmusic.component.LocalWindowResizeInProgress
 import com.lalilu.lmusic.impl.installMingwImageLoader
+import com.lalilu.lmusic.window.NativeWindowFrame
+import com.lalilu.lmusic.window.withWindowPresentation
 import io.github.vinceglb.filekit.FileKit
 import org.koin.core.context.startKoin
 
@@ -27,6 +38,8 @@ import org.koin.core.context.startKoin
  * - 窗口由端口的 `nativeComposeWindow` 创建（SDL3 + Skia），不是 AWT/Swing
  * - 没有窗口状态记忆、崩溃报告、离线 Sentry —— 这些依赖 JVM 侧的实现
  * - 数据层走 `MingwDatabase`（纯内存，不持久化）
+ *
+ * Win32 保留系统窗框，标题栏覆盖在 Compose 内容上。
  */
 fun main() {
     FileKit.init(appId = "LMusic")
@@ -35,7 +48,36 @@ fun main() {
     // Coil 的 mingw 移植版会为 null 数据的请求抛异常，先套一层兜底，避免组合阶段直接炸掉进程
     installMingwImageLoader()
 
-    nativeComposeWindow(title = "LMusic", width = 1280, height = 800) {
-        App()
+    withWindowPresentation { gpu -> startDesktop(gpu) }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun startDesktop(gpu: com.compose.sdl.GpuMode) {
+    nativeComposeApp {
+        // This SDL port takes WindowState dimensions in window coordinates (physical pixels on Windows).
+        val windowState = rememberWindowState(
+            width = lm_initial_extent(1280, true).dp,
+            height = lm_initial_extent(800, false).dp,
+        )
+        val onClose: () -> Unit = remember { { exitApplication() } }
+
+        Window(
+            onCloseRequest = onClose,
+            title = "LMusic",
+            state = windowState,
+            undecorated = false,
+            gpu = gpu,
+            showFpsInTitle = false,
+        ) {
+            val resizing = remember { mutableStateOf(false) }
+            CompositionLocalProvider(LocalWindowResizeInProgress provides resizing) {
+                NativeWindowFrame(
+                    state = windowState,
+                    onCloseRequest = onClose,
+                ) {
+                    App()
+                }
+            }
+        }
     }
 }

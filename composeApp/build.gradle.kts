@@ -80,6 +80,15 @@ kotlin {
     jvmToolchain(21)
     setupKoin()
 
+    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
+        .matching { it.konanTarget == org.jetbrains.kotlin.konan.target.KonanTarget.MINGW_X64 }
+        .configureEach {
+            compilations.getByName("main").cinterops.create("layered") {
+                // Only Win32 headers are needed. Passing the entire app classpath exceeds CreateProcess limits.
+                dependencyFiles = files()
+            }
+        }
+
     sourceSets {
         commonMain.dependencies {
             implementation(project(":common"))
@@ -126,7 +135,9 @@ kotlin {
             // Ktor 在 Windows 原生的 HTTP 引擎（基于 WinHTTP）
             implementation("io.ktor:ktor-client-winhttp:" + libs.versions.ktor.get())
             // 端口的原生窗口壳（SDL3 + Skia）
-            implementation("com.bitsycore.compose:desktop-native-window:" + composeDesktopNative.version)
+            val layeredPort = "${composeDesktopNative.version}.9-lmusic"
+            implementation("com.bitsycore.compose:desktop-native-window:$layeredPort")
+            implementation("com.bitsycore.compose.ui:ui:$layeredPort") { version { strictly(layeredPort) } }
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
