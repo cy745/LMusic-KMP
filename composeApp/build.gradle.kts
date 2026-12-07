@@ -1,5 +1,6 @@
 import com.lalilu.gradle.kspDependenciesForAllTargets
 import com.lalilu.gradle.setupKoin
+import com.lalilu.gradle.stageWindowsTaglibRuntime
 import com.lalilu.gradle.setupMultiplatform
 import org.gradle.jvm.toolchain.JavaToolchainService
 import org.gradle.jvm.toolchain.JavaLanguageVersion
@@ -83,6 +84,7 @@ kotlin {
     targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
         .matching { it.konanTarget == org.jetbrains.kotlin.konan.target.KonanTarget.MINGW_X64 }
         .configureEach {
+            stageWindowsTaglibRuntime(this)
             compilations.getByName("main").cinterops.create("layered") {
                 definitionFile.set(file("src/nativeInterop/mingwX64/layered.def"))
                 // Only Win32 headers are needed. Passing the entire app classpath exceeds CreateProcess limits.

@@ -1,6 +1,7 @@
 @file:OptIn(ExperimentalWasmDsl::class)
 
 import com.lalilu.gradle.setupKoin
+import com.lalilu.gradle.stageWindowsTaglibRuntime
 import com.lalilu.gradle.setupMultiplatform
 import com.lalilu.gradle.setupPublish
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
@@ -55,6 +56,20 @@ kotlin {
         }
     )
     setupKoin()
+
+    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
+        .matching { it.name == "mingwX64" }.configureEach {
+            stageWindowsTaglibRuntime(this)
+            compilations.getByName("main").cinterops.create("taglib") {
+                val root = file("src/nativeInterop/taglib")
+                definitionFile.set(root.resolve("mingwX64/Taglib.def"))
+                includeDirs(root.resolve("include/taglib"), root.resolve("mingwX64/include"))
+                dependencyFiles = files()
+                tasks.named(interopProcessingTaskName) {
+                    inputs.files(root.resolve("include/taglib/tag_c.h"), root.resolve("mingwX64/include/lmusic_taglib_windows.h"), root.resolve("mingwX64/lib/tag_c.lib"))
+                }
+            }
+        }
 
     sourceSets {
         val nonWebMain by creating {

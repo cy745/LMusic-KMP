@@ -1,0 +1,5 @@
+package = com.lalilu.taglib
+headers = lmusic_taglib_windows.h
+headerFilter = tag_c.h lmusic_taglib_windows.h
+libraryPaths = src/nativeInterop/taglib/mingwX64/lib
+staticLibraries = tag_c.lib
