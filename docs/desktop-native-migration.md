@@ -1292,8 +1292,8 @@ exe 能跑，SQLDelight 仍然报 CANTOPEN。
 | **Material 2** | 有，但与 M3 混用 | 全部改 M3 | ✅ 全项目零声明 | 无 |
 | **compose-sonner** | 无 | 自实现 `ToasterState` + `Toaster` | ✅ 可编译 | toast 动画样式变了 |
 | **material-kolor** | 无（有 macOS）| `expect PlatformDynamicTheme`，mingw 用静态配色 | ✅ 可编译 | Windows 端配色偏平 |
-| **remixicon-kmp** | 无 | 本地加 target + 桥接后发布 mavenLocal | ✅ 图标渲染已验证 | 需维护本地 fork |
-| **KRouter** | 无 | 本地加 target 后发布 mavenLocal | ✅ 可编译 | 需维护本地 fork |
+| **remixicon-kmp** | 0.0.5 有 | 从 Maven Central 使用官方 Windows 变体及图标资源 | 已在 Windows 测试窗口绘制播放图标 | 随上游版本升级 |
+| **KRouter** | 0.0.10 有 | 从 Maven Central 使用官方 Windows 变体 | 已接入 | 随上游版本升级 |
 | **konnection** | 无 | 根项目应用 `com.lalilu.target-overrides`，`lmedia-core` 在 `commonMain` 声明原依赖 | Windows 实机识别为以太网并放行后台传输 | 每个库版本维护一份 Windows actual。Web 保留 UNKNOWN |
 | **filekit-dialogs-compose** | 无 | 从 commonMain 移到 android/jvm 源集 | ✅ 可编译 | Windows 无目录选择器 |
 | **reorderable** | 无（有 macOS）| `ReorderableRowScope` 抽象，mingw 退化 | ✅ 可编译 | Windows 不能拖拽排序 |

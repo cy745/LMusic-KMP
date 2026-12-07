@@ -14,7 +14,7 @@ kotlin = "2.4.21"
 kotlin-test = "2.4.21"
 ksp = "2.3.7"
 kotlinx-coroutines = "1.11.0"
-krouter = "0.0.9"
+krouter = "0.0.10"
 filekit = "0.17.1"
 koin = "4.1.1"
 koin-ksp = "2.3.1"
@@ -133,7 +133,7 @@ settings-no-arg = { module = "com.russhwolf:multiplatform-settings-no-arg", vers
 settings-serialization = { module = "com.russhwolf:multiplatform-settings-serialization", version.ref = "settings" }
 settings-coroutines = { module = "com.russhwolf:multiplatform-settings-coroutines", version.ref = "settings" }
 
-remixicon-kmp = { module = "io.github.cy745:remixicon-kmp", version = "0.0.4" }
+remixicon-kmp = { module = "io.github.cy745:remixicon-kmp", version = "0.0.5" }
 
 ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor" }
 ktor-server-cors = { module = "io.ktor:ktor-server-cors", version.ref = "ktor" }
