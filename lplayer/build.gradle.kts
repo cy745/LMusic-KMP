@@ -1,5 +1,6 @@
 @file:OptIn(ExperimentalWasmDsl::class)
 
+import com.lalilu.gradle.stageWindowsVlcRuntime
 import com.lalilu.gradle.setupKoin
 import com.lalilu.gradle.setupMultiplatform
 import com.lalilu.gradle.setupPublish
@@ -56,6 +57,17 @@ kotlin {
         }
     )
     setupKoin()
+    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
+        .matching { it.name == "mingwX64" }.configureEach {
+            stageWindowsVlcRuntime(this)
+            compilations.getByName("main").cinterops.create("libvlc") {
+                val root = file("src/nativeInterop/mingwX64/vlc")
+                definitionFile.set(root.resolve("vlc.def"))
+                includeDirs(root)
+                dependencyFiles = files()
+                tasks.named(interopProcessingTaskName) { inputs.file(root.resolve("lmusic_vlc.h")) }
+            }
+        }
 
     sourceSets {
         commonMain.dependencies {
@@ -105,6 +117,7 @@ kotlin {
             implementation(libs.bundles.rococoa)
             implementation(project(":lplayer:libwrapper"))
         }
+        findByName("mingwX64Main")?.dependencies { implementation(libs.ktor.client.winhttp) }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
         }

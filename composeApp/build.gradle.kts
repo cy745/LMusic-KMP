@@ -91,6 +91,10 @@ kotlin {
             val debugRuntime = layout.buildDirectory.dir("bin/mingwX64/debugExecutable")
             tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>()
                 .matching { it.name == "mingwX64Test" }.configureEach {
+                    val audioFixture = providers.environmentVariable("LMUSIC_NATIVE_AUDIO_FIXTURE")
+                    inputs.property("nativeAudioFixture", audioFixture.orElse(""))
+                    outputs.upToDateWhen { !audioFixture.isPresent }
+                    outputs.doNotCacheIf("Uses an external audio fixture") { audioFixture.isPresent }
                     dependsOn("provisionSkikoDllDebugMingwX64")
                     environment("PATH", debugRuntime.get().asFile.absolutePath + ";" + System.getenv("PATH"))
                 }

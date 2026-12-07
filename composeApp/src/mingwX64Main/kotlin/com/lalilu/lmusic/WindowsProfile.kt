@@ -31,8 +31,12 @@ internal val lowIntegrityProcess: Boolean by lazy {
     }
 }
 
-internal fun windowsAppData(): String = memScoped {
-    val folder = if (lowIntegrityProcess) FOLDERID_LocalAppDataLow else FOLDERID_RoamingAppData
+internal fun windowsAppData(local: Boolean = false): String = memScoped {
+    val folder = when {
+        lowIntegrityProcess -> FOLDERID_LocalAppDataLow
+        local -> FOLDERID_LocalAppData
+        else -> FOLDERID_RoamingAppData
+    }
     val path = alloc<PWSTRVar>()
     val result = SHGetKnownFolderPath(folder.ptr, 0u, null, path.ptr)
     try {
