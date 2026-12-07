@@ -1301,6 +1301,8 @@ exe 能跑，SQLDelight 仍然报 CANTOPEN。
 
 ### 给已有依赖补一个 Native target
 
+后续新增或升级适配时，请参照 [Target Overrides 使用指南](../target-overrides/README.md)，其中给出了验证 Windows 和 JVM 分别选中哪个实现的命令。
+
 根 `settings.gradle.kts` 应用一次 `com.lalilu.target-overrides-discovery`。Gradle 同步时会把 `target-overrides/<Maven group>/<artifact>/<version>/` 下带 `build.gradle.kts` 或 `build.gradle` 的目录自动注册为子模块。每个库版本对应一个模块，可以包含多个 Native 目标。新增库或版本只需添加目录和文件。
 
 适配模块使用标准 KMP 源码布局。例如 Konnection 的 Windows 实现放在 `src/mingwX64Main/kotlin/dev/tmapps/konnection/Konnection.windows.kt`，Win32 绑定放在 `src/nativeInterop/cinterop/`。模块的构建脚本声明目标及其编译依赖。开启 `lalilu.enable.native.desktop` 时，根项目插件从对应版本的 Maven `sources.jar` 提取 `commonMain/` 下的 Kotlin 源码，与本地实现一起编译。升级版本时需要重新核对上游源码和 API。

@@ -1,0 +1,43 @@
+# 为第三方 KMP 依赖补一个 Native 目标
+
+当上游库有可复用的 Kotlin 公共源码，但缺少 LMusic 需要的 Kotlin/Native 变体时，可以在这里补上平台实现。业务模块继续在 `commonMain` 声明原 Maven 依赖。整个仓库共用一份适配，每个精确的 `group:artifact:version` 对应一个 Gradle 子模块。
+
+以 `dev.tmapps:konnection:1.4.4` 为例，Windows 将 Maven 源码包中的 `expect` 声明和本地的 `actual class Konnection` 编译在一起。Android、JVM 和 iOS 继续解析上游变体。这个版本也缺少 Wasm 变体，因此 LMusic 在 `wasmJs` 配置中排除 Konnection，把调用放在 `nonWebMain`，Web 使用自己的网络状态实现。[Windows actual](dev.tmapps/konnection/1.4.4/src/mingwX64Main/kotlin/dev/tmapps/konnection/Konnection.windows.kt) · [业务模块的依赖声明](../lmedia/lmedia-core/build.gradle.kts)
+
+## 新增或升级适配
+
+1. **检查上游发布物。** 确认当前版本缺少所需的 Native 变体，并检查同坐标的 `sources.jar`。插件只提取 `commonMain/**/*.kt`。如果库还依赖 `nativeMain` 源码、生成代码或资源，需要单独评估这些输入。升级时若上游已支持该目标，可先让新版本直接走 Maven，再用下面的命令验证。
+2. **按 Maven 坐标建目录。** 在根目录创建 `target-overrides/<group>/<artifact>/<version>/`，组名中的点保留，例如 `dev.tmapps/konnection/1.4.4/`。目录内放 `build.gradle.kts` 或 `build.gradle` 即可被 settings 自动发现。版本升级时，目录版本要与业务声明匹配，并按新版本的公共 API 核对本地实现。
+3. **声明要补的目标和依赖。** 参照示例，在模块脚本中用 `apply false` 声明 KMP 插件，在 `if (enableTargetOverrides)` 内应用它并配置目标，如 `mingwX64`。适配模块自行声明公共源码与平台实现所需的依赖。Konnection 的 `commonMain` 使用协程，Windows 使用 Ktor WinHTTP，并通过 cinterop 调用 Win32。[Konnection 构建脚本](dev.tmapps/konnection/1.4.4/build.gradle.kts)
+4. **添加平台代码。** 按 Kotlin 包路径将实现放在 `src/<target>Main/kotlin/` 下，与上游 `expect` 的包名和签名一致。同一版本可以补多个 Native 目标，每个目标都要有对应的源码目录和 KMP 目标声明。需要 C 绑定时，参考示例的 [cinterop 定义](dev.tmapps/konnection/1.4.4/src/nativeInterop/cinterop/network.def)。
+5. **从消费方验证。** 业务模块使用原坐标，例如 `commonMain.dependencies { implementation(libs.konnection) }`。Gradle 同步后，编辑适配模块的 `src/` 即可，下一次相关构建会编译修改。上游公共代码位于模块的 `build/upstream-sources/commonMain/`，重新提取时会覆盖该目录。
+
+## 用 Konnection 验证
+
+在 Windows 仓库根目录使用 JDK 21 和 PowerShell 执行。先确认模块被发现，再分别检查 Windows 和 JVM 的依赖解析，最后运行真实消费方的网络测试。
+
+```powershell
+# 列表中应出现 :override-dev-tmapps-konnection-… 子模块
+.\gradlew.bat projects
+
+# 应显示 dev.tmapps:konnection:1.4.4 -> project :override-…
+.\gradlew.bat '-Plalilu.enable.native.desktop=true' :lmedia:lmedia-core:dependencyInsight --configuration mingwX64CompileKlibraries --dependency dev.tmapps:konnection
+
+# 开启同一开关，JVM 仍应解析上游 Konnection 变体
+.\gradlew.bat '-Plalilu.enable.native.desktop=true' :lmedia:lmedia-core:dependencyInsight --configuration jvmCompileClasspath --dependency dev.tmapps:konnection
+
+# 检查 Windows 当前连接类型与 LMusic 的网络状态是否一致
+.\gradlew.bat '-Plalilu.enable.native.desktop=true' :lmedia:lmedia-core:mingwX64Test --tests '*WindowsNetworkGateTest*'
+```
+
+如果 IDE 中的 `actual` 或 `win32` 标红，先执行 Gradle Sync，检查同步是否成功。IDE 同步会启用适配模块的 KMP 目标，并由 `prepareKotlinIdeaImport` 准备公共源码。命令行构建 LMusic 的 Windows 目标需要显式打开 `lalilu.enable.native.desktop`。[开关定义](../build-logic/src/main/kotlin/com/lalilu/gradle/PropertiesHelper.kt)
+
+## Gradle 如何选中本地实现
+
+| 阶段 | 插件行为 |
+| --- | --- |
+| 发现模块 | 根 `settings.gradle.kts` 应用一次 `com.lalilu.target-overrides-discovery`，根据目录坐标自动 `include` 子模块。新增库、版本或消费模块都无需手写项目路径。[发现插件](../build-logic/settings-plugins/src/main/kotlin/com.lalilu.target-overrides-discovery.settings.gradle.kts) |
+| 解析依赖 | 根项目启用 `com.lalilu.target-overrides` 后，从 `src/<target>Main/kotlin/` 识别目标。只有请求的组名、库名、版本和 Native 目标都匹配时，才将依赖替换为本地子模块。直接和传递依赖均按这条规则匹配。[替换规则](../build-logic/src/main/kotlin/com/lalilu/gradle/TargetOverridesPlugin.kt) |
+| 编译 | `extractUpstreamCommonSources` 解析同版本 Maven 源码包，将公共 Kotlin 文件注册为 `commonMain` 生成源码。Kotlin 将它们与本地平台源码一起编译，产物作为项目依赖直接供业务模块使用。 |
+
+如果 `projects` 列出了模块，Windows 却仍报 `No matching variant`，先用上面的 `dependencyInsight` 核对实际请求的版本和目标，再检查模块脚本与 `src/<target>Main/kotlin/` 是否对应。如果错误为 `No commonMain Kotlin sources`，应检查该版本 Maven 源码包内的路径。
