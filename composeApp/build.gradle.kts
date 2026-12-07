@@ -85,6 +85,13 @@ kotlin {
         .matching { it.konanTarget == org.jetbrains.kotlin.konan.target.KonanTarget.MINGW_X64 }
         .configureEach {
             stageWindowsTaglibRuntime(this)
+            // The bridge provisions Skia for the desktop executable. Native tests import the same DLL.
+            val debugRuntime = layout.buildDirectory.dir("bin/mingwX64/debugExecutable")
+            tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>()
+                .matching { it.name == "mingwX64Test" }.configureEach {
+                    dependsOn("provisionSkikoDllDebugMingwX64")
+                    environment("PATH", debugRuntime.get().asFile.absolutePath + ";" + System.getenv("PATH"))
+                }
             compilations.getByName("main").cinterops.create("layered") {
                 definitionFile.set(file("src/nativeInterop/mingwX64/layered.def"))
                 // Only Win32 headers are needed. Passing the entire app classpath exceeds CreateProcess limits.
@@ -119,8 +126,6 @@ kotlin {
 
             implementation(libs.filekit.dialogs)
         }
-        // Room 的 @Database 与迁移只存在于有 room3 制品的目标上；
-        // mingwX64Main 用纯内存实现替代（见 docs/desktop-native-migration.md 第二十七节）。
         val roomMain by creating {
             dependsOn(getByName("commonMain"))
         }
@@ -133,7 +138,9 @@ kotlin {
         findByName("webMain")?.dependsOn(roomMain)
         findByName("iosMain")?.dependsOn(roomMain)
 
+        findByName("mingwX64Main")?.dependsOn(roomMain)
         mingwX64Main.dependencies {
+            implementation("androidx.sqlite:sqlite-framework:2.7.0-alpha02")
             // Ktor 在 Windows 原生的 HTTP 引擎（基于 WinHTTP）
             implementation(libs.ktor.client.winhttp)
             // 端口的原生窗口壳（SDL3 + Skia）

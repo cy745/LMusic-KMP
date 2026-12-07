@@ -37,7 +37,6 @@ import org.koin.core.context.startKoin
  * 与 JVM 版 `main.kt` 的差别：
  * - 窗口由端口的 `nativeComposeWindow` 创建（SDL3 + Skia），不是 AWT/Swing
  * - 没有窗口状态记忆、崩溃报告、离线 Sentry —— 这些依赖 JVM 侧的实现
- * - 数据层走 `MingwDatabase`（纯内存，不持久化）
  *
  * Win32 保留系统窗框，标题栏覆盖在 Compose 内容上。
  */

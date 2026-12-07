@@ -23,19 +23,8 @@ kotlin {
     setupKoin()
 
     sourceSets {
-        // androidx.room3 没有 mingwX64 制品。所有 Java/Apple/Web 目标共用一个源集继承它，
-        // mingwX64Main 用 common 模块里的桩（见 docs/desktop-native-migration.md 第二十七节）。
-        val roomTargetsMain by creating {
-            dependsOn(getByName("commonMain"))
-        }
-        roomTargetsMain.dependencies {
-            implementation(libs.room3.runtime)
-        }
-        getByName("androidMain").dependsOn(roomTargetsMain)
-        getByName("jvmMain").dependsOn(roomTargetsMain)
-        findByName("webMain")?.dependsOn(roomTargetsMain)
-        findByName("iosMain")?.dependsOn(roomTargetsMain)
         commonMain.dependencies {
+            implementation(libs.room3.runtime)
             api(project(":lmedia:lmedia-domain"))
             api(project(":lmedia:lmedia-core"))
             api(libs.koin.core)
