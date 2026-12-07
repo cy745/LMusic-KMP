@@ -66,7 +66,7 @@ private fun startDesktop(gpu: com.compose.sdl.GpuMode) {
             state = windowState,
             undecorated = false,
             gpu = gpu,
-            showFpsInTitle = false,
+            showFpsInTitle = true,
         ) {
             val resizing = remember { mutableStateOf(false) }
             CompositionLocalProvider(LocalWindowResizeInProgress provides resizing) {

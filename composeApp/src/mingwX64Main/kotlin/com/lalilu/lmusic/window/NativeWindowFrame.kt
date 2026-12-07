@@ -300,7 +300,7 @@ private fun ResizeHandle(
 }
 
 @Composable
-private fun WindowTitleBar(
+private fun ComposeWindowScope.WindowTitleBar(
     state: WindowState,
     colors: TitleBarColors,
     title: String,
@@ -324,8 +324,9 @@ private fun WindowTitleBar(
             Spacer(modifier = Modifier.width(12.dp))
             AppLogoBadge()
             Spacer(modifier = Modifier.width(8.dp))
+            val fps = window.fps
             BasicText(
-                text = title,
+                text = if (fps > 0) "$title · $fps FPS" else "$title · — FPS",
                 style = TextStyle(
                     color = colors.foreground,
                     fontSize = 12.sp,
