@@ -1,6 +1,7 @@
 import com.lalilu.gradle.kspDependenciesForAllTargets
 import com.lalilu.gradle.setupKoin
 import com.lalilu.gradle.stageWindowsTaglibRuntime
+import com.lalilu.gradle.stageWindowsVlcRuntime
 import com.lalilu.gradle.setupMultiplatform
 import org.gradle.jvm.toolchain.JavaToolchainService
 import org.gradle.jvm.toolchain.JavaLanguageVersion
@@ -85,6 +86,7 @@ kotlin {
         .matching { it.konanTarget == org.jetbrains.kotlin.konan.target.KonanTarget.MINGW_X64 }
         .configureEach {
             stageWindowsTaglibRuntime(this)
+            stageWindowsVlcRuntime(this)
             // The bridge provisions Skia for the desktop executable. Native tests import the same DLL.
             val debugRuntime = layout.buildDirectory.dir("bin/mingwX64/debugExecutable")
             tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>()
