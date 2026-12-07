@@ -6,6 +6,7 @@ import com.lalilu.gradle.setupMultiplatform
 import com.lalilu.gradle.setupPublish
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeCompilation
+import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -79,6 +80,8 @@ kotlin {
             dependsOn(nonWebMain)
         }
         nativeMain.get().dependsOn(nonWebMain)
+        jvmMain.get().kotlin.srcDir("src/desktopFilesMain/kotlin")
+        findByName("mingwX64Main")?.kotlin?.srcDir("src/desktopFilesMain/kotlin")
 
         commonMain.dependencies {
             implementation(libs.konnection)
@@ -135,6 +138,11 @@ compose {
 }
 
 setupPublish()
+
+// Keep generated music fixtures in Gradle's writable per-task temporary directory.
+tasks.withType<KotlinNativeTest>().matching { it.name == "mingwX64Test" }.configureEach {
+    environment("TMP", temporaryDir.absolutePath)
+}
 
 // KGP's metadata jar visits the shared cinterop output when both tasks are scheduled.
 tasks.matching { it.name == "mingwX64MetadataElements" }.configureEach {

@@ -693,11 +693,9 @@ UNKNOWN 意味着**暂停后台传输**——宁可等一次网络类型变化�
 | expect | 处理 |
 |---|---|
 | `platformCacheDirectory()` | 直接用 FileKit 的 `cacheDir`（filekit-core 自 0.14 起有 mingwX64）|
-| `Taglib` | 退化为全空实现 |
+| `Taglib` | 最初为空实现，现已通过 Windows x64 C ABI 接入 |
 
-**`Taglib` 的退化是有功能代价的**：iOS 走 cinterop（`src/nativeInterop/taglib` 里有头文件和 `.def`），
-Windows 上要做同样的事得先把 libtag 交叉编译成 mingw 静态库再写一份 `.def`。
-在补齐之前，**native 桌面端读不到本地音频文件的元数据、歌词和内嵌封面**；自带元数据的在线源不受影响。
+Windows 版与 JVM 桌面版复用本地文件夹媒体源和选目录界面。Windows 使用宽字符路径读取标签、歌词和封面。共享头文件与 iOS、Windows 的平台产物分开存放，构建时把同一批次的三个 DLL 复制到可执行文件旁。二进制来源见 [Windows TagLib](../lmedia/lmedia-core/src/nativeInterop/taglib/mingwX64/README.md)。
 
 ### 当前绿灯（6 / 23）
 

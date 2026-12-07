@@ -5,7 +5,6 @@ import com.lalilu.common.ext.io
 import com.lalilu.common.ext.md5
 import com.lalilu.common.kv.KVItem
 import com.lalilu.lmedia.LMediaKV
-import com.lalilu.lmedia.MagicNumber
 import com.lalilu.lmedia.Taglib
 import com.lalilu.lmedia.domain.model.LAudio
 import com.lalilu.lmedia.domain.source.MediaData
@@ -15,15 +14,13 @@ import com.lalilu.lmedia.domain.source.MediaSourceStateStore
 import com.lalilu.lmedia.domain.source.Snapshot
 import com.lalilu.lmedia.domain.source.SnapshotState
 import com.lalilu.lmedia.domain.model.toAudioExtra
-import com.lalilu.lmedia.task.FileScannerTask
 import io.github.vinceglb.filekit.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.io.buffered
 import org.koin.core.annotation.Single
-import java.io.FileNotFoundException
+import kotlinx.io.files.FileNotFoundException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Single(binds = [MediaSource::class, MediaDataSource::class])
@@ -112,24 +109,16 @@ class JvmFileSystemSource(
 
     private suspend fun load(taskId: Long): List<LAudio> = withContext(Dispatchers.Unconfined) {
         val root = PlatformFile.fromBookmarkData(filePath.encodeToByteArray())
-        val files = FileScannerTask(
-            predicate = predicate@{ file ->
-                if (file.isDirectory()) return@predicate false
-                if (file.size() < 10) return@predicate false
-
-                stateStore.updateLoading(taskId, file.name, 0f)
-                MagicNumber.match(
-                    ext = file.extension,
-                    source = file.source().buffered(),
-                ) != null
-            }
-        ).scan(root)
+        val files = scanDesktopAudioFiles(root) { name ->
+            stateStore.updateLoading(taskId, name, 0f)
+        }
 
         val semaphore = Semaphore(8)
         files.mapIndexed { index, file ->
             async(Dispatchers.io) {
                 semaphore.withPermit {
-                    val metadata = Taglib.readMetadata(path = file.file.absolutePath)
+                    val path = file.absolutePath()
+                    val metadata = Taglib.readMetadata(path = path)
                         ?: return@async null
                     ensureActive()
                     stateStore.updateLoading(
@@ -137,7 +126,6 @@ class JvmFileSystemSource(
                         message = metadata.title.orEmpty(),
                         progress = (index + 1).toFloat() / files.size.coerceAtLeast(1),
                     )
-                    val path = file.absolutePath()
                     LAudio(
                         id = "${LAudio.ID_PREFIX}${path.md5()}",
                         title = metadata.title ?: "Unknown",

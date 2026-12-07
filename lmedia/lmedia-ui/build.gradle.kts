@@ -30,6 +30,8 @@ kotlin {
     setupKoin()
 
     sourceSets {
+        jvmMain.get().kotlin.srcDir("src/desktopFilesMain/kotlin")
+        findByName("mingwX64Main")?.kotlin?.srcDir("src/desktopFilesMain/kotlin")
         commonMain.dependencies {
             api(libs.compose.resources)
             // native 目标的 compose.ui klib 不带 ui-graphics 传递依赖
