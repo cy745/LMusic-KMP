@@ -18,6 +18,8 @@ MaterialKolor 4.0.4 的配色和取色算法来自上游公共源码，Windows �
 
 Reorderable 3.0.0 的 Windows 目标编译上游公共源码中的拖动手势和排序逻辑，目标目录用 `.gitkeep` 标记。[Reorderable 构建脚本](sh.calvin.reorderable/reorderable/3.0.0/build.gradle.kts)
 
+Room 3.0.0-alpha02 的 Windows 目标复用上游查询、分页和 KSP 生成的 DAO。运行时使用 Windows 自带的 `winsqlite3.dll`，构建时需要安装含 `winsqlite3.h` 和 x64 `winsqlite3.lib` 的 Windows SDK。可以用 `./gradlew.bat '-Plalilu.enable.native.desktop=true' :composeApp:mingwX64Test --tests '*WindowsRoomDatabaseTest*'` 验证磁盘读写。[SQLite 驱动](androidx.sqlite/sqlite-framework/2.7.0-alpha02/build.gradle.kts) · [Room 运行时](androidx.room3/room3-runtime/3.0.0-alpha02/build.gradle.kts)
+
 ## 用 Konnection 验证
 
 在 Windows 仓库根目录使用 JDK 21 和 PowerShell 执行。先确认模块被发现，再分别检查 Windows 和 JVM 的依赖解析，最后运行真实消费方的网络测试。
