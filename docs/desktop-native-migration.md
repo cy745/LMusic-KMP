@@ -1294,10 +1294,20 @@ exe 能跑，SQLDelight 仍然报 CANTOPEN。
 | **material-kolor** | 无（有 macOS）| `expect PlatformDynamicTheme`，mingw 用静态配色 | ✅ 可编译 | Windows 端配色偏平 |
 | **remixicon-kmp** | 无 | 本地加 target + 桥接后发布 mavenLocal | ✅ 图标渲染已验证 | 需维护本地 fork |
 | **KRouter** | 无 | 本地加 target 后发布 mavenLocal | ✅ 可编译 | 需维护本地 fork |
-| **konnection** | 无 | 拆 `konnectionMain` 源集，mingw 给降级 actual | ✅ 可编译 | Windows 恒为 UNKNOWN，后台传输暂停 |
+| **konnection** | 无 | 根项目应用 `com.lalilu.target-overrides`，`lmedia-core` 在 `commonMain` 声明原依赖 | Windows 实机识别为以太网并放行后台传输 | 每个库版本维护一份 Windows actual。Web 保留 UNKNOWN |
 | **filekit-dialogs-compose** | 无 | 从 commonMain 移到 android/jvm 源集 | ✅ 可编译 | Windows 无目录选择器 |
 | **reorderable** | 无（有 macOS）| `ReorderableRowScope` 抽象，mingw 退化 | ✅ 可编译 | Windows 不能拖拽排序 |
 | **Human-Readable** | 1.12 无 / 2.0 有 | 升到 2.0.0 | ✅ | 无 |
+
+### 给已有依赖补一个 Native target
+
+根 `settings.gradle.kts` 应用一次 `com.lalilu.target-overrides-discovery`。Gradle 同步时会把 `target-overrides/<Maven group>/<artifact>/<version>/` 下带 `build.gradle.kts` 或 `build.gradle` 的目录自动注册为子模块。每个库版本对应一个模块，可以包含多个 Native 目标。新增库或版本只需添加目录和文件。
+
+适配模块使用标准 KMP 源码布局。例如 Konnection 的 Windows 实现放在 `src/mingwX64Main/kotlin/dev/tmapps/konnection/Konnection.windows.kt`，Win32 绑定放在 `src/nativeInterop/cinterop/`。模块的构建脚本声明目标及其编译依赖。开启 `lalilu.enable.native.desktop` 时，根项目插件从对应版本的 Maven `sources.jar` 提取 `commonMain/` 下的 Kotlin 源码，与本地实现一起编译。升级版本时需要重新核对上游源码和 API。
+
+新增适配模块时，和 Konnection 一样用 `enableTargetOverrides` 控制模块内的 Kotlin 插件和目标。在 Android Studio 或 IntelliJ IDEA 中执行一次 Gradle 同步，即可编辑适配模块。同步会启用该模块的 Kotlin 目标，并把上游公共源码注册为 `commonMain` 的生成源码。应用本身的 Windows 构建仍由 `lalilu.enable.native.desktop` 控制。
+
+业务模块仍然使用 `implementation(libs.konnection)`。直接或间接依赖这个库的 Windows 模块共用该实现。Android、JVM 和 iOS 解析上游变体。Konnection 1.4.4 没有 Wasm 变体，因此 `lmedia-core` 的 Web 网络门控保留原来的回退，调用 Konnection 的代码放在共享的 `nonWebMain`。
 
 ## 额外发现并处理的结构性问题
 

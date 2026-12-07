@@ -13,6 +13,10 @@ dependencies {
 }
 
 gradlePlugin {
+    plugins.register("target-overrides") {
+        id = "com.lalilu.target-overrides"
+        implementationClass = "com.lalilu.gradle.TargetOverridesPlugin"
+    }
     plugins.register("build-logic") {
         id = "build-logic"
         implementationClass = "com.lalilu.BuildLogicPlugin"

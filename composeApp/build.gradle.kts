@@ -133,7 +133,7 @@ kotlin {
 
         mingwX64Main.dependencies {
             // Ktor 在 Windows 原生的 HTTP 引擎（基于 WinHTTP）
-            implementation("io.ktor:ktor-client-winhttp:" + libs.versions.ktor.get())
+            implementation(libs.ktor.client.winhttp)
             // 端口的原生窗口壳（SDL3 + Skia）
             val layeredPort = "${composeDesktopNative.version}.9-lmusic"
             implementation("com.bitsycore.compose:desktop-native-window:$layeredPort")

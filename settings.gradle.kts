@@ -2,6 +2,7 @@ rootProject.name = "LMusic-KMP"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {
+    includeBuild("build-logic")
     repositories {
         google {
             mavenContent {
@@ -64,6 +65,7 @@ dependencyResolutionManagement {
 }
 
 plugins {
+    id("com.lalilu.target-overrides-discovery")
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
     // 多模块工程在 settings 里 apply 一次：native desktop 目标上把 official 坐标
     // 换成端口的 klib，android / jvm / iOS / wasm 不受影响。
@@ -98,5 +100,3 @@ include(":lmedia:lmedia-ui")
 include(":lmedia:lmedia-server")
 include(":lmedia:lmedia-client")
 include(":lmedia:lmedia-coil")
-
-includeBuild("build-logic")

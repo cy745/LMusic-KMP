@@ -28,8 +28,12 @@ internal val Project.disableIosTargets: Boolean
  * 的模块都会多一个 native 目标，未完成的模块会编译失败，正常的 android/jvm
  * /wasm/iOS 构建不受影响。
  */
-internal val Project.enableNativeDesktop: Boolean
+val Project.enableNativeDesktop: Boolean
     get() = getFromProperties(ENABLE_NATIVE_DESKTOP) { false }
+
+/** Import the override modules for editing even when the application's desktop build is disabled. */
+val Project.enableTargetOverrides: Boolean
+    get() = enableNativeDesktop || providers.systemProperty("idea.sync.active").orNull.toBoolean()
 
 private inline fun <reified T> Map<String, Any?>.safeGet(
     key: String, elseValue: () -> T

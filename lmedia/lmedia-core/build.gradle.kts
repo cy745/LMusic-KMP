@@ -65,20 +65,8 @@ kotlin {
         }
         nativeMain.get().dependsOn(nonWebMain)
 
-        // 网络门控：konnection 只有 android / ios / jvm 变体，因此依赖与实现都放在非 Web 源集，
-        // 避免把"没有 wasm 变体"的依赖带进 commonMain 打挂 Web 编译。
-        val konnectionMain by creating {
-            dependsOn(nonWebMain)
-        }
-        konnectionMain.dependencies {
-            implementation(libs.konnection)
-        }
-        androidMain.get().dependsOn(konnectionMain)
-        jvmMain.get().dependsOn(konnectionMain)
-        // iOS 目标在 Windows 上会被关掉，用 findByName 兜底
-        findByName("iosMain")?.dependsOn(konnectionMain)
-
         commonMain.dependencies {
+            implementation(libs.konnection)
             api(project(":lmedia:lmedia-domain"))
             api(project(":common"))
             api(libs.compose.ui)
@@ -115,6 +103,10 @@ kotlin {
                 api(libs.native.lib.loader)
             }
         }
+        // Konnection has no Wasm variant. The Web gate supplies its own implementation.
+        configurations.named(wasmJsMain.get().implementationConfigurationName) {
+            exclude(group = "dev.tmapps", module = "konnection")
+        }
         wasmJsMain.dependencies {
             implementation(npm("taglib-wasm", "0.5.4"))
         }
@@ -128,3 +120,8 @@ compose {
 }
 
 setupPublish()
+
+// KGP's metadata jar visits the shared cinterop output when both tasks are scheduled.
+tasks.matching { it.name == "mingwX64MetadataElements" }.configureEach {
+    mustRunAfter(tasks.matching { it.name == "commonizeCInterop" })
+}

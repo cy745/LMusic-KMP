@@ -1,3 +1,4 @@
+import com.lalilu.gradle.enableTargetOverrides
 import org.jetbrains.kotlin.gradle.dsl.*
 import org.jetbrains.kotlin.gradle.plugin.KotlinMultiplatformPluginWrapper
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
@@ -20,7 +21,10 @@ plugins {
     alias(libs.plugins.room3) apply false
     alias(libs.plugins.krouter.plugin)
     id("build-logic")
+    id("com.lalilu.target-overrides") apply false
 }
+
+if (enableTargetOverrides) apply(plugin = "com.lalilu.target-overrides")
 
 ext {
     set("targetInjectProjectName", "composeApp")
