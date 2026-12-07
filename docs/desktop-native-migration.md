@@ -1296,7 +1296,7 @@ exe 能跑，SQLDelight 仍然报 CANTOPEN。
 | **KRouter** | 0.0.10 有 | 从 Maven Central 使用官方 Windows 变体 | 已接入 | 随上游版本升级 |
 | **konnection** | 无 | 根项目应用 `com.lalilu.target-overrides`，`lmedia-core` 在 `commonMain` 声明原依赖 | Windows 实机识别为以太网并放行后台传输 | 每个库版本维护一份 Windows actual。Web 保留 UNKNOWN |
 | **filekit-dialogs-compose** | 0.17.1 由插件补 Windows 目标 | 编译上游 Compose 封装，调用官方 Windows 对话框 | 已接入目录选择器 | 维护 Windows 对话框设置的 actual |
-| **reorderable** | 无（有 macOS）| `ReorderableRowScope` 抽象，mingw 退化 | ✅ 可编译 | Windows 不能拖拽排序 |
+| **reorderable** | 3.0.0 由插件补 Windows 目标 | 在 Windows 编译上游拖动手势和排序实现 | Windows 实测拖过两行，松手后顺序正确 | 升级时核对上游依赖 |
 | **Human-Readable** | 1.12 无 / 2.0 有 | 升到 2.0.0 | ✅ | 无 |
 
 ### 给已有依赖补一个 Native target

@@ -19,28 +19,21 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import sh.calvin.reorderable.ReorderableCollectionItemScope
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.ReorderableLazyListState
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
-/**
- * 列表拖拽排序的薄封装。
- *
- * 存在的理由：`sh.calvin.reorderable` 发布了 android / ios / js / jvm / macos / wasm-js，
- * **没有 mingwX64**。它支持 macOS 原生，说明并非做不了 Kotlin/Native，只是没做 Windows。
- *
- * 策略与其他平台缺失库一致：
- * - `reorderableMain`（android / jvm / ios / web）转发现有实现，**行为一点不变**
- * - `mingwX64Main` 退化为不支持拖拽（行照常渲染、可点击，只是拖不动）
- *
- * 见 `docs/desktop-native-migration.md` 第二十三节。
- */
-expect class ReorderableListState
+typealias ReorderableListState = ReorderableLazyListState
 
 @Composable
-expect fun rememberReorderableListState(
+fun rememberReorderableListState(
     lazyListState: LazyListState,
     onMove: (fromKey: Any, toKey: Any) -> Unit,
-): ReorderableListState
+): ReorderableListState = rememberReorderableLazyListState(lazyListState = lazyListState) { from, to ->
+    onMove(from.key, to.key)
+}
 
-/** 行内容的作用域：拖拽把手只能在这里挂。 */
 interface ReorderableRowScope {
     fun Modifier.dragHandle(
         onDragStopped: () -> Unit,
@@ -48,8 +41,18 @@ interface ReorderableRowScope {
 }
 
 @Composable
-expect fun LazyItemScope.ReorderableRow(
+fun LazyItemScope.ReorderableRow(
     state: ReorderableListState,
     key: Any,
     content: @Composable ReorderableRowScope.(isDragging: Boolean) -> Unit,
-)
+) {
+    ReorderableItem(state = state, key = key) { isDragging ->
+        val itemScope: ReorderableCollectionItemScope = this
+        val rowScope = object : ReorderableRowScope {
+            override fun Modifier.dragHandle(
+                onDragStopped: () -> Unit,
+            ): Modifier = with(itemScope) { this@dragHandle.draggableHandle(onDragStopped = onDragStopped) }
+        }
+        rowScope.content(isDragging)
+    }
+}

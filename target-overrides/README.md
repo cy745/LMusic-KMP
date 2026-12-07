@@ -16,6 +16,8 @@ FileKit 的 Compose 封装复用上游的 `nonWebMain`、`nonAndroidMain` 和 `j
 
 MaterialKolor 4.0.4 的配色和取色算法来自上游公共源码，Windows 源目录用 `.gitkeep` 标记目标。`material-color-utilities` 应用与上游一致的 Poko 插件，生成值比较方法。[MaterialKolor](com.materialkolor/material-kolor/4.0.4/build.gradle.kts) · [配色算法](com.materialkolor/material-color-utilities/4.0.4/build.gradle.kts)
 
+Reorderable 3.0.0 的 Windows 目标编译上游公共源码中的拖动手势和排序逻辑，目标目录用 `.gitkeep` 标记。[Reorderable 构建脚本](sh.calvin.reorderable/reorderable/3.0.0/build.gradle.kts)
+
 ## 用 Konnection 验证
 
 在 Windows 仓库根目录使用 JDK 21 和 PowerShell 执行。先确认模块被发现，再分别检查 Windows 和 JVM 的依赖解析，最后运行真实消费方的网络测试。
