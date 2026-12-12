@@ -2,7 +2,6 @@ package com.lalilu.lalbum.screen
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -20,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.lalilu.component.scrollbar.ScrollbarLazyColumn
 import com.lalilu.common.ext.md5
 import com.lalilu.extensions.*
 import com.lalilu.lalbum.viewmodel.AlbumDetailEvent
@@ -33,6 +33,7 @@ import com.lalilu.lmedia.sortable.SortResult
 import com.lalilu.lplayer.action.PlayerAction
 import com.lalilu.navigation.AppRouter
 import com.lalilu.packed.CoverTitleHeader
+import com.lalilu.packed.CoverTitleHeaderVisibility
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
@@ -105,9 +106,11 @@ internal fun AlbumDetailScreenContent(
 
     val coverData = album
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+    val headerVisibility = remember { CoverTitleHeaderVisibility() }
+    ScrollbarLazyColumn(
+        modifier = Modifier.fillMaxSize().then(headerVisibility.viewportModifier),
         state = listState,
+        scrollbarVisible = !headerVisibility.compactCoverVisible,
         verticalArrangement = Arrangement.spacedBy(4.dp),
         horizontalAlignment = Alignment.Start,
         contentPadding = PaddingValues(bottom = smartBarHeight() + 16.dp),
@@ -115,6 +118,7 @@ internal fun AlbumDetailScreenContent(
         startRecord(recorder()) {
             item {
                 CoverTitleHeader(
+                    visibility = headerVisibility,
                     coverData = coverData,
                     title = album?.title ?: "Unknown Album",
                     subtitle = album?.subtitle?.takeIf { it.isNotBlank() },

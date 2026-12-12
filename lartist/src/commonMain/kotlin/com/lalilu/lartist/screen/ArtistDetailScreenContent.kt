@@ -2,7 +2,6 @@ package com.lalilu.lartist.screen
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lalilu.component.scrollbar.ScrollbarLazyColumn
 import com.lalilu.common.ext.md5
 import com.lalilu.extensions.*
 import com.lalilu.lartist.component.ArtistCard
@@ -39,6 +39,7 @@ import com.lalilu.lmedia.sortable.SortResult
 import com.lalilu.lplayer.action.PlayerAction
 import com.lalilu.navigation.AppRouter
 import com.lalilu.packed.CoverTitleHeader
+import com.lalilu.packed.CoverTitleHeaderVisibility
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
@@ -110,9 +111,11 @@ internal fun ArtistDetailScreenContent(
 
     val coverData = artist
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+    val headerVisibility = remember { CoverTitleHeaderVisibility() }
+    ScrollbarLazyColumn(
+        modifier = Modifier.fillMaxSize().then(headerVisibility.viewportModifier),
         state = listState,
+        scrollbarVisible = !headerVisibility.compactCoverVisible,
         verticalArrangement = Arrangement.spacedBy(4.dp),
         horizontalAlignment = Alignment.Start,
         contentPadding = PaddingValues(bottom = smartBarHeight() + 16.dp),
@@ -137,6 +140,7 @@ internal fun ArtistDetailScreenContent(
                 }
 
                 CoverTitleHeader(
+                    visibility = headerVisibility,
                     coverData = coverData,
                     title = artist?.title ?: "Unknown Artist",
                     subtitle = "",

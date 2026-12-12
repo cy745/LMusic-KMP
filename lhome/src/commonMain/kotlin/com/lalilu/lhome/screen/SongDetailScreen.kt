@@ -8,13 +8,15 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.key
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.material3.*
+import com.lalilu.component.scrollbar.ScrollbarBox
 import com.lalilu.RemixIcon
 import com.lalilu.common.ext.requestFor
 import com.lalilu.lplayer.LPlayer
@@ -42,6 +44,7 @@ import com.lalilu.navigation.smartbar.ActionIconButton
 import com.lalilu.lplayer.playback.Playback
 import com.lalilu.lplayer.playback.PlaybackMode
 import com.lalilu.packed.CoverTitleHeader
+import com.lalilu.packed.CoverTitleHeaderVisibility
 import com.lalilu.preview.preview
 import com.lalilu.lmedia.domain.model.LAudio
 import com.lalilu.lmedia.domain.model.LAlbum
@@ -190,12 +193,18 @@ fun SongDetailScreenContent(
         default = { navigationBar.calculateBottomPadding() }
     )
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = smartBarHeight() + 16.dp),
-    ) {
-        item {
+    // A song has a header, its album and one metadata grid. Measuring these sections
+    // together keeps the scrollbar proportional as tall sections leave the viewport.
+    val scrollState = rememberScrollState()
+    val padding = PaddingValues(bottom = smartBarHeight() + 16.dp)
+    val headerVisibility = remember { CoverTitleHeaderVisibility() }
+    ScrollbarBox(
+        scrollState, Modifier.fillMaxSize().then(headerVisibility.viewportModifier),
+        contentPadding = padding, visible = !headerVisibility.compactCoverVisible,
+    ) { viewport ->
+        Column(viewport.verticalScroll(scrollState).padding(padding)) {
             CoverTitleHeader(
+                visibility = headerVisibility,
                 coverData = coverData,
                 title = song?.title ?: "Unknown",
                 subtitle = song?.subtitle,
@@ -260,44 +269,40 @@ fun SongDetailScreenContent(
                     }
                 }
             )
-        }
 
-        items(
-            items = displayedAlbums,
-            key = { it.id }
-        ) { album ->
-            val paddingHorizontal = adaptiveValue(
-                compact = { 16.dp },
-                medium = { 40.dp }
-            ).animated()
+            displayedAlbums.forEach { album ->
+                key(album.id) {
+                    val paddingHorizontal = adaptiveValue(
+                        compact = { 16.dp },
+                        medium = { 40.dp }
+                    ).animated()
 
-            val adaptiveWidth = adaptiveValue(
-                compact = { WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp },
-                medium = { 450.dp }
-            ).animated()
+                    val adaptiveWidth = adaptiveValue(
+                        compact = { WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp },
+                        medium = { 450.dp }
+                    ).animated()
 
-            SongAlbumInfoCard(
-                modifier = Modifier
-                    .width(width = adaptiveWidth.value)
-                    .adaptive(
-                        compact = { fillMaxWidth() },
-                        medium = { this }
+                    SongAlbumInfoCard(
+                        modifier = Modifier
+                            .width(width = adaptiveWidth.value)
+                            .adaptive(
+                                compact = { fillMaxWidth() },
+                                medium = { this }
+                            )
+                            .padding(top = 24.dp)
+                            .padding(horizontal = paddingHorizontal.value),
+                        album = album,
+                        onClick = { albumSharedMap ->
+
+                            AppRouter.route("/pages/albums/detail")
+                                .with("albumId", album.id)
+                                .with("album", album)
+                                .with("sharedMap", albumSharedMap)
+                                .push()
+                        }
                     )
-                    .padding(top = 24.dp)
-                    .padding(horizontal = paddingHorizontal.value),
-                album = album,
-                onClick = { albumSharedMap ->
-
-                    AppRouter.route("/pages/albums/detail")
-                        .with("albumId", album.id)
-                        .with("album", album)
-                        .with("sharedMap", albumSharedMap)
-                        .push()
                 }
-            )
-        }
-
-        item {
+            }
             MetadataInfos(
                 modifier = Modifier.fillMaxWidth(),
                 metadata = songsInfo
