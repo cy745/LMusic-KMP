@@ -28,6 +28,9 @@ kotlin {
     setupKoin()
 
     sourceSets {
+        jvmTest.dependencies {
+            implementation(kotlin("test"))
+        }
         commonMain.dependencies {
             api(project(":component"))
             // native 目标的 compose.ui klib 不带 ui-graphics 传递依赖

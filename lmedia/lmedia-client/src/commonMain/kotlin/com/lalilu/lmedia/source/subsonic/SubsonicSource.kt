@@ -399,11 +399,22 @@ class SubsonicSource(
         return MediaData.Url(url)
     }
 
-    override suspend fun getPicture(song: LAudio): MediaData? {
+    override suspend fun getPicture(song: LAudio): MediaData? = getPicture(song, MediaFetchOptions.EMPTY)
+
+    override suspend fun getPicture(song: LAudio, options: MediaFetchOptions): MediaData? {
         val coverArtId = song.extra?.get("coverArt")
             ?: song.extra?.get("sourceId")
             ?: return null
-        val url = buildSubsonicUrl("getCoverArt", mapOf("id" to coverArtId))
+        // Reuse thumbnails across nearby card widths, including when resizing the window.
+        val params = buildMap {
+            put("id", coverArtId)
+            when (maxOf(options.width, options.height)) {
+                in 1..256 -> put("size", "256")
+                in 257..512 -> put("size", "512")
+                in 513..1024 -> put("size", "1024")
+            }
+        }
+        val url = buildSubsonicUrl("getCoverArt", params)
         return MediaData.Url(url)
     }
 
