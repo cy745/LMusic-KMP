@@ -24,6 +24,7 @@ import com.lalilu.lmusic.win32.lm_initial_extent
 import kotlinx.cinterop.ExperimentalForeignApi
 import com.compose.sdl.Window
 import com.compose.sdl.nativeComposeApp
+import com.lalilu.lalbum.screen.LocalResizableAlbumWaterfall
 import com.lalilu.lmusic.component.LocalWindowResizeInProgress
 import com.lalilu.lmusic.impl.installMingwImageLoader
 import com.lalilu.lmusic.window.NativeWindowFrame
@@ -69,7 +70,10 @@ private fun startDesktop(gpu: com.compose.sdl.GpuMode) {
             showFpsInTitle = true,
         ) {
             val resizing = remember { mutableStateOf(false) }
-            CompositionLocalProvider(LocalWindowResizeInProgress provides resizing) {
+            CompositionLocalProvider(
+                LocalWindowResizeInProgress provides resizing,
+                LocalResizableAlbumWaterfall provides true,
+            ) {
                 NativeWindowFrame(
                     state = windowState,
                     onCloseRequest = onClose,
