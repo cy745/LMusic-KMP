@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lalilu.component.scrollbar.ScrollbarLazyColumn
 import com.lalilu.common.settings.Preference
 import com.lalilu.common.settings.SettingsGroup
 import com.lalilu.extensions.PassThroughHelper
@@ -109,7 +109,7 @@ fun SettingsScreenContent(
         contentPadding
     }
 
-    LazyColumn(
+    ScrollbarLazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag("settings_screen_content"),

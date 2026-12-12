@@ -1,10 +1,8 @@
 package com.lalilu.lplayer.components
 
-
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -15,6 +13,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.lalilu.component.scrollbar.ScrollbarLazyColumn
 import com.lalilu.extensions.Item
 import com.lalilu.extensions.rotationalDiff
 import com.lalilu.lmedia.audioPlaybackStatus
@@ -107,7 +106,7 @@ fun PlaylistLayout(
             }
     }
 
-    LazyColumn(
+    ScrollbarLazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize()
             .clipToBounds(),

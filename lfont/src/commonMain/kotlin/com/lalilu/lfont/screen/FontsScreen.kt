@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import co.touchlab.kermit.Logger
+import com.lalilu.component.scrollbar.ScrollbarLazyColumn
 import com.lalilu.RemixIcon
 import com.lalilu.extensions.PassThroughHelper
 import com.lalilu.krouter.annotation.Destination
@@ -174,7 +174,7 @@ private fun FontsScreenContent(
         default = { navigationBar.calculateBottomPadding() }
     )
 
-    LazyColumn(
+    ScrollbarLazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(2.dp),
         contentPadding = PaddingValues(

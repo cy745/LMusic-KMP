@@ -1,11 +1,11 @@
 package com.lalilu.lartist.screen
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.lalilu.component.scrollbar.ScrollbarLazyColumn
 import com.lalilu.extensions.PassThroughHelper
 import com.lalilu.extensions.SharedMap
 import com.lalilu.lartist.component.ArtistCard
@@ -29,7 +29,7 @@ internal fun ArtistsScreenContent(
         default = { navigationBar.calculateBottomPadding() }
     )
 
-    LazyColumn(
+    ScrollbarLazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             top = statusBarPadding.calculateTopPadding() + 16.dp,

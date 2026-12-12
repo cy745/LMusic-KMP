@@ -2,11 +2,11 @@ package com.lalilu.lhome.screen
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.lalilu.component.scrollbar.ScrollbarLazyVerticalGrid
 import com.lalilu.RemixIcon
 import com.lalilu.common.ext.requestFor
 import com.lalilu.component.LazyGridContent
@@ -58,7 +58,7 @@ fun HomeScreenContent(modifier: Modifier = Modifier) {
         default = { navigationBar.calculateBottomPadding() }
     )
 
-    LazyVerticalGrid(
+    ScrollbarLazyVerticalGrid(
         modifier = modifier.fillMaxSize(),
         columns = GridCells.Fixed(12),
         contentPadding = PaddingValues(

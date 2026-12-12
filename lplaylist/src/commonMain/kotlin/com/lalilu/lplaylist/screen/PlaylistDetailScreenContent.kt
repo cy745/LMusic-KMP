@@ -12,6 +12,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import com.lalilu.component.scrollbar.ScrollbarLazyColumn
 import com.lalilu.RemixIcon
 import org.jetbrains.compose.resources.vectorResource
 import com.lalilu.extensions.*
@@ -106,7 +107,7 @@ internal fun PlaylistDetailScreenContent(
         }
     }
 
-    LazyColumn(
+    ScrollbarLazyColumn(
         modifier = Modifier
             .fillMaxSize(),
 //            .fadeEdgeForStatusBar(),

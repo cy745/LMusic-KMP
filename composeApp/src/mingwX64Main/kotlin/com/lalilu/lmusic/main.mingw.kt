@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.rememberWindowState
 import coil3.disk.DiskCache
+import com.lalilu.component.scrollbar.ProvideDesktopScrollbars
 import com.lalilu.lmusic.win32.lm_initial_extent
 import kotlinx.cinterop.ExperimentalForeignApi
 import com.compose.sdl.Window
@@ -84,7 +85,7 @@ private fun startDesktop(gpu: com.compose.sdl.GpuMode) {
                     state = windowState,
                     onCloseRequest = onClose,
                 ) {
-                    App()
+                    ProvideDesktopScrollbars { App() }
                 }
             }
         }

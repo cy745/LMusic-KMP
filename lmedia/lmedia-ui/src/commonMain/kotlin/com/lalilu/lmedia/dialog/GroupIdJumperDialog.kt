@@ -1,10 +1,8 @@
 package com.lalilu.lmedia.dialog
 
-
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
@@ -22,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lalilu.component.scrollbar.ScrollbarLazyVerticalGrid
 import com.lalilu.extensions.DialogItem
 import com.lalilu.extensions.DialogWrapper
 import com.lalilu.lmedia.sortable.GroupId
@@ -69,7 +68,7 @@ private fun GroupIdJumperDialogContent(
     }
 
 
-    LazyVerticalGrid(
+    ScrollbarLazyVerticalGrid(
         modifier = Modifier
             .fillMaxWidth()
             .wrapContentHeight()

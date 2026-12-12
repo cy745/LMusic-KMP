@@ -3,7 +3,6 @@ package com.lalilu.lmedia.screen
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
@@ -15,6 +14,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
+import com.lalilu.component.scrollbar.ScrollbarLazyVerticalStaggeredGrid
 import com.lalilu.RemixIcon
 import com.lalilu.extensions.PassThroughHelper
 import com.lalilu.krouter.annotation.Destination
@@ -90,7 +90,7 @@ object MediaSourceScreen : Screen, ScreenInfoFactory {
         }.map { it.register() }
 
         CompositionLocalProvider(LocalSourceTextFieldRelocator provides relocateFocusedField) {
-            LazyVerticalStaggeredGrid(
+            ScrollbarLazyVerticalStaggeredGrid(
                 modifier = Modifier.fillMaxSize(),
                 state = gridState,
                 contentPadding = PaddingValues(

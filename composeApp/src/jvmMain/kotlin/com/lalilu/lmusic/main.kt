@@ -8,6 +8,7 @@ import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import com.lalilu.component.scrollbar.ProvideDesktopScrollbars
 import com.lalilu.lmusic.window.WindowFrame
 import io.github.vinceglb.filekit.FileKit
 import org.jetbrains.skiko.hostOs
@@ -71,7 +72,7 @@ fun main(args: Array<String>) {
                 }
 
                 CompositionLocalProvider(LocalPlatformWindowInsets provides newInsets) {
-                    App()
+                    ProvideDesktopScrollbars { App() }
                 }
             }
         }
