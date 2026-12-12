@@ -53,7 +53,6 @@ import com.lalilu.lhome.screen.HomeScreen
 import com.lalilu.lmusic.screen.BottomBarApplier
 import com.lalilu.lmusic.screen.ExceptionScreen
 import com.lalilu.lmusic.screen.NavSideApplier
-import com.lalilu.lmusic.screen.NavSidebarItem
 import com.lalilu.lmusic.util.handleMouseBackPress
 import com.lalilu.navigation.*
 import org.koin.compose.koinInject
@@ -70,28 +69,6 @@ import org.koin.compose.koinInject
 fun App() = ScreenModeHandler {
     // 构建导航栈
     val backStack = backStackHandler()
-    val sidebarItems = remember {
-        listOf(
-            NavSidebarItem.NavSection(
-                title = "Discover",
-                screens = listOfNotNull(
-                    AppRouter.route("/home").get() ?: ExceptionScreen.SCREEN_NOT_FOUND,
-                    AppRouter.route("/pages/albums").get() ?: ExceptionScreen.SCREEN_NOT_FOUND,
-                    AppRouter.route("/pages/artists").get() ?: ExceptionScreen.SCREEN_NOT_FOUND
-                )
-            ),
-            NavSidebarItem.NavSection(
-                title = "Library",
-                screens = listOfNotNull(
-                    AppRouter.route("/pages/history").get() ?: ExceptionScreen.SCREEN_NOT_FOUND,
-                    AppRouter.route("/log").get() ?: ExceptionScreen.SCREEN_NOT_FOUND,
-                    AppRouter.route("/media_source").get() ?: ExceptionScreen.SCREEN_NOT_FOUND,
-                    AppRouter.route("/settings").get() ?: ExceptionScreen.SCREEN_NOT_FOUND,
-                )
-            ),
-            NavSidebarItem.Divider
-        )
-    }
     val tabsScreen = remember {
         listOfNotNull(
             AppRouter.route("/home").get() ?: ExceptionScreen.SCREEN_NOT_FOUND,
@@ -141,9 +118,7 @@ fun App() = ScreenModeHandler {
                                 NavSideApplier(
                                     modifier = Modifier.fillMaxSize(),
                                     sidebarModifier = Modifier.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 10f),
-                                    items = sidebarItems,
-                                    isSelected = { it.key == backStack.lastOrNull()?.key },
-                                    onSelectScreen = { it?.let { element -> backStack.add(element) } }
+                                    backStack = backStack,
                                 ) {
                                     AppNavHost(
                                         backStack = backStack,

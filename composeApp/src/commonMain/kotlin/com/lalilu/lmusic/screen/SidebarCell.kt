@@ -1,0 +1,135 @@
+package com.lalilu.lmusic.screen
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+internal enum class SidebarSelection { None, Primary, Subdued }
+
+internal val SidebarItem.inset get() = if (nested) 30.dp else 10.dp
+internal val SidebarItem.cellHeight get() = when (this) {
+    is SidebarItem.Group -> 36.dp
+    is SidebarItem.Pin -> if (info.subtitle == null) 44.dp else 54.dp
+    is SidebarItem.Visit -> if (info.subtitle == null) 44.dp else 54.dp
+    else -> error("Only navigation rows can be dragged")
+}
+
+/** The same content is used at rest, under the pointer, and throughout the landing. */
+@Composable
+internal fun SidebarCell(
+    row: SidebarItem,
+    selection: SidebarSelection,
+    modifier: Modifier = Modifier,
+    source: Boolean = false,
+    highlighted: Boolean = false,
+    inset: Dp = row.inset,
+    lift: Float = 0f,
+    onContentWidth: ((Int) -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    val accent = !source && selection == SidebarSelection.Primary
+    val base = when {
+        accent -> colors.primaryContainer
+        source || selection == SidebarSelection.Subdued -> colors.scrim.copy(alpha = 0.18f)
+        else -> Color.Transparent
+    }
+    val shape = RoundedCornerShape((7 + lift).dp)
+    val floating = colors.onSurface.copy(alpha = 0.06f).compositeOver(colors.surfaceContainerHighest).copy(alpha = 0.93f)
+    // A transparent black endpoint would tint the last frames of the landing.
+    val fill = if (base == Color.Transparent) floating.copy(alpha = floating.alpha * lift) else lerp(base, floating, lift)
+    val decoration = if (lift > 0f) {
+        val shadow = Color.Black.copy(alpha = lift)
+        Modifier.shadow(8.dp * lift, shape, clip = false, ambientColor = shadow, spotColor = shadow)
+            .border(1.dp, colors.onSurface.copy(alpha = 0.09f * lift), shape)
+    } else Modifier
+    val indication = if (source) null else LocalIndication.current
+    val interaction = when {
+        onClick == null -> Modifier
+        row is SidebarItem.Group -> Modifier.clickable(interactionSource = null, indication = indication, onClick = onClick)
+        else -> Modifier.selectable(
+            selected = selection != SidebarSelection.None,
+            interactionSource = null, indication = indication, onClick = onClick,
+        )
+    }
+    Row(
+        modifier.fillMaxWidth().height(row.cellHeight)
+            .padding(start = inset, end = 10.dp, top = 2.dp * (1 - lift), bottom = 2.dp * (1 - lift))
+            .then(decoration).clip(shape).background(fill).then(interaction)
+            .padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (row is SidebarItem.Group) {
+            val tint = when {
+                highlighted -> colors.primary
+                source -> colors.onSurfaceVariant.copy(alpha = 0.65f)
+                else -> colors.onSurfaceVariant.copy(alpha = 0.84f)
+            }
+            Text(row.group.title, Modifier.weight(1f).semantics {
+                stateDescription = if (row.group.collapsed) "已收起" else "已展开"
+            }, style = MaterialTheme.typography.labelMedium, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint)
+            val angle by animateFloatAsState(if (row.group.collapsed) -90f else 0f)
+            Canvas(Modifier.size(16.dp).rotate(angle)) {
+                val center = Offset(size.width / 2, size.height * 0.62f)
+                val delta = size.width * 0.23f
+                for (side in listOf(-1, 1)) {
+                    drawLine(tint, center, center + Offset(side * delta, -delta), 1.4.dp.toPx(), StrokeCap.Round)
+                }
+            }
+            return@Row
+        }
+        val info = when (row) {
+            is SidebarItem.Pin -> row.info
+            is SidebarItem.Visit -> row.info
+            else -> return@Row
+        }
+        val text = lerp(if (accent) colors.onPrimaryContainer else colors.onSurface, colors.onSurface, lift)
+        val secondary = lerp(if (accent) colors.onPrimaryContainer else colors.onSurfaceVariant, colors.onSurfaceVariant, lift)
+        val alpha = if (source) 0.73f else 1f
+        val measure = if (onContentWidth != null) Modifier.onSizeChanged { onContentWidth(it.width) } else Modifier
+        Row(measure, verticalAlignment = Alignment.CenterVertically) {
+            if (info.icon != null) {
+                Icon(info.icon, null, tint = secondary.copy(alpha = alpha), modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+            }
+            Column(Modifier.weight(1f, fill = false)) {
+                Text(info.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium, color = text.copy(alpha = alpha))
+                if (info.subtitle != null) {
+                    Text(info.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, color = secondary.copy(alpha = alpha * 0.60f))
+                }
+            }
+        }
+    }
+}
