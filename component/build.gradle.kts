@@ -21,6 +21,9 @@ kotlin {
     setupKoin()
 
     sourceSets {
+        jvmMain.get().kotlin.srcDir("src/desktopMain/kotlin")
+        findByName("mingwX64Main")?.kotlin?.srcDir("src/desktopMain/kotlin")
+
         val commonMain by getting {
             dependencies {
                 api(project(":common"))
@@ -71,6 +74,10 @@ kotlin {
             dependencies {
                 implementation(libs.kotlin.test)
             }
+        }
+        jvmTest.dependencies {
+            implementation(libs.compose.ui.test)
+            runtimeOnly(compose.desktop.currentOs)
         }
         val androidMain by getting {
             dependencies {

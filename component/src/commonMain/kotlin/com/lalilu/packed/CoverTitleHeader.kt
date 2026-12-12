@@ -7,13 +7,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutBoundsHolder
+import androidx.compose.ui.layout.layoutBounds
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
@@ -24,6 +30,17 @@ import com.lalilu.animated
 import com.lalilu.atLeastMedium
 import com.lalilu.extensions.SharedContextScope
 
+/** Attach [viewportModifier] to the scrolling viewport containing the header. */
+class CoverTitleHeaderVisibility {
+    private val viewport = LayoutBoundsHolder()
+    val viewportModifier = Modifier.layoutBounds(viewport)
+    var compactCoverVisible by mutableStateOf(false)
+        private set
+
+    internal val coverModifier = Modifier.onVisibilityChanged(minFractionVisible = 0f, viewportBounds = viewport) {
+        compactCoverVisible = it
+    }
+}
 
 @Composable
 fun SharedContextScope.CoverTitleHeader(
@@ -31,6 +48,7 @@ fun SharedContextScope.CoverTitleHeader(
     coverData: Any? = null,
     title: String = "",
     subtitle: String? = null,
+    visibility: CoverTitleHeaderVisibility? = null,
     titleContent: @Composable (Modifier) -> Unit = {
         Text(
             modifier = it,
@@ -114,6 +132,7 @@ fun SharedContextScope.CoverTitleHeader(
                         medium = { this }
                     )
                     .aspectRatio(1f)
+                    .then(if (atLeastMedium || visibility == null) Modifier else visibility.coverModifier)
                     .sharedElementV2("COVER")
                     .clip(RoundedCornerShape(clipRadius.value))
                     .border(
