@@ -1,5 +1,8 @@
 package com.lalilu.packed
 
+import androidx.compose.animation.core.Transition
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,12 +26,9 @@ import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
-import com.lalilu.extensions.SharedCoverImage
-import com.lalilu.adaptive
-import com.lalilu.adaptiveValue
-import com.lalilu.animated
 import com.lalilu.atLeastMedium
 import com.lalilu.extensions.SharedContextScope
+import com.lalilu.extensions.SharedCoverImage
 
 /** Attach [viewportModifier] to the scrolling viewport containing the header. */
 class CoverTitleHeaderVisibility {
@@ -43,12 +43,17 @@ class CoverTitleHeaderVisibility {
 }
 
 @Composable
+fun rememberCoverLayoutTransition(): Transition<Boolean> =
+    updateTransition(currentWindowAdaptiveInfo().windowSizeClass.atLeastMedium(), label = "Cover layout")
+
+@Composable
 fun SharedContextScope.CoverTitleHeader(
     modifier: Modifier = Modifier,
     coverData: Any? = null,
     title: String = "",
     subtitle: String? = null,
     visibility: CoverTitleHeaderVisibility? = null,
+    layoutTransition: Transition<Boolean> = rememberCoverLayoutTransition(),
     titleContent: @Composable (Modifier) -> Unit = {
         Text(
             modifier = it,
@@ -70,27 +75,19 @@ fun SharedContextScope.CoverTitleHeader(
     },
     extraContent: (@Composable ColumnScope.(Modifier) -> Unit)? = null
 ) {
-    val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
     val statusBar = WindowInsets.statusBars.asPaddingValues()
-    val paddingTop = adaptiveValue(
-        compact = { 0.dp },
-        medium = { statusBar.calculateTopPadding() + 16.dp },
-    ).animated()
-
-    val paddingHorizontal = adaptiveValue(
-        compact = { 0.dp },
-        medium = { 40.dp }
-    ).animated()
-
-    val adaptiveWidth = adaptiveValue(
-        compact = { WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp },
-        medium = { 250.dp }
-    ).animated()
-
-    val clipRadius = adaptiveValue(
-        compact = { 0.dp },
-        medium = { 12.dp }
-    ).animated()
+    val paddingTop by layoutTransition.animateDp(label = "Cover top padding") { wide ->
+        if (wide) statusBar.calculateTopPadding() + 16.dp else 0.dp
+    }
+    val paddingHorizontal by layoutTransition.animateDp(label = "Cover horizontal padding") { wide ->
+        if (wide) 40.dp else 0.dp
+    }
+    val adaptiveWidth by layoutTransition.animateDp(label = "Cover width") { wide ->
+        if (wide) 250.dp else WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp
+    }
+    val clipRadius by layoutTransition.animateDp(label = "Cover radius") { wide ->
+        if (wide) 12.dp else 0.dp
+    }
 
     val currentTitleContent = rememberUpdatedState(titleContent)
     val currentSubtitleContent = rememberUpdatedState(subtitleContent)
@@ -115,30 +112,26 @@ fun SharedContextScope.CoverTitleHeader(
         }
     }
 
-    val atLeastMedium = windowSizeClass.atLeastMedium()
+    val atLeastMedium = layoutTransition.targetState
 
     Column(modifier = modifier) {
         Row(
             modifier = Modifier.fillMaxWidth()
-                .padding(top = paddingTop.value)
-                .padding(horizontal = paddingHorizontal.value),
+                .padding(top = paddingTop)
+                .padding(horizontal = paddingHorizontal),
             verticalAlignment = Alignment.CenterVertically
         ) {
             SharedCoverImage(
                 modifier = Modifier
-                    .width(width = adaptiveWidth.value)
-                    .adaptive(
-                        compact = { fillMaxWidth() },
-                        medium = { this }
-                    )
+                    .width(adaptiveWidth)
                     .aspectRatio(1f)
                     .then(if (atLeastMedium || visibility == null) Modifier else visibility.coverModifier)
                     .sharedElementV2("COVER")
-                    .clip(RoundedCornerShape(clipRadius.value))
+                    .clip(RoundedCornerShape(clipRadius))
                     .border(
                         width = 1f.dp,
                         color = MaterialTheme.colorScheme.onBackground.copy(0.2f),
-                        shape = RoundedCornerShape(clipRadius.value)
+                        shape = RoundedCornerShape(clipRadius)
                     ),
                 model = coverData,
                 contentDescription = null,
