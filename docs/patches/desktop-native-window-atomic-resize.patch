@@ -1,5 +1,5 @@
 diff --git a/build.gradle.kts b/build.gradle.kts
-index 7334edc..080f3b0 100644
+index 7334edc..d6ccb3d 100644
 --- a/build.gradle.kts
 +++ b/build.gradle.kts
 @@ -284,3 +284,17 @@ allprojects {
@@ -10,7 +10,7 @@ index 7334edc..080f3b0 100644
 +// Build only the two Windows variants changed by LMusic. Keep their upstream dependencies pinned.
 +val layeredModules = setOf(":compose:ui:ui", ":compose:desktop:native:desktop-native-window")
 +configure(layeredModules.map(::project)) {
-+    version = "$vPublishVersion.11-lmusic"
++    version = "$vPublishVersion.12-lmusic"
 +    configurations.configureEach {
 +        resolutionStrategy.dependencySubstitution {
 +            substitute(module("com.bitsycore.compose.ui:ui")).using(project(":compose:ui:ui"))
@@ -21,7 +21,7 @@ index 7334edc..080f3b0 100644
 +    }
 +}
 diff --git a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt
-index 020f214..74f6928 100644
+index 020f214..fffde57 100644
 --- a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt
 +++ b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt
 @@ -31,6 +31,8 @@ import kotlinx.coroutines.*
@@ -41,7 +41,7 @@ index 020f214..74f6928 100644
  			FrameProfiler.mark()
  			// One virtual 16.6ms tick per loop iteration (no-op unless useVirtualFrameTime) -
  			// all windows' clocks share the same timestamp this iteration.
-@@ -318,11 +321,8 @@ fun nativeComposeApp(content: @Composable ApplicationScope.() -> Unit) {
+@@ -318,18 +321,15 @@ fun nativeComposeApp(content: @Composable ApplicationScope.() -> Unit) {
  			// ============
  			//  Per-window pump + render.
  			var vAnyRendered = false
@@ -55,6 +55,14 @@ index 020f214..74f6928 100644
  			val vAppPending = appRecomposer.hasPendingWork
  			for (vW in runtime.windows.toList()) {
  				// A hidden window (Window(visible = false) / hide()) gets no frame at all - no
+ 				// animation tick, no frame clock, no render - like Compose Desktop, whose skiko
+ 				// redrawers only draw while the layer isShowing. SDL's SHOWN event marks it for a
+ 				// frame, so its composition catches up as soon as it is visible again.
+-				if (!vW.facade.isVisible) continue
++				if (!vW.facade.isVisible || !vW.hasDrawableWindow) continue
+ 				vW.installGlobals()
+ 				vW.host.sendAnimationFrame(animationClockNanos())
+ 				mainDispatcher.drainPending()
 @@ -341,8 +341,12 @@ fun nativeComposeApp(content: @Composable ApplicationScope.() -> Unit) {
  					vW.renderFrame()
  					vAnyRendered = true
@@ -112,20 +120,48 @@ index d426738..5294374 100644
 +	return if (vHz > 0f) (1_000_000_000.0 / vHz).toULong() else 16_666_667uL
  }
 diff --git a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt
-index e51cb61..a321dc2 100644
+index e51cb61..fb6d2a2 100644
 --- a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt
 +++ b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt
-@@ -569,7 +569,8 @@ internal class WindowInstance(
+@@ -51,6 +51,9 @@ import kotlinx.coroutines.launch
+ import sdl3.SDL_GetTicks
+ import sdl3.SDL_GetDisplayForWindow
+ import sdl3.SDL_GetDisplayUsableBounds
++import sdl3.SDL_GetWindowFlags
++import sdl3.SDL_WINDOW_HIDDEN
++import sdl3.SDL_WINDOW_MINIMIZED
+ import sdl3.SDL_GetWindowBordersSize
+ import sdl3.SDL_GetWindowPosition
+ import sdl3.SDL_Rect
+@@ -552,7 +555,16 @@ internal class WindowInstance(
+ 		}
+ 	}
+ 
++	// SDL can deliver geometry events in the same batch as minimize/restore.
++	// Read the live flags before accepting geometry or starting a frame.
++	val hasDrawableWindow: Boolean
++		get() {
++			val window = backend.window ?: return false
++			return (SDL_GetWindowFlags(window.reinterpret()) and (SDL_WINDOW_HIDDEN or SDL_WINDOW_MINIMIZED)) == 0uL
++		}
++
+ 	fun onResizedEvent() {
++		if (!hasDrawableWindow) return
+ 		needsFrame = true
+ 		backend.updateWindowSize()
+ 		facade.onResized()
+@@ -569,7 +581,9 @@ internal class WindowInstance(
  	}
  
  	fun onMovedEvent(x: Int, y: Int) {
 -		windowState.position = WindowPosition(x.dp, y.dp)
++		if (!hasDrawableWindow) return
 +		val actual = backend.rasterTarget?.currentBounds()
 +		windowState.position = WindowPosition((actual?.x ?: x).dp, (actual?.y ?: y).dp)
  	}
  
  	private fun applyPlacementToSdl(window: CPointer<SDL_Window>, placement: WindowPlacement, isMinimized: Boolean) {
-@@ -612,6 +613,8 @@ internal class WindowInstance(
+@@ -612,6 +626,8 @@ internal class WindowInstance(
  			is WindowPosition.Absolute -> {
  				val targetX = position.x.value.roundToInt()
  				val targetY = position.y.value.roundToInt()
@@ -134,7 +170,7 @@ index e51cb61..a321dc2 100644
  				memScoped {
  					val curX = alloc<IntVar>()
  					val curY = alloc<IntVar>()
-@@ -683,7 +686,7 @@ internal class WindowInstance(
+@@ -683,7 +699,7 @@ internal class WindowInstance(
  	//  Frame pump
  
  	fun shouldRender(): Boolean =
@@ -143,7 +179,7 @@ index e51cb61..a321dc2 100644
  
  	/** True while this window still has pending work: a state/layout/draw invalidation
  	   (needsFrame), recomposer work, or a composition/node animation awaiting the next
-@@ -699,13 +702,18 @@ internal class WindowInstance(
+@@ -699,13 +715,18 @@ internal class WindowInstance(
  		if (recomposer?.hasPendingWork == true) needsFrame = true
  
  		backend.updateWindowSize()
@@ -164,7 +200,7 @@ index e51cb61..a321dc2 100644
  		// Deliver any state written by this iteration's frame-clock continuations
  		// (withFrameNanos animations - notably smooth wheel scrolling) BEFORE we lay
  		// out. Those writes happen in the per-window pump's sendFrame()/yield(), which
-@@ -733,6 +741,12 @@ internal class WindowInstance(
+@@ -733,6 +754,12 @@ internal class WindowInstance(
  		}
  		FrameProfiler.phase("  draw")
  		vRender.endFrame()

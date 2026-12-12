@@ -1550,7 +1550,7 @@ Windows 原生主窗口使用 SDL 3.4.22。提交 `8b9804b9` 改成由 Compose �
 
 另在同一窗口依次拖动四边和四角，每个方向都收到 7 种不同的中间矩形。八个方向的固定边偏移均为 0 px，松手坐标与期望完全一致。最大化、还原、最小化后还原以及标题栏按钮悬停重绘均已验证。这组数据来自全程 CPU 光栅化，覆盖窗口交互。4K 下复杂动画的帧耗时还需要独立测量。
 
-**从干净的端口源码构建。** 在 Windows 上，从 LMusic 项目根目录打开 PowerShell，使用 JDK 21、Git 和 Python 3。下例在相邻的新目录检出上游标签，补丁独立应用于该标签。端口的两个定制组件通过 Maven Local 提供。窗口与 UI 模块均使用 `1.13.0-2.11-lmusic`。普通窗口在 WGL 子窗口上请求垂直同步，成功交换的帧复用上游的垂直同步限帧逻辑。边缘拖动继续使用原子提交，驱动无法开启同步时也沿用原来的剩余时间等待。
+**从干净的端口源码构建。** 在 Windows 上，从 LMusic 项目根目录打开 PowerShell，使用 JDK 21、Git 和 Python 3。下例在相邻的新目录检出上游标签，补丁独立应用于该标签。端口的两个定制组件通过 Maven Local 提供。窗口与 UI 模块均使用 `1.13.0-2.12-lmusic`。普通窗口在 WGL 子窗口上请求垂直同步，成功交换的帧复用上游的垂直同步限帧逻辑。边缘拖动继续使用原子提交，驱动无法开启同步时也沿用原来的剩余时间等待。
 
 ```powershell
 $lmusic = (Get-Location).Path
@@ -1581,6 +1581,8 @@ Pop-Location
 python -m pip install numpy pywin32
 python scripts/verify-native-window-resize.py composeApp/build/bin/mingwX64/debugExecutable/composeApp.exe
 ```
+
+在 Windows 把窗口最小化时，SDL 仍可能收到任务栏占位窗口的尺寸和位置。窗口循环会检查 SDL 当前的隐藏、最小化标记，暂停该窗口的绘制并保留最后的可见尺寸。普通失焦窗口仍可重绘。给上面的脚本加上 `--restore`，可检查两次最小化和还原期间的 GPU 画布尺寸、还原后的消息响应，以及再次调整窗口大小能否显示新帧。
 
 ### 三十五、保留 GPU 加速的 Windows 边缘缩放
 

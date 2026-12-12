@@ -281,6 +281,54 @@ def window_size(value):
     raise argparse.ArgumentTypeError("expected a positive physical size such as 1280x800")
 
 
+def test_restore(hwnd):
+    """A restored HWND can have the right geometry even when Compose has stopped drawing."""
+    user32 = ctypes.windll.user32
+
+    def wait_until(predicate, failure):
+        deadline = time.monotonic() + 5
+        while not predicate():
+            if time.monotonic() >= deadline:
+                raise RuntimeError(failure)
+            time.sleep(0.05)
+
+    def gpu_has_size(size):
+        child = win32gui.FindWindowEx(hwnd, 0, "LMusicGLCanvas", None)
+        return child and win32gui.IsWindowVisible(child) and win32gui.GetClientRect(child)[2:] == size
+
+    def require_responsive():
+        result = ctypes.c_size_t()
+        if not user32.SendMessageTimeoutW(hwnd, win32con.WM_NULL, 0, 0, win32con.SMTO_ABORTIFHUNG,
+                                          1000, ctypes.byref(result)):
+            raise RuntimeError("Restored window is no longer processing messages")
+
+    wait_until(lambda: gpu_has_size(win32gui.GetClientRect(hwnd)[2:]), "Initial GPU frame did not appear")
+    for delay in (0.5, 3):
+        previous = win32gui.GetWindowRect(hwnd)
+        viewport = win32gui.GetClientRect(hwnd)[2:]
+        win32gui.PostMessage(hwnd, win32con.WM_SYSCOMMAND, win32con.SC_MINIMIZE, 0)
+        wait_until(lambda: user32.IsIconic(hwnd), "Window did not minimize")
+        time.sleep(delay)
+        child = win32gui.FindWindowEx(hwnd, 0, "LMusicGLCanvas", None)
+        if not child or win32gui.GetClientRect(child)[2:] != viewport:
+            raise RuntimeError("GPU viewport changed to the minimized window size")
+        user32.ShowWindowAsync(hwnd, win32con.SW_RESTORE)
+        wait_until(lambda: not user32.IsIconic(hwnd) and win32gui.GetWindowRect(hwnd) == previous,
+                   "Window did not restore to its previous bounds")
+        # The shell restores the HWND before Compose finishes the first layout and animation.
+        for _ in range(4):
+            time.sleep(0.25)
+            require_responsive()
+
+        # Request a different surface size. Only the renderer sizes and shows the GPU child.
+        width, height = previous[2] - previous[0] - 16, previous[3] - previous[1]
+        win32gui.SetWindowPos(hwnd, 0, 0, 0, width, height, win32con.SWP_NOMOVE | win32con.SWP_NOZORDER |
+                              win32con.SWP_NOACTIVATE | win32con.SWP_ASYNCWINDOWPOS)
+        wait_until(lambda: gpu_has_size((viewport[0] - 16, viewport[1])), "No new GPU frame after restore")
+        require_responsive()
+    print("Both minimize/restore cycles processed messages and presented a resized GPU frame", flush=True)
+
+
 def test_chrome(hwnd):
     """Check the displayed cursors, short clicks, and the actual Windows 11 shell flyout."""
     user32 = ctypes.windll.user32
@@ -432,23 +480,27 @@ def test_caption_drag(hwnd):
 def main():
     ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     screen_w, screen_h = win32api.GetSystemMetrics(0), win32api.GetSystemMetrics(1)
-    if screen_w < 1600 or screen_h < 900:
-        raise RuntimeError("The primary display must have at least 1600 x 900 physical pixels")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--restore", action="store_true", help="check rendering after minimizing a GPU window")
     mode.add_argument("--chrome", action="store_true", help="check Windows 11 title controls with Snap Layouts enabled")
     mode.add_argument("--require-gpu", action="store_true",
                       help="also verify that the hardware presentation window returns after each release")
     mode.add_argument("--fps", nargs="?", const=(1280, 800), type=window_size, metavar="WIDTHxHEIGHT",
                       help="benchmark displayed right-edge updates twice (default 1280x800, requires dxcam >= 0.3.0)")
     args = parser.parse_args()
+    if not args.restore and (screen_w < 1600 or screen_h < 900):
+        raise RuntimeError("The primary display must have at least 1600 x 900 physical pixels for resize checks")
     exe = args.executable.resolve(strict=True)
     cursor = win32api.GetCursorPos()
     process = subprocess.Popen([str(exe)], cwd=exe.parent, stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
     try:
         hwnd = wait_for_window(process)
+        if args.restore:
+            test_restore(hwnd)
+            return 0
         scale = ctypes.windll.user32.GetDpiForWindow(hwnd) / 96
         width, height = args.fps or (min(round(1280 * scale), screen_w - 450),
                                      min(round(800 * scale), screen_h - 220))
@@ -489,7 +541,8 @@ def main():
         ok.append(test_handoff(hwnd, args.require_gpu))
         return 0 if all(ok) else 1
     finally:
-        win32api.SetCursorPos(cursor)
+        if not args.restore:
+            win32api.SetCursorPos(cursor)
         if process.poll() is None:
             process.terminate()
         process.wait()

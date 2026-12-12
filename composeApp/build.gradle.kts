@@ -150,7 +150,7 @@ kotlin {
             // Ktor 在 Windows 原生的 HTTP 引擎（基于 WinHTTP）
             implementation(libs.ktor.client.winhttp)
             // 端口的原生窗口壳（SDL3 + Skia）
-            val windowPort = "${composeDesktopNative.version}.11-lmusic"
+            val windowPort = "${composeDesktopNative.version}.12-lmusic"
             implementation("com.bitsycore.compose:desktop-native-window:$windowPort")
             implementation("com.bitsycore.compose.ui:ui:$windowPort") { version { strictly(windowPort) } }
         }
