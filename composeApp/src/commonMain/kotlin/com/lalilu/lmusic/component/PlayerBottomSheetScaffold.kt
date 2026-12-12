@@ -5,9 +5,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -18,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.lalilu.component.BottomSheetScaffold
 import com.lalilu.component.BottomSheetState
 import com.lalilu.component.BottomSheetValue
+import com.lalilu.component.LocalWindowResizeInProgress
 import com.lalilu.component.rememberBottomSheetScaffoldState
 import com.lalilu.extensions.ClassicBackHandler
 import com.lalilu.extensions.PassThroughHelper
@@ -122,8 +121,6 @@ fun PlayerBottomSheetScaffold(
         scope.launch { bottomSheetState.collapse() }
     }
 }
-
-internal val LocalWindowResizeInProgress = staticCompositionLocalOf<MutableState<Boolean>?> { null }
 
 @Composable
 fun PlayerBottomSheetContent(

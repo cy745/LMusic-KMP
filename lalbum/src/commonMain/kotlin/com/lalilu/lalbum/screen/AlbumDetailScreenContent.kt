@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.lalilu.component.scrollbar.ScrollbarLazyColumn
+import com.lalilu.component.animateDetailItem
 import com.lalilu.common.ext.md5
 import com.lalilu.extensions.*
 import com.lalilu.lalbum.viewmodel.AlbumDetailEvent
@@ -34,6 +35,7 @@ import com.lalilu.lplayer.action.PlayerAction
 import com.lalilu.navigation.AppRouter
 import com.lalilu.packed.CoverTitleHeader
 import com.lalilu.packed.CoverTitleHeaderVisibility
+import com.lalilu.packed.rememberCoverLayoutTransition
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
@@ -107,6 +109,7 @@ internal fun AlbumDetailScreenContent(
     val coverData = album
 
     val headerVisibility = remember { CoverTitleHeaderVisibility() }
+    val coverLayout = rememberCoverLayoutTransition()
     ScrollbarLazyColumn(
         modifier = Modifier.fillMaxSize().then(headerVisibility.viewportModifier),
         state = listState,
@@ -119,6 +122,7 @@ internal fun AlbumDetailScreenContent(
             item {
                 CoverTitleHeader(
                     visibility = headerVisibility,
+                    layoutTransition = coverLayout,
                     coverData = coverData,
                     title = album?.title ?: "Unknown Album",
                     subtitle = album?.subtitle?.takeIf { it.isNotBlank() },
@@ -186,7 +190,7 @@ internal fun AlbumDetailScreenContent(
                         contentType = stickyHeaderContentType
                     ) {
                         Text(
-                            modifier = Modifier.animateItem(),
+                            modifier = animateDetailItem(coverLayout),
                             text = groupId.text
                         )
                     }
@@ -198,8 +202,7 @@ internal fun AlbumDetailScreenContent(
                     contentType = { index, item -> item::class }
                 ) { index, item ->
                     AudioItemCard(
-                        modifier = Modifier
-                            .animateItem()
+                        modifier = animateDetailItem(coverLayout)
                             .fillMaxWidth(),
                         sharedMapPrefix = sharedMapPrefix,
                         id = item.playbackId,

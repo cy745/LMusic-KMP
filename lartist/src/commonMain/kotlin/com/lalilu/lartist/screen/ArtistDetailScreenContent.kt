@@ -25,6 +25,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lalilu.component.scrollbar.ScrollbarLazyColumn
+import com.lalilu.component.animateDetailItem
 import com.lalilu.common.ext.md5
 import com.lalilu.extensions.*
 import com.lalilu.lartist.component.ArtistCard
@@ -40,6 +41,7 @@ import com.lalilu.lplayer.action.PlayerAction
 import com.lalilu.navigation.AppRouter
 import com.lalilu.packed.CoverTitleHeader
 import com.lalilu.packed.CoverTitleHeaderVisibility
+import com.lalilu.packed.rememberCoverLayoutTransition
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
@@ -112,6 +114,7 @@ internal fun ArtistDetailScreenContent(
     val coverData = artist
 
     val headerVisibility = remember { CoverTitleHeaderVisibility() }
+    val coverLayout = rememberCoverLayoutTransition()
     ScrollbarLazyColumn(
         modifier = Modifier.fillMaxSize().then(headerVisibility.viewportModifier),
         state = listState,
@@ -141,6 +144,7 @@ internal fun ArtistDetailScreenContent(
 
                 CoverTitleHeader(
                     visibility = headerVisibility,
+                    layoutTransition = coverLayout,
                     coverData = coverData,
                     title = artist?.title ?: "Unknown Artist",
                     subtitle = "",
@@ -216,7 +220,7 @@ internal fun ArtistDetailScreenContent(
                         contentType = stickyHeaderContentType
                     ) {
                         Text(
-                            modifier = Modifier.animateItem(),
+                            modifier = animateDetailItem(coverLayout),
                             text = groupId.text
                         )
                     }
@@ -228,8 +232,7 @@ internal fun ArtistDetailScreenContent(
                     contentType = { index, item -> item::class }
                 ) { index, item ->
                     AudioItemCard(
-                        modifier = Modifier
-                            .animateItem()
+                        modifier = animateDetailItem(coverLayout)
                             .fillMaxWidth(),
                         sharedMapPrefix = sharedMapPrefix,
                         id = item.playbackId,
@@ -283,7 +286,7 @@ internal fun ArtistDetailScreenContent(
                     contentType = { _, _ -> LArtist::class }
                 ) { _, item ->
                     ArtistCard(
-                        modifier = Modifier.animateItem(),
+                        modifier = animateDetailItem(coverLayout),
                         artist = item,
                         sharedMapPrefix = "detail",
                         onClick = { sharedMap ->

@@ -74,7 +74,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
 import com.compose.sdl.ComposeNativeWindow
 import com.compose.sdl.ComposeWindowScope
-import com.lalilu.lmusic.component.LocalWindowResizeInProgress
+import com.lalilu.component.LocalWindowResizeInProgress
 import kotlin.math.roundToInt
 
 /** 自绘标题栏的高度（与 Windows 11 默认标题栏一致） */

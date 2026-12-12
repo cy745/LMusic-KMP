@@ -30,7 +30,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import com.compose.sdl.Window
 import com.compose.sdl.nativeComposeApp
 import com.lalilu.lalbum.screen.LocalResizableAlbumWaterfall
-import com.lalilu.lmusic.component.LocalWindowResizeInProgress
+import com.lalilu.component.LocalWindowResizeInProgress
 import com.lalilu.lmusic.impl.installMingwImageLoader
 import com.lalilu.lmusic.window.NativeWindowFrame
 import com.lalilu.lmusic.window.withWindowPresentation
