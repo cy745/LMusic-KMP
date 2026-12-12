@@ -21,7 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.rememberWindowState
 import coil3.disk.DiskCache
+import coil3.network.NetworkFetcher
+import coil3.network.ktor3.asNetworkClient
 import com.lalilu.component.scrollbar.ProvideDesktopScrollbars
+import com.lalilu.lmusic.impl.CoverNetworkClient
 import com.lalilu.lmusic.win32.lm_initial_extent
 import kotlinx.cinterop.ExperimentalForeignApi
 import com.compose.sdl.Window
@@ -33,6 +36,10 @@ import com.lalilu.lmusic.window.NativeWindowFrame
 import com.lalilu.lmusic.window.withWindowPresentation
 import io.github.vinceglb.filekit.FileKit
 import io.github.vinceglb.filekit.PlatformFile
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.winhttp.WinHttp
+import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.flow.MutableStateFlow
 import okio.Path.Companion.toPath
 import org.koin.core.context.startKoin
 
@@ -45,21 +52,30 @@ import org.koin.core.context.startKoin
  *
  * Win32 保留系统窗框，标题栏覆盖在 Compose 内容上。
  */
+@OptIn(coil3.annotation.ExperimentalCoilApi::class)
 fun main() {
     val cacheRoot = windowsAppData(local = true).toPath() / "LMusic" / "Cache"
     FileKit.init(appId = "LMusic", cacheDir = PlatformFile(cacheRoot.toString()))
     startKoin { koinSetup() }
-    platformSetupCoil {
+    val draggingScrollbar = MutableStateFlow(false)
+    platformSetupCoil(components = {
+        add(NetworkFetcher.Factory(networkClient = {
+            val client = HttpClient(WinHttp) {
+                install(HttpTimeout) { requestTimeoutMillis = 30_000 }
+            }
+            CoverNetworkClient(client.asNetworkClient(), draggingScrollbar)
+        }))
+    }) {
         diskCache { DiskCache.Builder().directory(cacheRoot / "covers").build() }
     }
     // Coil 的 mingw 移植版会为 null 数据的请求抛异常，先套一层兜底，避免组合阶段直接炸掉进程
     installMingwImageLoader()
 
-    withWindowPresentation { gpu -> startDesktop(gpu) }
+    withWindowPresentation { gpu -> startDesktop(gpu, draggingScrollbar) }
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun startDesktop(gpu: com.compose.sdl.GpuMode) {
+private fun startDesktop(gpu: com.compose.sdl.GpuMode, draggingScrollbar: MutableStateFlow<Boolean>) {
     nativeComposeApp {
         // This SDL port takes WindowState dimensions in window coordinates (physical pixels on Windows).
         val windowState = rememberWindowState(
@@ -85,7 +101,7 @@ private fun startDesktop(gpu: com.compose.sdl.GpuMode) {
                     state = windowState,
                     onCloseRequest = onClose,
                 ) {
-                    ProvideDesktopScrollbars { App() }
+                    ProvideDesktopScrollbars(onDragChanged = { draggingScrollbar.value = it }) { App() }
                 }
             }
         }
