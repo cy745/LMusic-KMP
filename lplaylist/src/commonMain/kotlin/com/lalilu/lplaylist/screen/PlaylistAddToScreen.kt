@@ -47,7 +47,10 @@ data class PlaylistAddToScreen(
 
     @Composable
     override fun provideScreenInfo(): ScreenInfo = remember(this) {
-        ScreenInfo(title = { stringResource(Res.string.playlist_action_add_to_playlist) })
+        ScreenInfo(
+            title = { stringResource(Res.string.playlist_action_add_to_playlist) },
+            icon = RemixIcon.Media.playListAddLine
+        )
     }
 
     @Composable

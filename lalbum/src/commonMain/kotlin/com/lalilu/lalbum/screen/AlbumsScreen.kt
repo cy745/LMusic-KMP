@@ -36,7 +36,7 @@ data class AlbumsScreen(
     override fun provideScreenInfo(): ScreenInfo = remember {
         ScreenInfo(
             title = { stringResource(Res.string.album_screen_title) },
-            icon = RemixIcon.Media.albumFill
+            icon = RemixIcon.Others.bookShelfLine
         )
     }
 

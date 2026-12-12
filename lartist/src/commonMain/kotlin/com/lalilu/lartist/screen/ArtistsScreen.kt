@@ -36,7 +36,7 @@ data class ArtistsScreen(
     override fun provideScreenInfo(): ScreenInfo = remember {
         ScreenInfo(
             title = { stringResource(Res.string.artist_screen_title) },
-            icon = RemixIcon.Media.albumFill
+            icon = RemixIcon.UserAndFaces.groupLine
         )
     }
 

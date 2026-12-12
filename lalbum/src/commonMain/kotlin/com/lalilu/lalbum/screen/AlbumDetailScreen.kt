@@ -34,7 +34,8 @@ data class AlbumDetailScreen(
     @Composable
     override fun provideScreenInfo(): ScreenInfo = remember {
         ScreenInfo(
-            title = { stringResource(Res.string.album_detail_screen_title) }
+            title = { stringResource(Res.string.album_detail_screen_title) },
+            icon = RemixIcon.Media.discLine
         )
     }
 

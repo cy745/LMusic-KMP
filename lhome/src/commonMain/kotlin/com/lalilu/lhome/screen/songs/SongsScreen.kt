@@ -63,7 +63,7 @@ data class SongsScreen(
     override fun provideScreenInfo(): ScreenInfo = remember {
         ScreenInfo(
             title = { title ?: "歌曲" },
-            icon = RemixIcon.Media.musicLine
+            icon = RemixIcon.Media.music2Line
         )
     }
 

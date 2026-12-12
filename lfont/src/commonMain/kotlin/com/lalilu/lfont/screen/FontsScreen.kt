@@ -77,7 +77,7 @@ data object FontsScreen : Screen, ScreenInfoFactory, ScreenActionFactory, Screen
     override fun provideScreenInfo(): ScreenInfo = remember {
         ScreenInfo(
             title = { "自定义字体" },
-            icon = RemixIcon.Editor.text
+            icon = RemixIcon.Editor.fontSize
         )
     }
 

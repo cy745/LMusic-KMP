@@ -37,7 +37,8 @@ data class ArtistDetailScreen(
     @Composable
     override fun provideScreenInfo(): ScreenInfo = remember {
         ScreenInfo(
-            title = { stringResource(Res.string.artist_detail_screen_title) }
+            title = { stringResource(Res.string.artist_detail_screen_title) },
+            icon = RemixIcon.UserAndFaces.userLine
         )
     }
 

@@ -78,7 +78,7 @@ data class FontDetailScreen(
     override fun provideScreenInfo(): ScreenInfo = remember {
         ScreenInfo(
             title = { "字体详情" },
-            icon = RemixIcon.Editor.text
+            icon = RemixIcon.Editor.fontFamily
         )
     }
 

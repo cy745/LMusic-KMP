@@ -33,6 +33,8 @@ import com.lalilu.extensions.PassThroughHelper
 import com.lalilu.extensions.SharedContext
 import com.lalilu.krouter.annotation.Destination
 import com.lalilu.lhome.component.SongAlbumInfoCard
+import com.lalilu.lhome.lhome.generated.resources.Res
+import com.lalilu.lhome.lhome.generated.resources.song_detail_screen_title
 import com.lalilu.lhome.screen.detail.MetadataInfos
 import com.lalilu.lhome.viewmodel.SongDetailVM
 import com.lalilu.lplayer.action.PlayerAction
@@ -40,6 +42,8 @@ import com.lalilu.navigation.AppRouter
 import com.lalilu.navigation.Screen
 import com.lalilu.navigation.ScreenAction
 import com.lalilu.navigation.ScreenActionFactory
+import com.lalilu.navigation.ScreenInfo
+import com.lalilu.navigation.ScreenInfoFactory
 import com.lalilu.navigation.smartbar.ActionIconButton
 import com.lalilu.lplayer.playback.Playback
 import com.lalilu.lplayer.playback.PlaybackMode
@@ -62,6 +66,7 @@ import com.lalilu.lmedia.domain.model.genre
 import com.lalilu.lmedia.rememberMediaCoverRequest
 import com.lalilu.slotContent
 import kotlinx.serialization.Serializable
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -71,8 +76,16 @@ data class SongDetailScreen(
     val mediaId: String,
     val song: LAudio? = null,
     val sharedMap: Map<String, String> = emptyMap(),
-) : Screen, ScreenActionFactory {
+) : Screen, ScreenInfoFactory, ScreenActionFactory {
     override val key: String = "${super.key}:$mediaId"
+
+    @Composable
+    override fun provideScreenInfo(): ScreenInfo = remember {
+        ScreenInfo(
+            title = { stringResource(Res.string.song_detail_screen_title) },
+            icon = RemixIcon.Media.musicLine
+        )
+    }
 
     @Composable
     override fun provideScreenActions(): List<ScreenAction> {

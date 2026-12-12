@@ -17,4 +17,5 @@
   -->
 <resources>
     <string name="home_screen_title">首页</string>
+    <string name="song_detail_screen_title">歌曲详情</string>
 </resources>

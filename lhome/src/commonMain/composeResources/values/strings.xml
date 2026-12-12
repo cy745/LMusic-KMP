@@ -18,4 +18,5 @@
 <resources>
     <string name="app_name">LMusic</string>
     <string name="home_screen_title">Home</string>
+    <string name="song_detail_screen_title">Song Detail</string>
 </resources>

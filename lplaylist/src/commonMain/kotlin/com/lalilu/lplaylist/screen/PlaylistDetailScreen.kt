@@ -33,7 +33,8 @@ data class PlaylistDetailScreen(
     @Composable
     override fun provideScreenInfo(): ScreenInfo = remember {
         ScreenInfo(
-            title = { stringResource(Res.string.playlist_screen_detail) }
+            title = { stringResource(Res.string.playlist_screen_detail) },
+            icon = RemixIcon.Media.playListLine
         )
     }
 
