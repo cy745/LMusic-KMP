@@ -19,7 +19,8 @@ interface Screen : NavKey {
 
 data class ScreenWrapper(
     val screen: Screen,
-    val metadata: MutableMap<String, Any?> = mutableMapOf()
+    val metadata: MutableMap<String, Any?> = mutableMapOf(),
+    val route: String? = null,
 ) : Screen by screen
 
 /**
@@ -27,15 +28,19 @@ data class ScreenWrapper(
  */
 fun Screen.actualScreen(): Screen = if (this is ScreenWrapper) screen else this
 
-fun Screen.wrapWith(metadata: Map<String, Any?>): Screen {
+fun Screen.wrapWith(metadata: Map<String, Any?>, route: String? = null): Screen {
     if (this is ScreenWrapper) {
-        this.metadata.putAll(metadata)
-        return this
+        // An earlier visit may still be using this wrapper as its navigation key.
+        return copy(
+            metadata = this.metadata.toMutableMap().apply { putAll(metadata) },
+            route = route ?: this.route,
+        )
     }
 
     return ScreenWrapper(
         screen = this,
-        metadata = metadata.toMutableMap()
+        metadata = metadata.toMutableMap(),
+        route = route,
     )
 }
 

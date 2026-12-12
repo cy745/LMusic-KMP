@@ -87,12 +87,10 @@ val DefaultInterceptorForTabScreen = NavInterceptorImpl("TabScreenInterceptor") 
         return@NavInterceptorImpl intent
     }
 
-    val first = backstack.removeAt(0)
-    backstack.clear()
-    backstack.add(first)
+    val root = backstack.firstOrNull() ?: return@NavInterceptorImpl intent
+    backstack.subList(1, backstack.size).clear()
 
-    // 如果栈顶的页面与目标页面不同则替换
-    if (backstack.lastOrNull() != screen) {
+    if (root.key != screen.key) {
         NavIntent.Push(screen)
     } else {
         NavIntent.None
@@ -142,7 +140,7 @@ val DefaultSingleInstanceInterceptor = NavInterceptorImpl("SingleInstanceInterce
         ?: return@NavInterceptorImpl intent
     if (!singleInstance) return@NavInterceptorImpl intent
 
-    if (lastScreen::class == screen::class) {
+    if (lastScreen.actualScreen()::class == screen.actualScreen()::class) {
         return@NavInterceptorImpl NavIntent.Replace(screen)
     }
 
@@ -151,11 +149,14 @@ val DefaultSingleInstanceInterceptor = NavInterceptorImpl("SingleInstanceInterce
 
 val DefaultHandler = NavHandler { backstack, intent ->
     when (intent) {
-        NavIntent.Pop -> backstack.removeLastOrNull()
+        NavIntent.Pop -> if (backstack.size > 1) backstack.removeAt(backstack.lastIndex)
         is NavIntent.Push -> backstack.add(intent.screen)
         is NavIntent.Replace -> {
-            if (backstack.removeLastOrNull() != null) {
-                backstack.add(intent.screen)
+            val root = backstack.firstOrNull() ?: return@NavHandler
+            when {
+                intent.screen.key == root.key -> backstack.subList(1, backstack.size).clear()
+                backstack.size == 1 -> backstack.add(intent.screen)
+                else -> backstack[backstack.lastIndex] = intent.screen
             }
         }
 
@@ -340,7 +341,7 @@ object AppRouter {
                 .onSuccess { logger.i { "✅ $baseUrl → ${it?.key}" } }
                 .onFailure { logger.e { "‼️ route request for [$baseUrl] Failed: ${it.message}" } }
                 .getOrNull()
-            return screen?.wrapWith(params)
+            return screen?.wrapWith(params, route = baseUrl)
         }
     }
 }

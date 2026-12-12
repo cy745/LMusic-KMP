@@ -49,6 +49,7 @@ import com.lalilu.lmedia.domain.repository.MediaSourceBindingRepository
 import com.lalilu.lmusic.component.SourceRecoveryPresenter
 import com.lalilu.extensions.ProvideLocalToaster
 import com.lalilu.lfont.manager.FontManager
+import com.lalilu.lhome.screen.HomeScreen
 import com.lalilu.lmusic.screen.BottomBarApplier
 import com.lalilu.lmusic.screen.ExceptionScreen
 import com.lalilu.lmusic.screen.NavSideApplier
@@ -183,7 +184,7 @@ private fun AppNavHost(
     isBackPressEnabled: () -> Boolean,
 ) {
     val onBack: () -> Unit = remember(backStack) {
-        { backStack.removeLastOrNull() }
+        { DefaultHandler.handle(backStack, NavIntent.Pop) }
     }
 
     val entryDecorators: List<NavEntryDecorator<Screen>> = listOf(
@@ -271,7 +272,7 @@ private fun AppNavHost(
 @Composable
 fun backStackHandler(): NavBackStack<Screen> {
     val backStack = retain {
-        val homeScreen = AppRouter.route("/home").get() ?: ExceptionScreen.SCREEN_NOT_FOUND
+        val homeScreen = HomeScreen.wrapWith(emptyMap(), route = "/home")
         NavBackStack(homeScreen)
     }
 
