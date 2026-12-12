@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalPlatformWindowInsets
@@ -216,6 +218,41 @@ class DesktopScrollbarsTest {
             waitForIdle()
             assertTrue(inkAt(44).isEmpty())
             assertEquals(3, inkAt(56).size)
+        }
+
+    @Test
+    @OptIn(InternalComposeUiApi::class)
+    fun trackFollowsActualViewportAcrossLookaheadPlacementChanges() =
+        runDesktopComposeUiTest(width = 200, height = 200) {
+            val viewportTop = mutableStateOf(0.dp)
+            setContent {
+                val titleBar = object : PlatformWindowInsets by LocalPlatformWindowInsets.current {
+                    override val statusBars = PlatformInsets(0, 32, 0, 0)
+                }
+                CompositionLocalProvider(LocalPlatformWindowInsets provides titleBar) {
+                    Window {
+                        LookaheadScope {
+                            // The predicted destination stays at the top while the actual viewport moves.
+                            Box(Modifier.fillMaxSize().layout { measurable, constraints ->
+                                val child = measurable.measure(constraints)
+                                val top = if (isLookingAhead) 0 else viewportTop.value.roundToPx()
+                                layout(child.width, child.height) { child.place(0, top) }
+                            }) {
+                                ScrollbarLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp)) {
+                                    items(100) { Box(Modifier.height(40.dp)) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for (top in listOf(0, 16, 64, 8, 0)) {
+                runOnIdle { viewportTop.value = top.dp }
+                waitForIdle()
+                val trackTop = maxOf(32, top + 8)
+                assertTrue(inkAt(trackTop - 1).isEmpty())
+                assertEquals(3, inkAt(trackTop + 4).size)
+            }
         }
 
     @Test
