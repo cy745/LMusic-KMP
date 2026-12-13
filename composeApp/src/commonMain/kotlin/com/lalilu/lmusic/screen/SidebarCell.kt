@@ -13,22 +13,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -67,8 +75,7 @@ internal fun SidebarCell(
     // A transparent black endpoint would tint the last frames of the landing.
     val fill = if (base == Color.Transparent) floating.copy(alpha = floating.alpha * lift) else lerp(base, floating, lift)
     val decoration = if (lift > 0f) {
-        val shadow = Color.Black.copy(alpha = lift)
-        Modifier.shadow(8.dp * lift, shape, clip = false, ambientColor = shadow, spotColor = shadow)
+        floatingShadow(shape, lift)
             .border(1.dp, colors.onSurface.copy(alpha = 0.09f * lift), shape)
     } else Modifier
     val indication = if (source) null else LocalIndication.current
@@ -128,6 +135,27 @@ internal fun SidebarCell(
                     Text(info.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
                         fontSize = 9.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, color = secondary.copy(alpha = alpha * 0.60f))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun floatingShadow(shape: RoundedCornerShape, lift: Float): Modifier {
+    // An elevation shadow extends under the row and shows through its fading fill.
+    // Reuse the lifted shadow, fading only its opacity outside the current outline.
+    val context = LocalGraphicsContext.current.shadowContext
+    val painter = remember(context) {
+        context.createDropShadowPainter(
+            RoundedCornerShape(8.dp),
+            Shadow(radius = 6.dp, color = Color.Black, offset = DpOffset(0.dp, 2.dp)),
+        )
+    }
+    return Modifier.drawWithCache {
+        val outline = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+        onDrawBehind {
+            clipPath(outline, ClipOp.Difference) {
+                with(painter) { draw(size, alpha = 0.36f * lift) }
             }
         }
     }

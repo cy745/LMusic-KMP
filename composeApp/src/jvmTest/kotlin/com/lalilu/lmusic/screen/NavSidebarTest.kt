@@ -645,6 +645,42 @@ class NavSidebarTest {
             onNodeWithTag("sidebar-ghost").assertDoesNotExist()
         }
 
+    @Test fun landingShadowStaysOutsideTheFadingRowInDarkTheme() = checkLandingShadow(dark = true)
+
+    @Test fun landingShadowStaysOutsideTheFadingRowInLightTheme() = checkLandingShadow(dark = false)
+
+    private fun checkLandingShadow(dark: Boolean) = runDesktopComposeUiTest(width = 360, height = 100) {
+        val surface = if (dark) Color(0xff25282c) else Color(0xfff4f5f7)
+        val row = SidebarItem.Pin(first, null, SidebarRowInfo("A", null, "Album"))
+        val lift = mutableStateOf(1f)
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1.5f)) {
+                MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+                    SidebarCell(row, SidebarSelection.None, Modifier.background(surface), lift = lift.value)
+                }
+            }
+        }
+        // A 240 x 50 dp row at 150% scale. Sample inside all four edges, clear of the
+        // 1 dp stroke, text and corners. The translucent fill must be uniform throughout.
+        var previousShadow = 1f
+        for (step in 20 downTo 0) {
+            runOnIdle { lift.value = step / 20f }
+            val pixels = onRoot().captureToImage().toPixelMap()
+            val center = pixels[260, 40].red
+            for ((x, y) in listOf(19 to 40, 340 to 40, 260 to 8, 260 to 63)) {
+                assertEquals(center, pixels[x, y].red, 2f / 255, "lift=${lift.value} at ($x, $y)")
+            }
+            val shadow = surface.red - pixels[13, 40].red
+            if (step == 20) assertTrue(shadow > 0f, "Missing exterior shadow")
+            assertTrue(shadow <= previousShadow + 1f / 255, "Shadow darkened on landing at lift=${lift.value}")
+            previousShadow = shadow
+            if (step == 0) {
+                assertEquals(0f, shadow, 1f / 255)
+                assertEquals(surface.red, center, 1f / 255)
+            }
+        }
+    }
+
     @Test fun anotherDragCanInterruptLandingAndReturnTheRowToItsGroup() =
         runDesktopComposeUiTest(width = 240, height = 460) {
             val layout = mount()
