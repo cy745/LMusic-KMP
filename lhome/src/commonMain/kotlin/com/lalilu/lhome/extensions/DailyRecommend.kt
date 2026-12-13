@@ -18,7 +18,6 @@ import com.lalilu.lhome.component.DailyCardWidth
 import com.lalilu.lhome.component.RecommendCard
 import com.lalilu.lhome.component.RecommendRow
 import com.lalilu.lhome.component.RecommendTitle
-import com.lalilu.lhome.component.RowPaging
 import com.lalilu.lhome.viewmodel.HomeScreenModel
 import com.lalilu.lmedia.domain.usecase.RecommendItem
 import com.lalilu.lmedia.isAudioPlayable
@@ -64,7 +63,6 @@ object DailyRecommend : LazyGridContent {
                             )
                         }
                     )
-                    RowPaging(state, dailyRecommends.value.size, "每日推荐")
                 }
             }
 
@@ -111,6 +109,7 @@ private fun LazyGridScope.dailyRecommendForSideCompat(
 
         RecommendRow(
             state = state,
+            title = "每日推荐",
             cardWidth = DailyCardWidth,
             items = list,
             getId = { it.cardId },

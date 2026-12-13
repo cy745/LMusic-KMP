@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.lalilu.WindowWrapper
 import com.lalilu.component.adaptiveGridPadding
 import com.lalilu.lhome.component.DailyCardWidth
+import com.lalilu.lhome.component.LocalDesktopRowPaging
 import com.lalilu.lhome.component.RecommendCard
 import com.lalilu.lhome.component.RecommendRow
 import com.lalilu.lhome.component.homeLayout
@@ -88,13 +89,18 @@ class HomeLayoutTest {
                 LAudio(id = "audio_$it", title = "Song $it", mediaSourceName = "MediaLibrarySource")
             }
             setContent {
-                CompositionLocalProvider(LocalInspectionMode provides true, LocalDensity provides Density(1f)) {
+                CompositionLocalProvider(
+                    LocalInspectionMode provides true,
+                    LocalDensity provides Density(1f),
+                    LocalDesktopRowPaging provides true,
+                ) {
                     MaterialTheme {
                         WindowWrapper(Modifier.width(width.intValue.dp)) {
                             HomeGrid {
                                 item(span = { GridItemSpan(maxLineSpan) }) {
                                     RecommendRow(
                                         state = daily,
+                                        title = "每日推荐",
                                         cardWidth = DailyCardWidth,
                                         items = songs,
                                         getId = { it.id },
@@ -131,7 +137,14 @@ class HomeLayoutTest {
             check(1040, 3, 7)
             check(1200, 4, 8)
             check(1680, 4, 8)
+            onNodeWithText("Song 1").performMouseInput { moveTo(center) }
+            onNodeWithContentDescription("最近添加，下一页").assertIsDisplayed()
+            onNodeWithContentDescription("每日推荐，下一页").assertDoesNotExist()
             check(400, 1, 2)
+            onNodeWithText("Daily Song 1").performMouseInput { moveTo(center) }
+            onNodeWithContentDescription("每日推荐，下一页").assertIsDisplayed()
+            onNodeWithContentDescription("最近添加，下一页").assertDoesNotExist()
+            assertEquals(initialTop, latestTop())
         }
 
     private class Entry(override val key: String) : Screen {

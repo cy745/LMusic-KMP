@@ -24,6 +24,7 @@ import coil3.disk.DiskCache
 import coil3.network.NetworkFetcher
 import coil3.network.ktor3.asNetworkClient
 import com.lalilu.component.scrollbar.ProvideDesktopScrollbars
+import com.lalilu.lhome.component.LocalDesktopRowPaging
 import com.lalilu.lmusic.impl.CoverNetworkClient
 import com.lalilu.lmusic.win32.lm_initial_extent
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -96,6 +97,7 @@ private fun startDesktop(gpu: com.compose.sdl.GpuMode, draggingScrollbar: Mutabl
             CompositionLocalProvider(
                 LocalWindowResizeInProgress provides resizing,
                 LocalResizableAlbumWaterfall provides true,
+                LocalDesktopRowPaging provides true,
             ) {
                 NativeWindowFrame(
                     state = windowState,

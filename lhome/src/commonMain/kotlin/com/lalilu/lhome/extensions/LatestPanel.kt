@@ -14,7 +14,6 @@ import com.lalilu.lhome.component.LatestCardWidth
 import com.lalilu.lhome.component.RecommendCard
 import com.lalilu.lhome.component.RecommendRow
 import com.lalilu.lhome.component.RecommendTitle
-import com.lalilu.lhome.component.RowPaging
 import com.lalilu.lhome.viewmodel.HomeScreenModel
 import com.lalilu.lmedia.domain.model.LAudio
 import com.lalilu.lmedia.isAudioPlayable
@@ -51,7 +50,6 @@ object LatestPanel : LazyGridContent {
                             )
                         }
                     )
-                    RowPaging(state, items.size, "最近添加")
                 }
             }
 
@@ -85,6 +83,7 @@ internal fun RecentlyAddedRow(
 ) {
     RecommendRow(
         state = state,
+        title = "最近添加",
         cardWidth = LatestCardWidth,
         items = items,
         // 系统音乐库与 MusicKit 可以提供相同的原始 ID，需要包含来源才能作为列表键。

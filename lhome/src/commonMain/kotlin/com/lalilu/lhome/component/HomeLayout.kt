@@ -12,10 +12,9 @@ internal val LatestCardWidth = 120.dp
 /** 断点只控制入口列数和滚动提示，横向列表始终按卡片原宽排布。 */
 internal enum class HomeLayout(
     val entryColumns: Int,
-    val showPaging: Boolean = true,
     val fadeWidth: Dp = 0.dp,
 ) {
-    Compact(2, showPaging = false),
+    Compact(2),
     Medium(2),
     Expanded(3),
     Large(3, fadeWidth = 48.dp),

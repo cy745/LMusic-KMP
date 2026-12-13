@@ -12,8 +12,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.lalilu.WindowWrapper
 import com.lalilu.extensions.SharedContext
 import com.lalilu.extensions.SharedMap
+import kotlin.math.abs
 import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
@@ -39,9 +42,12 @@ class RecommendRowTest {
         daily: Boolean = true,
         onClick: (Int) -> Unit = {},
     ) {
+        val cardWidth = if (daily) DailyCardWidth else LatestCardWidth
+        val height = if (LocalDesktopRowPaging.current) cardWidth else 40.dp
         RecommendRow(
             state = state,
-            cardWidth = if (daily) DailyCardWidth else LatestCardWidth,
+            title = if (daily) "每日推荐" else "最近添加",
+            cardWidth = cardWidth,
             items = (0 until count).toList(),
             getId = { it },
             onClick = { index, sharedMap ->
@@ -50,7 +56,7 @@ class RecommendRowTest {
             },
         ) { index, modifier, open ->
             Spacer(
-                modifier.height(40.dp).background(Color.White).testTag("card-$index")
+                modifier.height(height).background(Color.White).testTag("card-$index")
                     .clickable(interactionSource = null, indication = null) {
                         open(mapOf("COVER" to "cover-$index"))
                     }
@@ -64,17 +70,15 @@ class RecommendRowTest {
             val daily = mutableStateOf(true)
             setContent {
                 WindowWrapper {
-                    val state = rememberLazyListState()
-                    Column {
-                        Row { RowPaging(state, 10, "测试") }
-                        Cards(state, 10, daily.value)
-                    }
+                    Cards(rememberLazyListState(), 10, daily.value)
                 }
             }
             fun card(index: Int) = onNodeWithTag("card-$index").fetchSemanticsNode().boundsInRoot
             for (isDaily in listOf(true, false)) {
                 runOnIdle { daily.value = isDaily }
-                onNodeWithContentDescription("测试，下一页").assertDoesNotExist()
+                onNodeWithTag("card-0").performMouseInput { moveTo(center) }
+                onNodeWithContentDescription(if (isDaily) "每日推荐，下一页" else "最近添加，下一页")
+                    .assertDoesNotExist()
                 assertEquals(16f, card(0).left)
                 assertEquals(10f, card(0).top)
                 assertEquals(if (isDaily) 250f else 120f, card(0).width)
@@ -125,17 +129,14 @@ class RecommendRowTest {
         }
 
     @Test
-    fun arrowsAppearOnlyWhenTheFixedCardsOverflow() =
-        runDesktopComposeUiTest(width = 850, height = 180) {
+    fun hoveringShowsArrowsOnlyWhenTheFixedCardsOverflow() =
+        runDesktopComposeUiTest(width = 850, height = 300) {
             val width = mutableIntStateOf(824)
             val daily = mutableStateOf(true)
             setContent {
-                WindowWrapper(Modifier.width(width.intValue.dp)) {
-                    val state = rememberLazyListState()
-                    val count = if (daily.value) 3 else 6
-                    Column {
-                        Row { RowPaging(state, count, "测试") }
-                        Cards(state, count, daily.value)
+                CompositionLocalProvider(LocalDesktopRowPaging provides true) {
+                    WindowWrapper(Modifier.width(width.intValue.dp)) {
+                        Cards(rememberLazyListState(), if (daily.value) 3 else 6, daily.value)
                     }
                 }
             }
@@ -145,7 +146,8 @@ class RecommendRowTest {
                     daily.value = isDaily
                     width.intValue = exactFit
                 }
-                val next = onNodeWithContentDescription("测试，下一页")
+                onNodeWithTag("card-0").performMouseInput { moveTo(center) }
+                val next = onNodeWithContentDescription(if (isDaily) "每日推荐，下一页" else "最近添加，下一页")
                 next.assertDoesNotExist()
                 runOnIdle { width.intValue = exactFit - 1 }
                 next.assertIsEnabled()
@@ -155,20 +157,41 @@ class RecommendRowTest {
         }
 
     @Test
+    fun pagingCanReachBothEdgesWhenTheLastCardIsWiderThanTheRow() =
+        runDesktopComposeUiTest(width = 240, height = 300) {
+            val state = LazyListState()
+            setContent {
+                CompositionLocalProvider(LocalDesktopRowPaging provides true) {
+                    WindowWrapper { Cards(state, 1) }
+                }
+            }
+
+            onNodeWithTag("card-0").performMouseInput { moveTo(center) }
+            val next = onNodeWithContentDescription("每日推荐，下一页")
+            val previous = onNodeWithContentDescription("每日推荐，上一页")
+            next.assertIsDisplayed().performClick()
+            next.assertDoesNotExist()
+            runOnIdle { assertFalse(state.canScrollForward) }
+            previous.assertIsDisplayed().performClick()
+            previous.assertDoesNotExist()
+            runOnIdle { assertFalse(state.canScrollBackward) }
+        }
+
+    @Test
     fun pagingUsesTheNumberOfWholeCardsThatFitAfterResizeWithinOneSizeClass() =
-        runDesktopComposeUiTest(width = 1200, height = 180) {
+        runDesktopComposeUiTest(width = 1200, height = 300) {
             val width = mutableIntStateOf(840)
             lateinit var state: LazyListState
             setContent {
-                WindowWrapper(Modifier.width(width.intValue.dp)) {
-                    state = rememberLazyListState()
-                    Column {
-                        Row { RowPaging(state, 20, "测试") }
+                CompositionLocalProvider(LocalDesktopRowPaging provides true) {
+                    WindowWrapper(Modifier.width(width.intValue.dp)) {
+                        state = rememberLazyListState()
                         Cards(state, 20)
                     }
                 }
             }
-            val next = onNodeWithContentDescription("测试，下一页")
+            onNodeWithTag("card-0").performMouseInput { moveTo(center) }
+            val next = onNodeWithContentDescription("每日推荐，下一页")
             next.performClick()
             runOnIdle {
                 assertEquals(3, state.firstVisibleItemIndex)
@@ -176,7 +199,7 @@ class RecommendRowTest {
             }
             next.performClick()
             runOnIdle { assertEquals(7, state.firstVisibleItemIndex) }
-            onNodeWithContentDescription("测试，上一页").performClick()
+            onNodeWithContentDescription("每日推荐，上一页").performClick()
             runOnIdle { assertEquals(3, state.firstVisibleItemIndex) }
         }
 
@@ -186,13 +209,13 @@ class RecommendRowTest {
             val direction = mutableStateOf(LayoutDirection.Ltr)
             lateinit var state: LazyListState
             setContent {
-                CompositionLocalProvider(LocalLayoutDirection provides direction.value) {
+                CompositionLocalProvider(
+                    LocalDesktopRowPaging provides true,
+                    LocalLayoutDirection provides direction.value,
+                ) {
                     WindowWrapper {
                         state = rememberLazyListState()
-                        Column {
-                            Row { RowPaging(state, 15, "最近添加") }
-                            Cards(state, 15, daily = false)
-                        }
+                        Cards(state, 15, daily = false)
                     }
                 }
             }
@@ -200,49 +223,192 @@ class RecommendRowTest {
             val next = onNodeWithContentDescription("最近添加，下一页")
             for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
                 runOnIdle { direction.value = dir }
-                previous.assertIsNotEnabled()
-                val previousX = previous.fetchSemanticsNode().boundsInRoot.left
+                onNodeWithTag("card-0").performMouseInput { moveTo(center) }
+                previous.assertDoesNotExist()
                 val nextX = next.fetchSemanticsNode().boundsInRoot.left
-                assertEquals(dir == LayoutDirection.Ltr, previousX < nextX)
                 next.assertIsEnabled().performClick()
-                next.assertIsNotEnabled()
+                next.assertDoesNotExist()
+                val previousX = previous.fetchSemanticsNode().boundsInRoot.left
+                assertEquals(dir == LayoutDirection.Ltr, previousX < nextX)
                 runOnIdle {
                     assertEquals(6, state.firstVisibleItemIndex)
                     assertEquals(64, state.firstVisibleItemScrollOffset)
                     assertEquals(14, state.layoutInfo.visibleItemsInfo.last().index)
                 }
                 previous.assertIsEnabled().performClick()
-                previous.assertIsNotEnabled()
+                previous.assertDoesNotExist()
                 runOnIdle { assertEquals(0, state.firstVisibleItemIndex) }
             }
         }
 
     @Test
-    fun pagingArrowsUseTheDarkThemeEvenWhenTheWindowContentColorIsBlack() =
-        runDesktopComposeUiTest(width = 840, height = 150) {
+    fun onlyTheRowUnderTheDesktopMouseShowsFloatingControls() =
+        runDesktopComposeUiTest(width = 840, height = 500) {
+            val daily = LazyListState()
+            val latest = LazyListState()
+            var opened = 0
             setContent {
-                MaterialTheme(colorScheme = darkColorScheme(onSurfaceVariant = Color.White)) {
-                    CompositionLocalProvider(LocalContentColor provides Color.Black) {
-                        WindowWrapper(Modifier.background(Color.Black)) {
-                            val state = rememberLazyListState()
-                            Column {
-                                Row { RowPaging(state, 10, "每日推荐") }
-                                Cards(state, 10)
-                            }
+                CompositionLocalProvider(LocalDesktopRowPaging provides true) {
+                    WindowWrapper {
+                        Column {
+                            Spacer(Modifier.height(40.dp).fillMaxWidth())
+                            Cards(daily, 10) { opened++ }
+                            Cards(latest, 20, daily = false) { opened++ }
                         }
                     }
                 }
             }
-            fun peakBrightness(action: String): Float {
-                val pixels = onNodeWithContentDescription("每日推荐，$action").captureToImage().toPixelMap()
-                return (0 until pixels.width).maxOf { x ->
-                    (0 until pixels.height).maxOf { y -> pixels[x, y].red }
+            val next = onNodeWithContentDescription("每日推荐，下一页")
+            val previous = onNodeWithContentDescription("每日推荐，上一页")
+            val latestNext = onNodeWithContentDescription("最近添加，下一页")
+            fun move(x: Float, y: Float) = onRoot().performMouseInput { moveTo(Offset(x, y)) }
+            next.assertDoesNotExist()
+            latestNext.assertDoesNotExist()
+            onRoot().performTouchInput { click(Offset(120f, 175f)) }
+            next.assertDoesNotExist()
+            runOnIdle { assertEquals(1, opened) }
+            move(120f, 20f)
+            next.assertDoesNotExist()
+            move(120f, 175f)
+            previous.assertDoesNotExist()
+            latestNext.assertDoesNotExist()
+            val button = next.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertEquals(Offset(816f, 175f), button.center)
+            assertEquals(40f, button.width)
+            move(button.center.x, button.center.y)
+            next.performMouseInput { click() }
+            previous.assertIsDisplayed()
+            next.assertIsDisplayed()
+            runOnIdle {
+                assertEquals(3, daily.firstVisibleItemIndex)
+                assertEquals(0, latest.firstVisibleItemIndex)
+                assertEquals(1, opened)
+            }
+            move(120f, 380f)
+            previous.assertDoesNotExist()
+            next.assertDoesNotExist()
+            assertEquals(Offset(816f, 380f), latestNext.fetchSemanticsNode().boundsInRoot.center)
+            move(120f, 20f)
+            latestNext.assertDoesNotExist()
+        }
+
+    @Test
+    fun arrowsFadeAtTheRowBoundaryAndLeavingDoesNotCancelPaging() =
+        runDesktopComposeUiTest(width = 800, height = 300) {
+            val state = LazyListState()
+            setContent {
+                CompositionLocalProvider(LocalDesktopRowPaging provides true) {
+                    WindowWrapper { Cards(state, 12) }
                 }
             }
-            val enabled = peakBrightness("下一页")
-            val disabled = peakBrightness("上一页")
-            assertTrue(enabled > .7f, "下一页箭头需要在深色背景上清晰可见，实测 $enabled")
-            assertTrue(disabled in .15f.. .5f, "禁用的上一页箭头应更淡，实测 $disabled")
+            val next = onNodeWithContentDescription("每日推荐，下一页")
+            fun brightness() = onRoot().captureToImage().toPixelMap()[776, 124].red
+            val uncovered = brightness()
+            mainClock.autoAdvance = false
+            onRoot().performMouseInput { moveTo(Offset(100f, 100f)) }
+            mainClock.advanceTimeBy(80)
+            val entering = brightness()
+            mainClock.advanceTimeBy(160)
+            val shown = brightness()
+            assertTrue(shown < entering && entering < uncovered)
+            // 按下翻页后立即离开，动画应在列表上继续，退出中的按钮不再拦截事件。
+            onRoot().performMouseInput {
+                click(Offset(776f, 135f))
+                moveTo(Offset(100f, 290f))
+            }
+            mainClock.advanceTimeBy(32)
+            next.assertDoesNotExist()
+            mainClock.autoAdvance = true
+            runOnIdle { assertEquals(2, state.firstVisibleItemIndex) }
+            next.assertDoesNotExist()
+            assertEquals(uncovered, brightness(), .01f)
+        }
+
+    @Test
+    fun wideTouchHostNeverShowsPagingEvenWithAnExternalMouse() =
+        runDesktopComposeUiTest(width = 1200, height = 300) {
+            setContent { WindowWrapper { Cards(rememberLazyListState(2), 20) } }
+            onNodeWithTag("card-2").performMouseInput { moveTo(center) }
+            onNodeWithContentDescription("每日推荐，上一页").assertDoesNotExist()
+            onNodeWithContentDescription("每日推荐，下一页").assertDoesNotExist()
+        }
+
+    @Test
+    fun pagingArrowRemainsBrightAboveTheFadeAndHighlightsOnHover() =
+        runDesktopComposeUiTest(width = 1200, height = 300) {
+            setContent {
+                MaterialTheme(colorScheme = darkColorScheme()) {
+                    CompositionLocalProvider(LocalDesktopRowPaging provides true, LocalContentColor provides Color.Black) {
+                        WindowWrapper(Modifier.background(Color.Black)) {
+                            Cards(rememberLazyListState(), 10)
+                        }
+                    }
+                }
+            }
+            onNodeWithTag("card-0").performMouseInput { moveTo(center) }
+            val next = onNodeWithContentDescription("每日推荐，下一页")
+            val pixels = next.captureToImage().toPixelMap()
+            val peak = (12..27).maxOf { x -> (12..27).maxOf { y -> pixels[x, y].red } }
+            assertTrue(peak > .7f, "箭头不应受列表渐隐影响，实测 $peak")
+            next.performMouseInput { moveTo(center) }
+            val highlighted = next.captureToImage().toPixelMap()
+            assertTrue(highlighted[20, 9].blue > pixels[20, 9].blue)
+        }
+
+    @Test
+    fun visiblePagingButtonsFollowTheThemeWithoutMovingTheMouse() =
+        runDesktopComposeUiTest(width = 1200, height = 300) {
+            val warm = darkColorScheme(
+                secondaryContainer = Color(0xFF753735),
+                onSecondaryContainer = Color(0xFFFFDFCF),
+            )
+            val mint = lightColorScheme(
+                secondaryContainer = Color(0xFFB9F7CD),
+                onSecondaryContainer = Color(0xFF093C2B),
+            )
+            var scheme by mutableStateOf(warm)
+            setContent {
+                MaterialTheme(colorScheme = scheme) {
+                    CompositionLocalProvider(LocalDesktopRowPaging provides true) {
+                        WindowWrapper(Modifier.background(Color.Black)) {
+                            Cards(rememberLazyListState(2), 12)
+                        }
+                    }
+                }
+            }
+            val previous = onNodeWithContentDescription("每日推荐，上一页")
+            val next = onNodeWithContentDescription("每日推荐，下一页")
+            fun Color.distanceTo(other: Color) =
+                maxOf(abs(red - other.red), abs(green - other.green), abs(blue - other.blue))
+
+            fun checkButton(button: SemanticsNodeInteraction): Color {
+                val pixels = button.captureToImage().toPixelMap()
+                val fill = pixels[20, 9]
+                // 半透明底色会混入少量封面颜色，箭头中心应保持主题前景色。
+                assertTrue(fill.distanceTo(scheme.secondaryContainer) < .08f, "按钮底色 $fill")
+                val arrowError = (12..27).minOf { x ->
+                    (12..27).minOf { y -> pixels[x, y].distanceTo(scheme.onSecondaryContainer) }
+                }
+                assertTrue(arrowError < .06f, "箭头与主题前景色的偏差 $arrowError")
+                return fill
+            }
+
+            onNodeWithTag("card-2").performMouseInput { moveTo(center) }
+            checkButton(previous)
+            val darkFill = checkButton(next)
+            next.performMouseInput { moveTo(center) }
+            fun hoveredFill() = next.captureToImage().toPixelMap()[20, 9]
+            assertTrue(hoveredFill().green > darkFill.green)
+            runOnIdle { scheme = mint }
+            val lightFill = checkButton(previous)
+            val hovered = hoveredFill()
+            assertTrue(hovered.green > hovered.red && hovered.green < lightFill.green)
+            next.performMouseInput { press() }
+            val pressed = hoveredFill()
+            assertTrue(pressed.green > pressed.red && pressed.green < hovered.green)
+            next.performMouseInput { release() }
+            onRoot().performMouseInput { moveTo(Offset(200f, 100f)) }
+            checkButton(next)
         }
 
     @Test
@@ -382,6 +548,7 @@ class RecommendRowTest {
                                 } else {
                                     RecommendRow(
                                         state = state,
+                                        title = "每日推荐",
                                         cardWidth = DailyCardWidth,
                                         items = (0..9).toList(),
                                         getId = { it },
