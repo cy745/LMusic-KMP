@@ -63,6 +63,8 @@ object EntryPanel : LazyGridContent {
                     "/pages/artists",
                     "/pages/albums",
                     "/pages/history",
+                    "/pages/playlist",
+                    "/pages/search",
                     "/media_source",
                     "/log",
                     "/settings"
