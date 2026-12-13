@@ -11,12 +11,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -24,10 +25,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.round
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal const val SidebarMoveMillis = 210
@@ -55,83 +55,77 @@ internal fun SidebarDragOverlay(state: SidebarDragState, destination: SidebarIte
     val movement = SidebarTravel.transform((elapsed / SidebarMoveMillis).coerceAtMost(1f))
     val lift = 1f - Fade.transform(((t - 0.14f) / 0.86f).coerceIn(0f, 1f))
     val old = drag.item
-    if (landing?.originY != null && old !is SidebarItem.Visit && elapsed < OriginFadeMillis) {
+    val density = LocalDensity.current
+    if (landing?.origin != null && old !is SidebarItem.Visit && !old.tile && elapsed < OriginFadeMillis) {
+        val rect = landing.origin
         SidebarCell(
-            old, SidebarSelection.None, source = true,
-            modifier = Modifier.offset { IntOffset(0, landing.originY) }
+            old, SidebarSelection.None, source = true, floatingCell = true,
+            modifier = Modifier.offset { rect.topLeft }
+                .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() })
                 .alpha(1f - elapsed / OriginFadeMillis).clearAndSetSemantics {},
         )
     }
 
-    // layoutInfo gives the final slot, independent of the placement animation on its neighbours.
-    val slot = if (landing == null) null else state.list.layoutInfo.visibleItemsInfo.find { it.key == landing.targetKey }
-    val inset = old.inset + ((destination?.inset ?: old.inset) - old.inset) * movement
-    val offset = if (slot == null) drag.offset else Offset(
-        lerp(drag.offset.x, 0f, movement), lerp(drag.offset.y, slot.offset.toFloat(), movement)
+    // Keep the pointer at the same relative position while changing between a row and a tile.
+    val shape = remember(old.key) { Animatable(if (old.tile) 1f else 0f) }
+    val overGrid = drag.gridTarget != null
+    LaunchedEffect(overGrid, landing) {
+        if (landing == null) shape.animateTo(if (overGrid) 1f else 0f, tween(135, easing = SidebarTravel))
+    }
+    val slot = if (landing != null && destination != null) state.bounds(destination) else null
+    val compact = lerp(shape.value, if (destination?.tile == true) 1f else 0f, movement)
+    val side = state.grid.side.toFloat()
+    val rowWidth = state.width - with(density) { (if (old.nested && !old.tile) 40.dp else 20.dp).toPx() }
+    val rowHeight = with(density) { (old.cellHeight - 4.dp).toPx() }
+    val startWidth = lerp(rowWidth, side, shape.value)
+    val startHeight = lerp(rowHeight, side, shape.value)
+    val start = drag.position - Offset(startWidth * drag.grab.x, startHeight * drag.grab.y)
+    val width = if (slot == null) startWidth else lerp(startWidth, slot.width.toFloat(), movement)
+    val height = if (slot == null) startHeight else lerp(startHeight, slot.height.toFloat(), movement)
+    val offset = if (slot == null) start else Offset(
+        lerp(start.x, slot.left.toFloat(), movement), lerp(start.y, slot.top.toFloat(), movement)
     )
-    var contentWidth by remember { mutableIntStateOf(0) }
     val opacity = when {
         landing != null && slot == null -> 1f - movement
         old is SidebarItem.Visit && drag.marker == null -> 0.67f
         else -> 1f
     }
     SidebarCell(
-        old, selection, lift = lift, inset = inset,
-        modifier = Modifier.offset { offset.round() }.alpha(opacity).testTag("sidebar-ghost").clearAndSetSemantics {},
-        onContentWidth = { contentWidth = it },
+        old, selection, lift = lift, compact = compact, floatingCell = true,
+        modifier = Modifier.zIndex(1f).offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
+            .size(with(density) { width.toDp() }, with(density) { height.toDp() })
+            .alpha(opacity).testTag("sidebar-ghost").clearAndSetSemantics {},
     )
-    if (landing == null && drag.marker != null) {
-        InsertionHint(state, drag, drag.marker, contentWidth)
+    if (landing == null && drag.marker != null && !overGrid) {
+        InsertionHint(state, drag.marker, showLabel = old !is SidebarItem.Group)
     }
 }
 
 @Composable
-private fun InsertionHint(state: SidebarDragState, drag: SidebarDrag, marker: SidebarMarker, contentWidth: Int) {
+private fun InsertionHint(state: SidebarDragState, marker: SidebarMarker, showLabel: Boolean) {
     val slot = state.list.layoutInfo.visibleItemsInfo.find { it.key == marker.key } ?: return
-    val y = slot.offset + slot.size * marker.fraction
     if (marker.drop is SidebarDrop.Combine) {
-        CombineHint(slot.offset, slot.size, marker.drop.target.info.title)
+        val bounds = state.bounds(marker.drop.target) ?: return
+        CombineHint(bounds.top, bounds.height, marker.drop.target.info.title)
         return
     }
+    val y = (slot.offset + slot.size * marker.fraction).roundToInt()
     val group = (marker.drop as? SidebarDrop.Inside)?.group
-    val colors = MaterialTheme.colorScheme
-    val density = LocalDensity.current
-    val left = drag.offset.x + with(density) { (drag.item.inset + 7.dp).toPx() }
-    val right = left + contentWidth + with(density) { 12.dp.toPx() }
-    val intersects = with(density) {
-        abs(y - drag.offset.y - drag.item.cellHeight.toPx() / 2) < (drag.item.cellHeight / 2 - 8.dp).toPx()
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.fillMaxWidth().offset { IntOffset(0, y) }.height(2.dp).testTag("sidebar-insertion")) {
+        val start = Offset((if (group == null) 13.dp else 33.dp).toPx(), 0f)
+        drawLine(color, start, Offset(size.width - 13.dp.toPx(), 0f), 2.dp.toPx())
+        drawCircle(color, 3.5.dp.toPx(), start)
     }
-    Canvas(Modifier.fillMaxWidth().offset { IntOffset(0, y.roundToInt()) }.height(2.dp).testTag("sidebar-insertion")) {
-        val start = (if (group == null) 13.dp else 33.dp).toPx()
-        val end = size.width - 13.dp.toPx()
-        fun line(from: Float, to: Float) {
-            if (to > from) drawLine(colors.primary, Offset(from, 0f), Offset(to, 0f), 2.dp.toPx())
-        }
-        // Keep the insertion cue out of the moving icon and text.
-        if (intersects) {
-            line(start, minOf(end, left))
-            line(maxOf(start, right), end)
-        } else line(start, end)
-        val radius = 3.5.dp.toPx()
-        if (!intersects || start !in (left - radius)..(right + radius)) {
-            drawCircle(colors.primary, radius, Offset(start, 0f))
-        }
-    }
-    if (drag.item is SidebarItem.Group) return
-    var badgeWidth by remember { mutableIntStateOf(0) }
-    val flip = intersects && right > state.width - badgeWidth - with(density) { 12.dp.toPx() }
+    if (!showLabel) return
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp).offset {
+        Modifier.zIndex(2f).fillMaxWidth().padding(horizontal = 10.dp).offset {
             val half = 10.dp.roundToPx()
-            val top = if (flip && left < badgeWidth + half) {
-                if (drag.offset.y > 2 * half) drag.offset.y.roundToInt() - 2 * half
-                else drag.offset.y.roundToInt() + drag.item.cellHeight.roundToPx()
-            } else y.roundToInt() - half
-            IntOffset(0, top.coerceIn(0, (state.height - 2 * half).coerceAtLeast(0)))
+            IntOffset(0, (y - half).coerceIn(0, (state.height - 2 * half).coerceAtLeast(0)))
         },
-        contentAlignment = if (flip) Alignment.CenterStart else Alignment.CenterEnd,
+        contentAlignment = Alignment.CenterEnd,
     ) {
-        DestinationLabel(group?.title ?: "组外", Modifier.onSizeChanged { badgeWidth = it.width })
+        DestinationLabel(group?.title ?: "组外")
     }
 }
 
@@ -142,7 +136,7 @@ private fun CombineHint(top: Int, height: Int, targetTitle: String) {
     val rowHeight = with(density) { height.toDp() }
     val below = top < with(density) { 10.dp.toPx() }
     Box(
-        Modifier.fillMaxWidth().offset { IntOffset(0, top) }.height(rowHeight)
+        Modifier.zIndex(2f).fillMaxWidth().offset { IntOffset(0, top) }.height(rowHeight)
             .padding(horizontal = 10.dp, vertical = 1.dp)
             .testTag("sidebar-combine"),
         contentAlignment = if (below) Alignment.BottomEnd else Alignment.TopEnd,
@@ -158,7 +152,7 @@ private fun CombineHint(top: Int, height: Int, targetTitle: String) {
 }
 
 @Composable
-private fun DestinationLabel(text: String, modifier: Modifier, targetTitle: String? = null) {
+private fun DestinationLabel(text: String, modifier: Modifier = Modifier, targetTitle: String? = null) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier.widthIn(max = if (targetTitle == null) 120.dp else 192.dp).height(20.dp)

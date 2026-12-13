@@ -22,7 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
@@ -95,15 +95,20 @@ internal fun NavSidebar(
     resolve: (SidebarRoute) -> Screen? = { it.open() },
 ) {
     val list = rememberLazyListState()
-    val state = remember(list) { SidebarDragState(list) }
-    val rows = sidebarItems(layout, visits, resolve)
+    val density = LocalDensity.current
+    val state = remember(list, density) { SidebarDragState(list, density) }
+    val gridTarget by remember(state) { derivedStateOf { state.drag?.gridTarget } }
+    val rows = sidebarItems(layout, visits, resolve, gridTarget?.group?.id)
     val currentRows by rememberUpdatedState(rows)
     val original by rememberUpdatedState(layout)
     val edit by rememberUpdatedState(onEdit)
     var renameGroup by remember { mutableStateOf<SidebarGroup?>(null) }
     var menu by remember { mutableStateOf<SidebarMenu?>(null) }
     val currentRoute = remember(visits.lastOrNull()) { visits.lastOrNull()?.sidebarRoute() }
-    val currentPageIsPinned = currentRoute != null && rows.any { it is SidebarItem.Pin && it.pin.route == currentRoute }
+    val currentPageIsPinned = currentRoute != null && rows.any { row ->
+        row is SidebarItem.Pin && row.pin.route == currentRoute ||
+            row is SidebarItem.Grid && row.tiles.any { it.pin.route == currentRoute }
+    }
     fun selection(row: SidebarItem?) = when {
         row is SidebarItem.Pin && row.pin.route == currentRoute -> SidebarSelection.Primary
         row is SidebarItem.Visit && row.index == visits.lastIndex ->
@@ -114,7 +119,7 @@ internal fun NavSidebar(
     val targetGroup by remember(state) { derivedStateOf {
         (state.drag?.marker?.drop as? SidebarDrop.Inside)?.group?.id
     } }
-    val destination = state.landing?.let { landing -> rows.find { it.key == landing.targetKey } }
+    val destination = state.landing?.let { landing -> rows.cell(landing.targetKey) }
     val edge = with(LocalDensity.current) { 28.dp.toPx() }
     val speed by remember(state, edge) { derivedStateOf {
         val p = state.drag?.position ?: return@derivedStateOf 0f
@@ -137,18 +142,23 @@ internal fun NavSidebar(
         }
     }
 
+    fun showMenu(row: SidebarItem, touch: Boolean) {
+        val bounds = state.bounds(row) ?: return
+        menu = SidebarMenu(row.key, bounds.center, touch)
+    }
+
     val gestures = Modifier.sidebarGestures(
         state, rows = { currentRows },
         move = { state.move(it, currentRows, original) },
         menu = { row, point, type -> menu = SidebarMenu(row.key, point.round(), touchTargets = type != PointerType.Mouse) },
         finish = { drag ->
-            if (currentRows.any { it.key == drag.item.key }) {
+            if (currentRows.cell(drag.item.key) != null) {
                 val updated = drag.applyTo(original)
                 val moved = updated != original
                 val target = if (moved) drag.pin?.key ?: drag.item.key else drag.item.key
-                val origin = list.layoutInfo.visibleItemsInfo.find { it.key == drag.item.key }
+                val origin = state.bounds(drag.item)
                 if (moved || drag.item !is SidebarItem.Visit && origin != null) {
-                    state.landing = SidebarLanding(drag, target, origin?.offset)
+                    state.landing = SidebarLanding(drag, target, origin)
                 }
                 if (moved) {
                     // A moved first visible key must not pull the viewport along with it.
@@ -161,7 +171,7 @@ internal fun NavSidebar(
     Box(modifier.clipToBounds().onSizeChanged { state.width = it.width; state.height = it.height }) {
         ScrollbarBox(list, Modifier.fillMaxSize()) { viewport ->
             LazyColumn(state = list, modifier = viewport.then(gestures).testTag("sidebar-list")) {
-                items(rows, key = { it.key }) { row ->
+                itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
                     val isSource = row.key == sourceKey
                     // The floating cell owns this row until its decoration has faded.
                     val item = if (row.key == destination?.key) Modifier.alpha(0f) else Modifier.animateItem(
@@ -169,8 +179,7 @@ internal fun NavSidebar(
                     )
                     val accessibleMenu = Modifier.semantics {
                         onLongClick("更多操作") {
-                            val anchor = list.layoutInfo.visibleItemsInfo.find { it.key == row.key } ?: return@onLongClick false
-                            menu = SidebarMenu(row.key, IntOffset(state.width / 2, anchor.offset + anchor.size / 2), touchTargets = true)
+                            showMenu(row, true)
                             true
                         }
                     }
@@ -181,18 +190,37 @@ internal fun NavSidebar(
                         ) {
                             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                         }
-                        is SidebarItem.Gap -> {
-                            val height = when (row.previous) {
-                                null -> 44.dp
-                                is SidebarGroup -> 12.dp
-                                is SidebarPin -> 8.dp
+                        is SidebarItem.Gap -> Spacer(item.fillMaxWidth().height(4.dp).testTag("sidebar-${row.key}"))
+                        is SidebarItem.Space -> {
+                            val used = rows.take(index).fold(0.dp) { total, entry ->
+                                total + when (entry) {
+                                    is SidebarItem.Gap -> 0.dp // The gap replaces the previous row's bottom padding.
+                                    is SidebarItem.Grid -> with(density) {
+                                        state.grid.height(entry.previewCount(gridTarget, sourceKey)).toDp()
+                                    }
+                                    else -> entry.cellHeight
+                                }
                             }
-                            Spacer(item.fillMaxWidth().height(height).testTag("sidebar-${row.key}"))
+                            val remaining = (176.dp - used).coerceAtLeast(if (row.empty) 44.dp else 0.dp)
+                            Box(item.fillMaxWidth().height(remaining).testTag("sidebar-${row.key}"), Alignment.Center) {
+                                if (row.empty) SidebarAddHome {
+                                    edit(original.insertOutside(SidebarPin("/home", SidebarRoute("/home")), null))
+                                }
+                            }
                         }
+                        is SidebarItem.Grid -> SidebarGrid(
+                            row = row, geometry = state.grid,
+                            slot = gridTarget?.takeIf { it.group.id == row.group.id }?.gridIndex,
+                            sourceKey = sourceKey, landingKey = destination?.key,
+                            showTooltips = menu == null && sourceKey == null && destination == null,
+                            selection = ::selection, open = open, menu = { showMenu(it, true) }, modifier = item,
+                        )
                         else -> {
                             val tag = if (row is SidebarItem.Visit) "visit:${row.index}" else row.key
                             SidebarCell(
                                 row, selection(row), source = isSource,
+                                bottomGap = if (rows.getOrNull(index + 1) is SidebarItem.Gap) 0.dp else 4.dp,
+                                onMenu = { showMenu(row, false) },
                                 highlighted = row is SidebarItem.Group && row.group.id == targetGroup,
                                 modifier = item.then(accessibleMenu).testTag("sidebar-$tag"),
                                 onClick = {
@@ -213,7 +241,7 @@ internal fun NavSidebar(
         val requested = menu
         val request = remember(requested, layout, visits) {
             if (requested == null) return@remember null
-            val row = rows.find { it.key == requested.key }
+            val row = rows.cell(requested.key)
             val actions = buildList {
                 when (row) {
                     is SidebarItem.Pin -> {
@@ -227,6 +255,10 @@ internal fun NavSidebar(
                         if (row.index > 0) add(ContextMenuAction("关闭页面", RemixIcon.System.closeLine, destructive = true) { close(row.index, row.screen) })
                     }
                     is SidebarItem.Group -> {
+                        add(ContextMenuAction(
+                            if (row.group.grid) "切换为列表布局" else "切换为网格布局",
+                            if (row.group.grid) RemixIcon.Editor.listUnordered else RemixIcon.Design.layoutGridLine,
+                        ) { edit(original.toggleGrid(row.group.id)) })
                         add(ContextMenuAction("重命名分组", RemixIcon.Design.pencilLine) { renameGroup = row.group })
                         if (row.group.pins.isEmpty()) add(ContextMenuAction("删除空分组", RemixIcon.System.deleteBinLine, destructive = true) {
                             edit(original.removeEmptyGroup(row.group.id))
@@ -238,6 +270,9 @@ internal fun NavSidebar(
             if (actions.isEmpty()) null else {
                 ContextMenuRequest(
                     requested.anchor, actions, requested.touchTargets,
+                    header = if (row is SidebarItem.Pin && row.tile) {
+                        { SidebarItemDescription(row.info) }
+                    } else null,
                 )
             }
         }
@@ -282,30 +317,35 @@ private class VisitIdentity(val screen: Screen) {
 }
 
 @Composable
-private fun sidebarItems(layout: SidebarLayout, visits: List<Screen>, resolve: (SidebarRoute) -> Screen?): List<SidebarItem> = buildList {
+private fun sidebarItems(
+    layout: SidebarLayout, visits: List<Screen>, resolve: (SidebarRoute) -> Screen?, expandedGrid: String?,
+): List<SidebarItem> = buildList {
     // Resolve Native resources in composition. Synchronous reads during lazy measurement
     // can pump a frame and re-enter layout while edge scrolling.
-    @Composable fun pinRow(pin: SidebarPin, groupId: String?): SidebarItem.Pin {
+    @Composable fun pinRow(pin: SidebarPin, groupId: String?, gridIndex: Int? = null): SidebarItem.Pin {
         val row = key(pin.id) {
             val screen = remember(pin.route, resolve) { resolve(pin.route) }
             sidebarRowInfo(screen, pin.title, pin.artist, pin.route.path)
         }
-        return SidebarItem.Pin(pin, groupId, row)
+        return SidebarItem.Pin(pin, groupId, row, gridIndex)
     }
     val entries = layout.topLevel
-    // Keep one empty row above the divider for the very first pin.
-    if (entries.isEmpty()) add(SidebarItem.Gap(null, null))
     for ((index, entry) in entries.withIndex()) {
         when (entry) {
             is SidebarPin -> add(pinRow(entry, null))
             is SidebarGroup -> {
                 add(SidebarItem.Group(entry))
-                if (!entry.collapsed) entry.pins.forEach { add(pinRow(it, entry.id)) }
+                if (entry.grid && (!entry.collapsed || expandedGrid == entry.id)) {
+                    if (entry.pins.isNotEmpty() || expandedGrid == entry.id) {
+                        add(SidebarItem.Grid(entry, entry.pins.mapIndexed { i, pin -> pinRow(pin, entry.id, i) }))
+                    }
+                } else if (!entry.collapsed) entry.pins.forEach { add(pinRow(it, entry.id)) }
             }
         }
         val next = entries.getOrNull(index + 1)
         if (entry is SidebarGroup || next is SidebarGroup) add(SidebarItem.Gap(entry, next))
     }
+    add(SidebarItem.Space(layout.ungrouped.isEmpty() && layout.groups.all { it.pins.isEmpty() }))
     add(SidebarItem.Divider)
     val occurrences = mutableMapOf<VisitIdentity, Int>()
     val visitItems = visits.mapIndexedNotNull { index, screen ->

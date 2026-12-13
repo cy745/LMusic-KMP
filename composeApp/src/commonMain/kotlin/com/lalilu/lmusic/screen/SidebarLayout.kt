@@ -79,6 +79,7 @@ internal data class SidebarGroup(
     val title: String,
     val pins: List<SidebarPin>,
     val collapsed: Boolean = false,
+    val grid: Boolean = false,
 ) : SidebarEntry {
     override val key get() = "group:$id"
 }
@@ -103,6 +104,10 @@ internal data class SidebarLayout(
         ungrouped = ungrouped.filterNot { it.id == id },
         order = order - "pin:$id",
     )
+
+    fun toggleGrid(id: String) = copy(groups = groups.map {
+        if (it.id == id) it.copy(grid = !it.grid) else it
+    })
 
     fun toggleGroup(id: String) = copy(groups = groups.map {
         if (it.id == id) it.copy(collapsed = !it.collapsed) else it

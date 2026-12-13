@@ -523,6 +523,40 @@ class NavSidebarTest {
         }
     }
 
+    @Test fun insertionLineStaysBehindTheFloatingRowAndLabelStaysOnTheRight() =
+        runDesktopComposeUiTest(width = 240, height = 460) {
+            val longPin = first.copy(title = "Silent Siren Selection")
+            mount(SidebarLayout(listOf(group.copy(pins = listOf(longPin, second)))))
+            fun bounds(key: String) = onNodeWithTag("sidebar-$key").fetchSemanticsNode().boundsInRoot
+            val root = onRoot()
+            val from = bounds(first.key).center
+            val primary = lightColorScheme().primary
+            root.performMouseInput { moveTo(from); press() }
+
+            fun checkHint(y: Float, start: Int, label: String) {
+                for (x in listOf(120f, 90f, 205f)) {
+                    root.performMouseInput { moveTo(Offset(x, y - 2f)) }
+                    onNodeWithTag("sidebar-destination").assertTextEquals(label)
+                    val badge = bounds("destination")
+                    assertEquals(240f - 10f - 7f, badge.right, 1f)
+                    assertEquals(y, badge.center.y, 1f)
+                    val pixels = root.captureToImage().toPixelMap()
+                    val ghost = bounds("ghost")
+                    if (ghost.left > start + 4) {
+                        assertEquals(primary, pixels[start, y.toInt() - 2], "Missing start dot")
+                        for (px in start + 4 until ghost.left.toInt() - 12) {
+                            assertEquals(primary, pixels[px, y.toInt()], "Broken line at $px for $label")
+                        }
+                    }
+                    assertNotEquals(primary, pixels[140, y.toInt()], "Line painted on top of the dragged row")
+                }
+            }
+            val gap = bounds("gap:group:group")
+            checkHint(gap.top, 33, "Discover")
+            checkHint(gap.center.y, 13, "组外")
+            root.performMouseInput { release() }
+        }
+
     @Test fun draggingAWholeGroupUsesOneLineBetweenTheOtherGroups() =
         runDesktopComposeUiTest(width = 240, height = 460) {
             val discover = group.copy(pins = listOf(first))

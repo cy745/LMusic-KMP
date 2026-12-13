@@ -2,6 +2,9 @@ package com.lalilu.lmusic.screen
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,7 +32,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -44,9 +46,9 @@ internal enum class SidebarSelection { None, Primary, Subdued }
 
 internal val SidebarItem.inset get() = if (nested) 30.dp else 10.dp
 internal val SidebarItem.cellHeight get() = when (this) {
-    is SidebarItem.Group -> 36.dp
-    is SidebarItem.Pin -> if (info.subtitle == null) 44.dp else 54.dp
-    is SidebarItem.Visit -> if (info.subtitle == null) 44.dp else 54.dp
+    is SidebarItem.Group -> 40.dp
+    is SidebarItem.Pin -> if (info.subtitle == null) 44.dp else 50.dp
+    is SidebarItem.Visit -> if (info.subtitle == null) 44.dp else 50.dp
     else -> error("Only navigation rows can be dragged")
 }
 
@@ -58,16 +60,21 @@ internal fun SidebarCell(
     modifier: Modifier = Modifier,
     source: Boolean = false,
     highlighted: Boolean = false,
-    inset: Dp = row.inset,
+    compact: Float = if (row.tile) 1f else 0f,
+    floatingCell: Boolean = false,
+    bottomGap: Dp = 4.dp,
+    onMenu: (() -> Unit)? = null,
+    interactions: MutableInteractionSource = remember { MutableInteractionSource() },
     lift: Float = 0f,
-    onContentWidth: ((Int) -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val hovered by interactions.collectIsHoveredAsState()
     val accent = !source && selection == SidebarSelection.Primary
     val base = when {
         accent -> colors.primaryContainer
         source || selection == SidebarSelection.Subdued -> colors.scrim.copy(alpha = 0.18f)
+        compact > 0f -> colors.onSurface.copy(alpha = compact * if (hovered) 0.1f else 0.055f)
         else -> Color.Transparent
     }
     val shape = RoundedCornerShape((7 + lift).dp)
@@ -77,21 +84,24 @@ internal fun SidebarCell(
     val decoration = if (lift > 0f) {
         floatingShadow(shape, lift)
             .border(1.dp, colors.onSurface.copy(alpha = 0.09f * lift), shape)
+    } else if (compact > 0f && (hovered || accent)) {
+        Modifier.border(1.dp, colors.primary.copy(alpha = if (accent) 1f else 0.6f), shape)
     } else Modifier
     val indication = if (source) null else LocalIndication.current
     val interaction = when {
         onClick == null -> Modifier
-        row is SidebarItem.Group -> Modifier.clickable(interactionSource = null, indication = indication, onClick = onClick)
+        row is SidebarItem.Group -> Modifier.clickable(interactionSource = interactions, indication = indication, onClick = onClick)
         else -> Modifier.selectable(
             selected = selection != SidebarSelection.None,
-            interactionSource = null, indication = indication, onClick = onClick,
+            interactionSource = interactions, indication = indication, onClick = onClick,
         )
     }
+    val frame = if (floatingCell || row.tile) Modifier else Modifier.fillMaxWidth()
+        .height(row.cellHeight - 4.dp + bottomGap).padding(start = row.inset, end = 10.dp, bottom = bottomGap)
     Row(
-        modifier.fillMaxWidth().height(row.cellHeight)
-            .padding(start = inset, end = 10.dp, top = 2.dp * (1 - lift), bottom = 2.dp * (1 - lift))
-            .then(decoration).clip(shape).background(fill).then(interaction)
-            .padding(horizontal = 11.dp),
+        modifier.then(frame).then(decoration).clip(shape).background(fill).then(interaction)
+            .padding(horizontal = if (compact == 1f) 0.dp else 10.dp - 5.dp * compact),
+        horizontalArrangement = if (compact == 1f) Arrangement.Center else Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (row is SidebarItem.Group) {
@@ -104,6 +114,12 @@ internal fun SidebarCell(
                 stateDescription = if (row.group.collapsed) "已收起" else "已展开"
             }, style = MaterialTheme.typography.labelMedium, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint)
+            if (hovered && onMenu != null) {
+                Box(Modifier.size(28.dp).clip(RoundedCornerShape(5.dp))
+                    .clickable(onClickLabel = "分组选项", onClick = onMenu), contentAlignment = Alignment.Center) {
+                    Text("⋯", color = tint, fontSize = 16.sp)
+                }
+            }
             val angle by animateFloatAsState(if (row.group.collapsed) -90f else 0f)
             Canvas(Modifier.size(16.dp).rotate(angle)) {
                 val center = Offset(size.width / 2, size.height * 0.62f)
@@ -122,19 +138,17 @@ internal fun SidebarCell(
         val text = lerp(if (accent) colors.onPrimaryContainer else colors.onSurface, colors.onSurface, lift)
         val secondary = lerp(if (accent) colors.onPrimaryContainer else colors.onSurfaceVariant, colors.onSurfaceVariant, lift)
         val alpha = if (source) 0.73f else 1f
-        val measure = if (onContentWidth != null) Modifier.onSizeChanged { onContentWidth(it.width) } else Modifier
-        Row(measure, verticalAlignment = Alignment.CenterVertically) {
-            if (info.icon != null || info.cover != null) {
-                SidebarArtwork(info, secondary.copy(alpha = alpha), compact = 0f)
-                Spacer(Modifier.width(5.dp))
-            }
-            Column(Modifier.weight(1f, fill = false)) {
-                Text(info.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium, color = text.copy(alpha = alpha))
-                if (info.subtitle != null) {
-                    Text(info.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
-                        fontSize = 9.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, color = secondary.copy(alpha = alpha * 0.60f))
-                }
+        if (info.icon != null || info.cover != null || compact > 0f) {
+            SidebarArtwork(info, secondary.copy(alpha = alpha), compact)
+            if (compact == 1f) return@Row
+            Spacer(Modifier.width(5.dp))
+        }
+        Column(Modifier.weight(1f, fill = false).alpha(1f - compact)) {
+            Text(info.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium, color = text.copy(alpha = alpha))
+            if (info.subtitle != null) {
+                Text(info.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
+                    fontSize = 9.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, color = secondary.copy(alpha = alpha * 0.60f))
             }
         }
     }
