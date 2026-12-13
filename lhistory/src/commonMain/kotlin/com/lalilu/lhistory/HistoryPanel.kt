@@ -13,14 +13,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import com.lalilu.component.AdaptiveLookaheadScope
 import androidx.compose.ui.unit.dp
 import com.lalilu.Slot
 import com.lalilu.adaptiveValue
+import com.lalilu.component.AdaptiveLookaheadScope
 import com.lalilu.component.LazyGridContent
 import com.lalilu.component.adaptiveGridPadding
 import com.lalilu.lhistory.viewmodel.HistoryVM
 import com.lalilu.lmedia.component.AudioItemCard
+import com.lalilu.lmedia.domain.model.LAudio
 import com.lalilu.lmedia.isAudioPlayable
 import com.lalilu.lplayer.action.PlayerAction
 import com.lalilu.navigation.AppRouter
@@ -74,60 +75,72 @@ class HistoryPanel : LazyGridContent {
                     return@item
                 }
 
-                val columnsValue = adaptiveValue(
-                    compact = { 1 },
-                    medium = { 2 },
-                    expanded = { 3 }
-                )
-
-                // AudioItemCard 自带 16dp 的左右内边距。
-                val extraPadding = adaptiveGridPadding() - 16.dp
-                AdaptiveLookaheadScope lookaheadScope@{
-                    Grid(
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(horizontal = extraPadding)
-                            .animateBounds(this@lookaheadScope),
-                        config = { repeat(columnsValue.value) { column(1.fr) } }
-                    ) {
-                        items.forEach { audio ->
-                            key(audio.playbackId) {
-                                AudioItemCard(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .animateBounds(this@lookaheadScope),
-                                    sharedMapPrefix = "history_panel",
+                RecentlyPlayedGrid(
+                    items = items,
+                    onPlay = { audio ->
+                        vm.getHistoryPlayedIds { list ->
+                            scope.launch {
+                                PlayerAction.UpdateList(
+                                    ids = list,
                                     id = audio.playbackId,
-                                    title = audio.title,
-                                    subtitle = audio.subtitle,
-                                    imageData = audio,
-                                    enabled = isAudioPlayable(audio),
-                                    onPlay = {
-                                        vm.getHistoryPlayedIds { list ->
-                                            scope.launch {
-                                                PlayerAction.UpdateList(
-                                                    ids = list,
-                                                    id = audio.playbackId,
-                                                    start = true
-                                                ).action()
-                                            }
-                                        }
-                                    },
-                                    onNavigateToDetail = { sharedMap ->
-
-                                        AppRouter.route("/song/detail")
-                                            .with("mediaId", audio.playbackId)
-                                            .with("song", audio)
-                                            .with("sharedMap", sharedMap)
-                                            .jump()
-                                    }
-                                )
+                                    start = true
+                                ).action()
                             }
                         }
+                    },
+                    onNavigateToDetail = { audio, sharedMap ->
+                        AppRouter.route("/song/detail")
+                            .with("mediaId", audio.playbackId)
+                            .with("song", audio)
+                            .with("sharedMap", sharedMap)
+                            .jump()
                     }
-                }
+                )
             }
 
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RecentlyPlayedGrid(
+    items: List<LAudio>,
+    onPlay: (LAudio) -> Unit,
+    onNavigateToDetail: (LAudio, Map<String, String>) -> Unit,
+) {
+    val columns by adaptiveValue(
+        compact = { 1 },
+        medium = { 2 },
+        expanded = { 3 }
+    )
+
+    // AudioItemCard 自带 16dp 的左右内边距。
+    val extraPadding = adaptiveGridPadding() - 16.dp
+    AdaptiveLookaheadScope lookahead@{
+        Grid(
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = extraPadding)
+                .animateBounds(this@lookahead),
+            // 统一从 0 分配列宽，避免歌名、歌手名的最小宽度影响整列。
+            config = { repeat(columns) { column(minmax(0.dp, 1.fr)) } }
+        ) {
+            items.forEach { audio ->
+                key(audio.playbackId) {
+                    AudioItemCard(
+                        modifier = Modifier.fillMaxWidth().animateBounds(this@lookahead),
+                        sharedMapPrefix = "history_panel",
+                        id = audio.playbackId,
+                        title = audio.title,
+                        subtitle = audio.subtitle,
+                        imageData = audio,
+                        enabled = isAudioPlayable(audio),
+                        onPlay = { onPlay(audio) },
+                        onNavigateToDetail = { sharedMap -> onNavigateToDetail(audio, sharedMap) }
+                    )
+                }
             }
         }
     }

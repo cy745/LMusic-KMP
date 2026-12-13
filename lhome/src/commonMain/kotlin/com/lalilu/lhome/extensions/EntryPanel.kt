@@ -68,7 +68,8 @@ object EntryPanel : LazyGridContent {
                             .padding(horizontal = adaptiveGridPadding())
                             .animateBounds(this@lookahead),
                         config = {
-                            repeat(columns) { column(1.fr) }
+                            // 不同语言的入口文案共用相同的列宽。
+                            repeat(columns) { column(minmax(0.dp, 1.fr)) }
                             columnGap(8.dp)
                             rowGap(8.dp)
                         }

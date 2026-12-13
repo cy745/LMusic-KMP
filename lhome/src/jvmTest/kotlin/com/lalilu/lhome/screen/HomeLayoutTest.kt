@@ -240,6 +240,20 @@ class HomeLayoutTest {
         }
 
     @Test
+    fun shortcutsWithDifferentLabelLengthsShareWidthEqually() =
+        runShortcutTest(count = 3, initialWidth = 651) { width ->
+            val labels = listOf("歌曲", "Wiedergabeverlauf", "设置")
+            runOnIdle { EntryPanel.screenEntry.value = labels.map { Entry(it) } }
+            fun check(available: Int) {
+                runOnIdle { width.intValue = available }
+                val widths = labels.map { onNodeWithText(it).fetchSemanticsNode().boundsInRoot.width }
+                assertTrue(widths.max() - widths.min() <= 1f, "width=$available, cells=$widths")
+            }
+            check(651)
+            check(840)
+        }
+
+    @Test
     fun shortcutsKeepHeightSpacingAndAnUnstretchedLastCellWhenSwitchingColumns() =
         runShortcutTest(count = 7, initialWidth = 400) { width ->
             fun cell(index: Int) = onNodeWithText("entry-$index").fetchSemanticsNode().boundsInRoot
