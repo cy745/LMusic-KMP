@@ -34,6 +34,8 @@ data class ArtistDetailScreen(
 ) : Screen, ScreenInfoFactory, ScreenActionFactory, ScreenBarFactory {
     override val key: String = "${super.key}:$artistId"
 
+    override fun provideScreenCover() = screenCoverFrom<ArtistRepository>(artist) { it.getArtist(artistId) }
+
     @Composable
     override fun provideScreenInfo(): ScreenInfo = remember {
         ScreenInfo(

@@ -11,8 +11,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.*
 import com.lalilu.navigation.Screen
+import kotlinx.coroutines.flow.Flow
 
-internal data class SidebarRowInfo(val title: String, val icon: ImageVector?, val subtitle: String? = null)
+internal data class SidebarRowInfo(
+    val title: String, val icon: ImageVector?, val subtitle: String? = null, val cover: Flow<Any?>? = null,
+)
 
 internal sealed class SidebarItem(val key: String) {
     data object Divider : SidebarItem("divider")

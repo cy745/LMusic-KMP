@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,9 +117,9 @@ internal fun SidebarCell(
         val alpha = if (source) 0.73f else 1f
         val measure = if (onContentWidth != null) Modifier.onSizeChanged { onContentWidth(it.width) } else Modifier
         Row(measure, verticalAlignment = Alignment.CenterVertically) {
-            if (info.icon != null) {
-                Icon(info.icon, null, tint = secondary.copy(alpha = alpha), modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(10.dp))
+            if (info.icon != null || info.cover != null) {
+                SidebarArtwork(info, secondary.copy(alpha = alpha), compact = 0f)
+                Spacer(Modifier.width(5.dp))
             }
             Column(Modifier.weight(1f, fill = false)) {
                 Text(info.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,

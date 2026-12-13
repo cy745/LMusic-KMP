@@ -13,6 +13,7 @@ import com.lalilu.lalbum.viewmodel.AlbumDetailVM
 import com.lalilu.lmedia.dialog.GroupIdJumperDialog
 import com.lalilu.lmedia.dialog.SortPanelDialog
 import com.lalilu.lmedia.domain.model.LAlbum
+import com.lalilu.lmedia.domain.repository.AlbumRepository
 import com.lalilu.lplayer.action.PlayerAction
 import com.lalilu.navigation.*
 import com.lalilu.navigation.smartbar.CancellableInputerBarPanel
@@ -30,6 +31,8 @@ data class AlbumDetailScreen(
     val sharedMap: Map<String, String> = emptyMap(),
 ) : Screen, ScreenInfoFactory, ScreenActionFactory, ScreenBarFactory {
     override val key: String = "${super.key}:$albumId"
+
+    override fun provideScreenCover() = screenCoverFrom<AlbumRepository>(album) { it.getAlbum(albumId) }
 
     @Composable
     override fun provideScreenInfo(): ScreenInfo = remember {

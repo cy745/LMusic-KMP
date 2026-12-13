@@ -44,6 +44,7 @@ import com.lalilu.navigation.ScreenAction
 import com.lalilu.navigation.ScreenActionFactory
 import com.lalilu.navigation.ScreenInfo
 import com.lalilu.navigation.ScreenInfoFactory
+import com.lalilu.navigation.screenCoverFrom
 import com.lalilu.navigation.smartbar.ActionIconButton
 import com.lalilu.lplayer.playback.Playback
 import com.lalilu.lplayer.playback.PlaybackMode
@@ -63,6 +64,8 @@ import com.lalilu.lmedia.domain.model.normalizeLibraryName
 import com.lalilu.lmedia.domain.model.artistName
 import com.lalilu.lmedia.domain.model.duration
 import com.lalilu.lmedia.domain.model.genre
+import com.lalilu.lmedia.domain.repository.AudioRepository
+import com.lalilu.lmedia.domain.repository.getAudioByPlaybackId
 import com.lalilu.lmedia.rememberMediaCoverRequest
 import com.lalilu.slotContent
 import kotlinx.serialization.Serializable
@@ -78,6 +81,8 @@ data class SongDetailScreen(
     val sharedMap: Map<String, String> = emptyMap(),
 ) : Screen, ScreenInfoFactory, ScreenActionFactory {
     override val key: String = "${super.key}:$mediaId"
+
+    override fun provideScreenCover() = screenCoverFrom<AudioRepository>(song) { it.getAudioByPlaybackId(mediaId) }
 
     @Composable
     override fun provideScreenInfo(): ScreenInfo = remember {

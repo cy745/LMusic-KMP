@@ -14,11 +14,13 @@ import com.lalilu.lmedia.dialog.SortPanelDialog
 import com.lalilu.lmedia.sortable.SortRuleNormal
 import com.lalilu.lplaylist.lplaylist.generated.resources.Res
 import com.lalilu.lplaylist.lplaylist.generated.resources.playlist_screen_detail
+import com.lalilu.lplaylist.repository.PlaylistRepository
 import com.lalilu.lplaylist.viewmodel.PlaylistDetailAction
 import com.lalilu.lplaylist.viewmodel.PlaylistDetailVM
 import com.lalilu.navigation.*
 import com.lalilu.navigation.smartbar.CancellableInputerBarPanel
 import com.lalilu.navigation.smartbar.CancellableScreenBarPanel
+import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -29,6 +31,12 @@ data class PlaylistDetailScreen(
     val playlistId: String
 ) : Screen, ScreenInfoFactory, ScreenActionFactory, ScreenBarFactory {
     override val key: String = "${super.key}:$playlistId"
+
+    override fun provideScreenCover() = screenCoverFrom<PlaylistRepository> { repository ->
+        repository.getPlaylistsFlow().map { lists ->
+            lists.find { it.id == playlistId }?.coverUri?.takeIf { it.isNotBlank() }
+        }
+    }
 
     @Composable
     override fun provideScreenInfo(): ScreenInfo = remember {

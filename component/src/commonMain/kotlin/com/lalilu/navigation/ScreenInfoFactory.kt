@@ -17,8 +17,12 @@
 package com.lalilu.navigation
 
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import org.jetbrains.compose.resources.DrawableResource
-
+import org.koin.mp.KoinPlatform
 
 /**
  * 数据类用于表示屏幕的基本信息。
@@ -35,6 +39,8 @@ data class ScreenInfo(
  * 接口定义了提供屏幕信息的工厂方法。
  */
 interface ScreenInfoFactory {
+    /** 按需订阅页面的主封面，返回 Coil 可识别的数据。未提供数据流或发出 null 时沿用页面图标。 */
+    fun provideScreenCover(): Flow<Any?>? = null
 
     fun isTabScreen(): Boolean = false
 
@@ -45,4 +51,19 @@ interface ScreenInfoFactory {
      */
     @Composable
     fun provideScreenInfo(): ScreenInfo
+}
+
+/**
+ * 页面已携带媒体数据时直接使用。否则收集时才解析可选仓库，容器或注册缺失时回退到图标。
+ * 仓库创建和查询异常交给展示层处理。页面自身的必需依赖不应使用此入口。
+ */
+inline fun <reified R : Any> screenCoverFrom(
+    model: Any? = null,
+    crossinline load: (R) -> Flow<Any?>,
+): Flow<Any?> {
+    if (model != null) return flowOf(model)
+    return flow {
+        val repository = KoinPlatform.getKoinOrNull()?.getOrNull<R>()
+        if (repository == null) emit(null) else emitAll(load(repository))
+    }
 }

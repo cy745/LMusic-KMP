@@ -325,5 +325,6 @@ private fun sidebarRowInfo(screen: Screen?, label: String?, artist: String?, pat
     }
     val title = label ?: info?.title?.invoke() ?: type ?: actual?.let { it::class.simpleName } ?: path ?: "页面"
     val subtitle = type?.let { if (artist == null) it else "$it · $artist" }
-    return SidebarRowInfo(title, info?.icon?.let { vectorResource(it) }, subtitle)
+    val cover = remember(actual) { (actual as? ScreenInfoFactory)?.sidebarCover() }
+    return SidebarRowInfo(title, info?.icon?.let { vectorResource(it) }, subtitle, cover)
 }
