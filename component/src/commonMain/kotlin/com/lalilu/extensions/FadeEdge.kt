@@ -132,7 +132,7 @@ private val Dp.isDisabled: Boolean
 private fun Density.toFadePx(value: Dp, maximum: Float): Float =
     if (value.isDisabled) 0f else value.toPx().coerceIn(0f, maximum)
 
-private fun createFadeStops(
+internal fun createFadeStops(
     easing: Easing,
     reversed: Boolean,
 ): Array<Pair<Float, Color>> = Array(FADE_SAMPLE_COUNT + 1) { index ->
