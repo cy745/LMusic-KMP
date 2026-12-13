@@ -118,7 +118,7 @@ fun ComposeWindowScope.NativeWindowFrame(
     }
 
     CompositionLocalProvider(LocalDensity provides density, LocalWindowInfo provides windowInfo) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        WindowInputRoot {
             CompositionLocalProvider(LocalPlatformWindowInsets provides insets) { content() }
             // Windows caption controls stay on the physical right even for RTL app content.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {

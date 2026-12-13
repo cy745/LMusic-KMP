@@ -14,7 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -27,6 +31,7 @@ import com.lalilu.lhome.screen.HomeScreen
 import com.lalilu.lmedia.domain.model.LAlbum
 import com.lalilu.lmedia.domain.model.LAudio
 import com.lalilu.lmusic.kRouterInjectMap
+import com.lalilu.lmusic.window.WindowInputRoot
 import com.lalilu.navigation.Screen
 import com.lalilu.navigation.ScreenInfo
 import com.lalilu.navigation.ScreenInfoFactory
@@ -61,6 +66,52 @@ class NavSidebarTest {
 
     @Test fun mouseCopiesOnlyOnDrop() = copyFromStack(touch = false)
     @Test fun touchCopiesOnlyOnDrop() = copyFromStack(touch = true)
+
+    @Test fun groupHeaderListFocusFeedback() = checkGroupHeaderFeedback(grid = false)
+    @Test fun groupHeaderGridFocusFeedback() = checkGroupHeaderFeedback(grid = true)
+
+    private fun checkGroupHeaderFeedback(grid: Boolean) = runDesktopComposeUiTest(width = 240, height = 460) {
+        val surface = Color(0xff24292d)
+        val layout = mutableStateOf(SidebarLayout(listOf(group.copy(grid = grid))))
+        // The current Windows Native window reports Keyboard even for mouse clicks.
+        val nativeInputMode = object : InputModeManager {
+            override val inputMode = InputMode.Keyboard
+            override fun requestInputMode(inputMode: InputMode) = false
+        }
+        setContent {
+            CompositionLocalProvider(LocalInputModeManager provides nativeInputMode) {
+                WindowInputRoot {
+                    MaterialTheme(colorScheme = darkColorScheme()) {
+                        NavSidebar(layout.value, { layout.value = it }, listOf(home),
+                            { _, _ -> }, { _, _ -> }, {}, Modifier.fillMaxSize().background(surface), resolve = { Page })
+                    }
+                }
+            }
+        }
+        val header = onNodeWithTag("sidebar-group:group")
+        fun fill(): Color {
+            val pixels = header.captureToImage().toPixelMap()
+            return pixels[pixels.width / 2, pixels.height / 2]
+        }
+        assertEquals(surface, fill())
+        repeat(2) { step ->
+            header.performMouseInput { moveTo(center) }
+            onNodeWithText("⋯", useUnmergedTree = true).assertIsDisplayed()
+            assertNotEquals(surface, fill())
+            header.performMouseInput { click() }
+            onRoot().performMouseInput { moveTo(Offset(120f, 300f)) }
+            mainClock.advanceTimeBy(650)
+            onNodeWithText("⋯", useUnmergedTree = true).assertDoesNotExist()
+            runOnIdle { assertEquals(step == 0, layout.value.groups.single().collapsed) }
+            header.assertIsFocused()
+            assertEquals(surface, fill(), "The group still has a background after mouse exit")
+        }
+        onRoot().performKeyInput { pressKey(Key.Tab) }
+        header.assertIsNotFocused()
+        onRoot().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+        header.assertIsFocused()
+        assertNotEquals(surface, fill(), "Keyboard focus must still be visible")
+    }
 
     @Test fun listAndDetailRoutesDeclareTheirOwnIcons() = runDesktopComposeUiTest {
         KRouter.init(kRouterInjectMap()::getMap)
