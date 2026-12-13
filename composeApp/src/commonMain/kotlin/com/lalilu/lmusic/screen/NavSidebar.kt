@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import com.lalilu.component.AppContextMenu
 import com.lalilu.component.ContextMenuAction
+import com.lalilu.component.ContextMenuRequest
 import com.lalilu.RemixIcon
 import com.lalilu.WindowWrapper
 import com.lalilu.atLeastMedium
@@ -210,7 +211,8 @@ internal fun NavSidebar(
         }
         SidebarDragOverlay(state, destination, selection(destination))
         val requested = menu
-        if (requested != null) {
+        val request = remember(requested, layout, visits) {
+            if (requested == null) return@remember null
             val row = rows.find { it.key == requested.key }
             val actions = buildList {
                 when (row) {
@@ -233,9 +235,16 @@ internal fun NavSidebar(
                     else -> Unit
                 }
             }
-            if (actions.isNotEmpty()) AppContextMenu(requested.anchor, actions, requested.touchTargets) { menu = null }
-            else LaunchedEffect(requested) { menu = null }
+            if (actions.isEmpty()) null else {
+                ContextMenuRequest(
+                    requested.anchor, actions, requested.touchTargets,
+                )
+            }
         }
+        if (requested != null && request == null) {
+            LaunchedEffect(requested) { if (menu === requested) menu = null }
+        }
+        AppContextMenu(request) { if (menu === requested) menu = null }
     }
     val renaming = renameGroup
     if (renaming != null) {
@@ -264,7 +273,7 @@ internal fun NavSidebar(
     }
 }
 
-private data class SidebarMenu(val key: String, val anchor: IntOffset, val touchTargets: Boolean)
+private class SidebarMenu(val key: String, val anchor: IntOffset, val touchTargets: Boolean)
 
 // Equal routes can be distinct stack entries; the root may also appear twice by reference.
 private class VisitIdentity(val screen: Screen) {
