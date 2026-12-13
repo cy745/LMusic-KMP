@@ -2,9 +2,12 @@ package com.lalilu.lhome.screen
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lalilu.component.scrollbar.ScrollbarLazyVerticalGrid
 import com.lalilu.RemixIcon
@@ -13,6 +16,7 @@ import com.lalilu.component.LazyGridContent
 import com.lalilu.extensions.PassThroughHelper
 import com.lalilu.extensions.retrieve
 import com.lalilu.krouter.annotation.Destination
+import com.lalilu.lhome.component.HomeMaxWidth
 import com.lalilu.lhome.extensions.DailyRecommend
 import com.lalilu.lhome.extensions.EntryPanel
 import com.lalilu.lhome.extensions.LatestPanel
@@ -58,18 +62,38 @@ fun HomeScreenContent(modifier: Modifier = Modifier) {
         default = { navigationBar.calculateBottomPadding() }
     )
 
-    ScrollbarLazyVerticalGrid(
-        modifier = modifier.fillMaxSize(),
-        columns = GridCells.Fixed(12),
-        contentPadding = PaddingValues(
-            top = statusBar.calculateTopPadding() + 16.dp,
-            bottom = smartBarHeight() + 16.dp
-        ),
-        content = {
-            dailyRecommend.invoke(this)
-            latestPanel.invoke(this)
-            historyPanel?.invoke(this)
-            entryPanel.invoke(this)
+    HomeGrid(
+        modifier = modifier,
+        top = statusBar.calculateTopPadding() + 16.dp,
+        bottom = smartBarHeight() + 16.dp
+    ) {
+        dailyRecommend.invoke(this)
+        latestPanel.invoke(this)
+        historyPanel?.invoke(this)
+        entryPanel.invoke(this)
+    }
+}
+
+@Composable
+internal fun HomeGrid(
+    modifier: Modifier = Modifier,
+    top: Dp = 0.dp,
+    bottom: Dp = 0.dp,
+    content: LazyGridScope.() -> Unit,
+) {
+    // 只收窄内容，留白区域仍可滚动，滚动条仍贴在页面边缘。
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val padding = with(LocalDensity.current) {
+            // 按像素分配两侧留白，避免奇数余量分别取整后内容宽度反复变化 1px。
+            val extra = (constraints.maxWidth - HomeMaxWidth.roundToPx()).coerceAtLeast(0)
+            val start = extra / 2
+            PaddingValues(start = start.toDp(), top = top, end = (extra - start).toDp(), bottom = bottom)
         }
-    )
+        ScrollbarLazyVerticalGrid(
+            modifier = Modifier.fillMaxSize(),
+            columns = GridCells.Fixed(12),
+            contentPadding = padding,
+            content = content
+        )
+    }
 }

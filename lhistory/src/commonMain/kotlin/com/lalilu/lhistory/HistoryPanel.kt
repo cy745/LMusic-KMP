@@ -14,11 +14,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import com.lalilu.component.AdaptiveLookaheadScope
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lalilu.Slot
 import com.lalilu.adaptiveValue
 import com.lalilu.component.LazyGridContent
+import com.lalilu.component.adaptiveGridPadding
 import com.lalilu.lhistory.viewmodel.HistoryVM
 import com.lalilu.lmedia.component.AudioItemCard
 import com.lalilu.lmedia.isAudioPlayable
@@ -80,9 +80,12 @@ class HistoryPanel : LazyGridContent {
                     expanded = { 3 }
                 )
 
+                // AudioItemCard 自带 16dp 的左右内边距。
+                val extraPadding = adaptiveGridPadding() - 16.dp
                 AdaptiveLookaheadScope lookaheadScope@{
                     Grid(
                         modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = extraPadding)
                             .animateBounds(this@lookaheadScope),
                         config = { repeat(columnsValue.value) { column(1.fr) } }
                     ) {

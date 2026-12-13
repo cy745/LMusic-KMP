@@ -6,12 +6,33 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.window.core.layout.WindowSizeClass
 
+/** 从中等宽度到内容上限连续增加留白，避免跨断点时整行平移。 */
+@Composable
+fun adaptiveGridPadding(): Dp {
+    val window = LocalWindowInfo.current
+    val density = LocalDensity.current
+    return remember(window, density) {
+        derivedStateOf {
+            with(density) {
+                val start = WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp
+                val end = WindowSizeClass.WIDTH_DP_LARGE_LOWER_BOUND.dp
+                val progress = ((window.containerSize.width.toDp() - start) / (end - start)).coerceIn(0f, 1f)
+                lerp(16.dp, 32.dp, progress).roundToPx().toDp().coerceIn(16.dp, 32.dp)
+            }
+        }
+    }.value
+}
 
 interface LazyGridContent {
 
