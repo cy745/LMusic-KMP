@@ -4,14 +4,12 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -52,7 +50,6 @@ fun RecommendCard(
             )
         )
     ) {
-        val interactionSource = remember { MutableInteractionSource() }
         val coverData = rememberMediaCoverRequest(imageData)
         val status = (imageData as? LAudio)?.let { audioPlaybackStatus(it) }
         val failure = status as? AudioPlaybackPresentation.Failed
@@ -62,12 +59,13 @@ fun RecommendCard(
             else -> enabled
         }
 
+        // 焦点留在卡片上，避免列表在共享动画中追着移动的封面滚动。
         Column(
             modifier = modifier
                 .alpha(if (canInteract) 1f else 0.38f)
                 .clickable(
                     enabled = canInteract,
-                    interactionSource = interactionSource,
+                    interactionSource = null,
                     indication = null,
                     onClick = { onClick(sharedMap) }
                 )
@@ -82,12 +80,6 @@ fun RecommendCard(
                         width = 1f.dp,
                         color = MaterialTheme.colorScheme.onBackground.copy(0.2f),
                         shape = RoundedCornerShape(12.dp)
-                    )
-                    .clickable(
-                        enabled = canInteract,
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = { onClick(sharedMap) }
                     )
                     .background(MaterialTheme.colorScheme.onBackground.copy(0.15f)),
                 contentScale = ContentScale.Crop,

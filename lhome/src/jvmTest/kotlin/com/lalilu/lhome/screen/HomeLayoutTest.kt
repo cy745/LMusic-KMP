@@ -1,12 +1,14 @@
 package com.lalilu.lhome.screen
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -14,8 +16,13 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.lalilu.WindowWrapper
 import com.lalilu.component.adaptiveGridPadding
+import com.lalilu.lhome.component.DailyCardWidth
+import com.lalilu.lhome.component.RecommendCard
+import com.lalilu.lhome.component.RecommendRow
 import com.lalilu.lhome.component.homeLayout
 import com.lalilu.lhome.extensions.EntryPanel
+import com.lalilu.lhome.extensions.RecentlyAddedRow
+import com.lalilu.lmedia.domain.model.LAudio
 import com.lalilu.navigation.Screen
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -69,6 +76,62 @@ class HomeLayoutTest {
             check(1680, 3, 32)
             check(1920, 3, 32)
             check(390, 2, 16)
+        }
+
+    @Test
+    fun wideningThePageRevealsMoreCardsWithoutMovingTheNextRowVertically() =
+        runDesktopComposeUiTest(width = 1680, height = 600) {
+            val width = mutableIntStateOf(400)
+            val daily = LazyListState()
+            val latest = LazyListState()
+            val songs = (1..12).map {
+                LAudio(id = "audio_$it", title = "Song $it", mediaSourceName = "MediaLibrarySource")
+            }
+            setContent {
+                CompositionLocalProvider(LocalInspectionMode provides true, LocalDensity provides Density(1f)) {
+                    MaterialTheme {
+                        WindowWrapper(Modifier.width(width.intValue.dp)) {
+                            HomeGrid {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    RecommendRow(
+                                        state = daily,
+                                        cardWidth = DailyCardWidth,
+                                        items = songs,
+                                        getId = { it.id },
+                                        onClick = { _, _ -> }
+                                    ) { song, modifier, open ->
+                                        RecommendCard(
+                                            modifier, "daily-${song.id}", "Daily ${song.title}", "", song, onClick = open
+                                        )
+                                    }
+                                }
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    RecentlyAddedRow(songs, latest)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            fun LazyListState.fullCards() = with(layoutInfo) {
+                visibleItemsInfo.count { it.offset >= viewportStartOffset && it.offset + it.size <= viewportEndOffset }
+            }
+            fun latestTop() = onNodeWithText("Song 1").fetchSemanticsNode().boundsInRoot.top
+            val initialTop = latestTop()
+            fun check(available: Int, dailyCount: Int, latestCount: Int) {
+                runOnIdle { width.intValue = available }
+                assertEquals(initialTop, latestTop())
+                runOnIdle {
+                    assertEquals(dailyCount, daily.fullCards())
+                    assertEquals(latestCount, latest.fullCards())
+                }
+            }
+            check(400, 1, 2)
+            check(840, 3, 6)
+            check(1040, 3, 7)
+            check(1200, 4, 8)
+            check(1680, 4, 8)
+            check(400, 1, 2)
         }
 
     private class Entry(override val key: String) : Screen {
