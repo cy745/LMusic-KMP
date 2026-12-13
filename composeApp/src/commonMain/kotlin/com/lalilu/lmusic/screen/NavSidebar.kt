@@ -331,15 +331,19 @@ private fun sidebarItems(
     }
     val entries = layout.topLevel
     for ((index, entry) in entries.withIndex()) {
-        when (entry) {
-            is SidebarPin -> add(pinRow(entry, null))
-            is SidebarGroup -> {
-                add(SidebarItem.Group(entry))
-                if (entry.grid && (!entry.collapsed || expandedGrid == entry.id)) {
-                    if (entry.pins.isNotEmpty() || expandedGrid == entry.id) {
-                        add(SidebarItem.Grid(entry, entry.pins.mapIndexed { i, pin -> pinRow(pin, entry.id, i) }))
-                    }
-                } else if (!entry.collapsed) entry.pins.forEach { add(pinRow(it, entry.id)) }
+        // This composition owns the cover flows, separate from the keyed LazyColumn cells.
+        // Keep a group's remembered providers when an earlier entry moves or disappears.
+        key(entry.key) {
+            when (entry) {
+                is SidebarPin -> add(pinRow(entry, null))
+                is SidebarGroup -> {
+                    add(SidebarItem.Group(entry))
+                    if (entry.grid && (!entry.collapsed || expandedGrid == entry.id)) {
+                        if (entry.pins.isNotEmpty() || expandedGrid == entry.id) {
+                            add(SidebarItem.Grid(entry, entry.pins.mapIndexed { i, pin -> pinRow(pin, entry.id, i) }))
+                        }
+                    } else if (!entry.collapsed) entry.pins.forEach { add(pinRow(it, entry.id)) }
+                }
             }
         }
         val next = entries.getOrNull(index + 1)

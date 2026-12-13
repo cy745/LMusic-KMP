@@ -23,6 +23,7 @@ import com.lalilu.navigation.ScreenInfo
 import com.lalilu.navigation.ScreenInfoFactory
 import com.lalilu.navigation.ScreenWrapper
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -41,7 +42,7 @@ class SidebarGridTest {
 
     private fun ComposeUiTest.mount(
         start: SidebarLayout = initial,
-        page: Screen = Page,
+        resolve: (SidebarRoute) -> Screen = { Page },
         backInput: NavigationEventInput? = null,
         open: (SidebarPin) -> Unit = { fail("Unexpected pin click") },
     ) =
@@ -59,7 +60,7 @@ class SidebarGridTest {
                         NavSidebar(layout.value, { layout.value = it }, listOf(home, detail),
                             activate = { _, _ -> fail("Unexpected navigation") },
                             close = { _, _ -> fail("Unexpected close") },
-                            open = open, modifier = Modifier.fillMaxSize(), resolve = { page })
+                            open = open, modifier = Modifier.fillMaxSize(), resolve = resolve)
                     }
                 }
             }
@@ -407,18 +408,70 @@ class SidebarGridTest {
         assertEquals(if (touch) 48f else 32f, last.height)
     }
 
+    @Test fun movingPinPastGridKeepsOtherCoverSubscriptions() = checkCoverSubscriptions(unpin = false)
+    @Test fun unpinningAboveGridKeepsOtherCoverSubscriptions() = checkCoverSubscriptions(unpin = true)
+
+    private class CoverPage(val path: String, val subscriptions: MutableMap<String, Int>) : Screen, ScreenInfoFactory {
+        @Composable override fun Content() = Unit
+        @Composable override fun provideScreenInfo() = ScreenInfo({ path }, RemixIcon.Media.discLine)
+        override fun provideScreenCover() = flow {
+            subscriptions[path] = subscriptions.getOrDefault(path, 0) + 1
+            emit(null)
+        }
+    }
+
+    private fun checkCoverSubscriptions(unpin: Boolean) =
+        runDesktopComposeUiTest(width = 240, height = 560) {
+            val moving = SidebarPin("moving", SidebarRoute("/moving"), "Moving")
+            val other = SidebarPin("other", SidebarRoute("/other"), "Other")
+            val list = SidebarGroup("list", "常用", listOf(other))
+            val start = SidebarLayout(listOf(grid, list), listOf(moving))
+            val subscriptions = mutableMapOf<String, Int>()
+            val layout = mount(start, resolve = { route ->
+                if (route == moving.route) Page else CoverPage(route.path, subscriptions)
+            })
+            val expected = (pins + other).associate { it.route.path to 1 }
+            runOnIdle { assertEquals(expected, subscriptions) }
+            if (unpin) {
+                onNodeWithTag("sidebar-pin:moving").performMouseInput { click(button = MouseButton.Secondary) }
+                onNodeWithText("取消固定").performClick()
+                runOnIdle { assertEquals(listOf(grid, list), layout.value.topLevel) }
+            } else {
+                drag(false, bounds(moving.key).center, bounds("gap:${grid.key}").center)
+                drop(false)
+                runOnIdle { assertEquals(listOf(grid, moving, list), layout.value.topLevel) }
+            }
+            runOnIdle { assertEquals(expected, subscriptions) }
+        }
+
+    @Test fun editingGridKeepsOtherCoverSubscriptions() =
+        runDesktopComposeUiTest(width = 240, height = 460) {
+            val subscriptions = mutableMapOf<String, Int>()
+            val layout = mount(resolve = { CoverPage(it.path, subscriptions) })
+            val expected = pins.associate { it.route.path to 1 }
+            runOnIdle { assertEquals(expected, subscriptions) }
+            runOnIdle { layout.value = layout.value.insert(pins.last(), grid.id, pins.first().id) }
+            runOnIdle { assertEquals(expected, subscriptions) }
+            runOnIdle { layout.value = layout.value.withoutPin(pins.last().id) }
+            runOnIdle { assertEquals(expected, subscriptions) }
+        }
+
     @Test fun factoryCoverTransitionsFromLoadingToCenteredArtworkAndFallsBack() =
         runDesktopComposeUiTest(width = 240, height = 460) {
-            val models = MutableSharedFlow<Any?>(replay = 1)
+            // No replay: losing the subscription would leave a loaded tile on the spinner.
+            val models = MutableSharedFlow<Any?>(extraBufferCapacity = 1)
             val page = object : Screen, ScreenInfoFactory {
                 @Composable override fun Content() = Unit
                 @Composable override fun provideScreenInfo() = ScreenInfo({ "Example" }, RemixIcon.Media.discLine)
                 override fun provideScreenCover() = models
             }
-            mount(SidebarLayout(listOf(grid.copy(pins = pins.take(1)))), page)
+            val above = pins[1]
+            val start = SidebarLayout(listOf(grid.copy(pins = pins.take(1))), listOf(above))
+            val layout = mount(start, resolve = { if (it == above.route) Page else page })
             val loading = onNodeWithTag("sidebar-loading", useUnmergedTree = true)
             val cover = onNodeWithTag("sidebar-cover", useUnmergedTree = true)
             loading.assertIsDisplayed()
+            waitUntil { models.subscriptionCount.value == 1 }
             val bytes = ByteArrayOutputStream().apply {
                 ImageIO.write(BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB), "png", this)
             }.toByteArray()
@@ -428,6 +481,10 @@ class SidebarGridTest {
             val image = cover.fetchSemanticsNode().boundsInRoot
             assertEquals(39f, image.width)
             assertEquals(bounds("pin:a").center, image.center)
+            runOnIdle { layout.value = layout.value.withoutPin(above.id) }
+            cover.assertIsDisplayed()
+            loading.assertDoesNotExist()
+            assertEquals(bounds("pin:a").center, cover.fetchSemanticsNode().boundsInRoot.center)
             // Unsupported image data must leave the page usable with its original icon.
             models.tryEmit(byteArrayOf(1, 2, 3))
             waitUntil(timeoutMillis = 5000) {
