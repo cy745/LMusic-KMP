@@ -7,6 +7,10 @@ import com.lalilu.lmedia.data.mapper.toDomain
 import com.lalilu.lmedia.data.repository.AlbumRepositoryImpl
 import com.lalilu.lmedia.data.repository.ArtistRepositoryImpl
 import com.lalilu.lmedia.data.repository.GenreRepositoryImpl
+import com.lalilu.lmedia.domain.model.LAudio
+import com.lalilu.lmedia.domain.model.LAudioExtraKeys
+import com.lalilu.lmedia.sortable.ItemsCount
+import com.lalilu.lmedia.sortable.SortConfig
 import com.lalilu.lmusic.impl.LMusicDatabase
 import com.lalilu.lmusic.impl.requireDatabase
 import kotlinx.coroutines.flow.first
@@ -70,6 +74,48 @@ class AlbumArtistGenreRepositoryTest {
         val result = artistRepo.getArtist("repo_artist_1").firstOrNull()
         assertNotNull(result)
         assertEquals("Test Artist", result.title)
+    }
+
+    @Test
+    fun artistCardsRecoverMissingCreditsAndCountRelatedTracksAcrossSources() = runTest {
+        val credit = "ChiliChill / 三Z-STUDIO、HOYO-MiX"
+        val song = LAudio(
+            id = "same-id", title = "pinKing", subtitle = "ChiliChill", mediaSourceName = "local",
+            extra = mapOf(LAudioExtraKeys.ArtistName to credit),
+        )
+        db.mediaDao().upsertAudio(song)
+        db.mediaDao().upsertAudio(song.copy(mediaSourceName = "remote"))
+        db.mediaDao().upsertAudio(song.copy(mediaSourceName = "remote"))
+        db.mediaDao().upsertAudio(song.copy(id = "solo", extra = null))
+
+        // 模拟之前已经入库、歌手副标题为空的记录。
+        val id = "artist_三Z-STUDIO"
+        artistDao.insert(LArtistEntity(id = id, title = "三Z-STUDIO"))
+        val artists = artistRepo.getArtists().first()
+        val artist = artists.single { it.id == id }
+        assertEquals(credit, artist.subtitle)
+        assertEquals(2, artist.trackCount)
+        assertEquals(artist, artistRepo.getArtist(id).first())
+        assertEquals(artist, artistRepo.getArtists(listOf(id)).first().single())
+        val solo = artists.single { it.title == "ChiliChill" }
+        assertEquals(3, solo.trackCount)
+        assertEquals(listOf(solo, artist), ItemsCount().doSortInternal(listOf(artist, solo), SortConfig()).itemList)
+    }
+
+    @Test
+    fun artistCreditFollowsRemainingTracksAfterRemovingSource() = runTest {
+        val song = LAudio(id = "same-id", title = "Song", subtitle = "A / B", mediaSourceName = "local")
+        db.mediaDao().upsertAudio(song)
+        db.mediaDao().upsertAudio(song.copy(subtitle = "A / C", mediaSourceName = "remote"))
+
+        val before = assertNotNull(artistRepo.getArtist("artist_A").first())
+        assertEquals("A / C", before.subtitle)
+        assertEquals(2, before.trackCount)
+
+        db.mediaDao().clearUnavailableMedia(listOf("local"))
+        val remaining = assertNotNull(artistRepo.getArtist("artist_A").first())
+        assertEquals("A / B", remaining.subtitle)
+        assertEquals(1, remaining.trackCount)
     }
 
     @Test

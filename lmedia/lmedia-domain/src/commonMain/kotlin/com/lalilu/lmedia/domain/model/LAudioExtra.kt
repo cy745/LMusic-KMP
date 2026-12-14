@@ -27,10 +27,13 @@ object LAudioExtraKeys {
 val LAudio.artistId: String?
     get() = extra.nonBlank(LAudioExtraKeys.ArtistId)
 
-val LAudio.artistName: String
+/** 拆分前的原始署名，保留分隔符和空格，不为缺失的署名补占位符。 */
+val LAudio.artistCredit: String?
     get() = extra.nonBlank(LAudioExtraKeys.ArtistName)
         ?: subtitle.takeIf { it.isNotBlank() }
-        ?: "Unknown"
+
+val LAudio.artistName: String
+    get() = artistCredit ?: "Unknown"
 
 val LAudio.albumId: String?
     get() = extra.nonBlank(LAudioExtraKeys.AlbumId)
@@ -71,13 +74,29 @@ val LAudio.dateAdded: Long
 val LAudio.dateModified: Long
     get() = extra.longValue(LAudioExtraKeys.DateModified) ?: 0L
 
+private val artistSeparators = charArrayOf('/', ';', '、', ',', '，')
+
 /** 按当前项目约定拆分组合歌手名称，并在拆分后去除空白与重复项。 */
 fun LAudio.artistNames(): List<String> = artistName
-    .split('/', ';', '、', ',', '，')
+    .split(*artistSeparators)
     .map(String::trim)
     .filter(String::isNotBlank)
     .distinct()
     .ifEmpty { listOf("Unknown") }
+
+/** 按入库规则匹配完整歌手名，范围仍指向保留原始空格的署名。 */
+fun LArtist.nameRangeInCredit(): IntRange? {
+    var offset = 0
+    for (part in subtitle.splitToSequence(*artistSeparators)) {
+        val name = part.trim()
+        if (name.isNotEmpty() && normalizeLibraryName(name) == title) {
+            val start = offset + part.indexOf(name)
+            return start until start + name.length
+        }
+        offset += part.length + 1
+    }
+    return null
+}
 
 /** 下游统一重组媒体库时使用的歌手标识，不依赖某个数据源的内部 ID。 */
 fun LAudio.libraryArtistIds(): List<String> = artistNames()
@@ -97,9 +116,11 @@ fun LAudio.libraryGenreId(): String? = genre
     ?.takeIf(String::isNotBlank)
     ?.let { "${LGenre.ID_PREFIX}$it" }
 
+private val libraryWhitespace = Regex("\\s+")
+
 fun normalizeLibraryName(value: String): String = value
     .trim()
-    .replace(Regex("\\s+"), " ")
+    .replace(libraryWhitespace, " ")
     .ifBlank { "Unknown" }
 
 private fun Map<String, String>?.nonBlank(key: String): String? =

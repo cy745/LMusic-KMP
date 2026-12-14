@@ -8,6 +8,7 @@ data class LArtist(
     val title: String = "",
     val subtitle: String = "",
     val extra: Map<String, String>? = null,
+    val trackCount: Int = 0,
 ) {
     companion object {
         const val ID_PREFIX = "artist_"

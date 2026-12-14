@@ -18,13 +18,13 @@ class ArtistRepositoryImpl(
     private val artistDao by lazy { database.artistDao() }
 
     override fun getArtists(): Flow<List<LArtist>> =
-        artistDao.getAllArtist().mapLatest { list -> list.map { it.toDomain() } }
+        artistDao.getAllArtistWithAudios().mapLatest { list -> list.map { it.toDomain() } }
 
     override fun getArtists(ids: List<String>): Flow<List<LArtist>> =
-        artistDao.getArtists(ids).mapLatest { list -> list.map { it.toDomain() } }
+        artistDao.getArtistsWithAudios(ids).mapLatest { list -> list.map { it.toDomain() } }
 
     override fun getArtist(id: String): Flow<LArtist?> =
-        artistDao.getArtist(id).mapLatest { it?.toDomain() }
+        artistDao.getArtistWithAudios(id).mapLatest { it?.toDomain() }
 
     override fun getAudiosByArtist(artistId: String): Flow<List<LAudio>> =
         artistDao.getAudiosByArtist(artistId).mapLatest { list -> list.map { it.toDomain() } }
