@@ -1,5 +1,16 @@
 package com.lalilu.lmedia.component
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
 import com.lalilu.lmedia.domain.model.LAudio
 import com.lalilu.lmedia.sortable.*
 import kotlinx.coroutines.flow.first
@@ -7,6 +18,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlin.test.*
 
+@OptIn(ExperimentalTestApi::class)
 class SongColumnSortTest {
     private class Pref<T> : SimplePreference<T> {
         private var stored: T? = null
@@ -21,6 +33,128 @@ class SongColumnSortTest {
     private val action = Pref<SortAction>()
     private val config = Pref<SortConfig>()
     private fun manager() = SortManager(supportedActions = actions, sortActionPf = action, sortConfigPf = config)
+
+    @Test
+    fun headerFollowsMenuAndCyclesWhileHovered() = runDesktopComposeUiTest(width = 1050, height = 480) {
+        val sorter = manager()
+        val settings = SongColumnSettings()
+        setContent {
+            MaterialTheme {
+                SongTableHeader(
+                    settings.resolve(SongListPage.Songs, 1050.dp, 16.dp)!!,
+                    settings, onPreview = {}, onChange = {}, sorter = sorter
+                )
+            }
+        }
+        val duration = onNodeWithContentDescription("时长，拖动换序")
+        val title = onNodeWithText("歌曲")
+        fun SemanticsNodeInteraction.direction(state: String) =
+            assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state))
+
+        duration.performMouseInput { moveTo(center) }
+        duration.direction("未排序")
+        duration.performMouseInput { click() }
+        duration.direction("升序")
+        assertTrue(sorter.selection.value.config.reverse)
+        duration.performMouseInput { click() }
+        duration.direction("降序")
+        assertFalse(sorter.selection.value.config.reverse)
+        duration.performMouseInput { click() }
+        duration.direction("未排序")
+        assertSame(sorter.defaultAction, sorter.selection.value.action)
+        title.performMouseInput { click() }
+        title.direction("升序")
+        runOnIdle {
+            runBlocking { sorter.setAction(actions.filterIsInstance<Duration>().single()) }
+        }
+        title.direction("未排序")
+        duration.direction("降序")
+        runOnIdle {
+            runBlocking { sorter.setConfig(SortConfig(reverse = true)) }
+        }
+        duration.direction("升序")
+    }
+
+    @Test
+    fun mouseExitClearsColumnHighlightEvenWhenClickRetainsFocus() =
+        runDesktopComposeUiTest(width = 1050, height = 480) {
+            val sorter = manager()
+            val settings = SongColumnSettings()
+            val input = object : InputModeManager {
+                override var inputMode by mutableStateOf(InputMode.Touch)
+                override fun requestInputMode(inputMode: InputMode): Boolean {
+                    this.inputMode = inputMode
+                    return true
+                }
+            }
+            setContent {
+                CompositionLocalProvider(LocalInputModeManager provides input) {
+                    MaterialTheme {
+                        SongTableHeader(
+                            settings.resolve(SongListPage.Songs, 1050.dp, 16.dp)!!,
+                            settings, onPreview = {}, onChange = {}, sorter = sorter
+                        )
+                    }
+                }
+            }
+            val title = onNodeWithText("歌曲")
+            fun fill() = title.captureToImage().toPixelMap().let { it[it.width / 2, it.height / 2] }
+            val idle = fill()
+            title.performMouseInput { moveTo(center) }
+            assertNotEquals(idle, fill())
+            for (direction in listOf("升序", "降序", "未排序")) {
+                title.performMouseInput { click() }
+                onRoot().performMouseInput { moveTo(Offset(100f, 100f)) }
+                title.assertIsFocused()
+                assertEquals(idle, fill(), "Mouse focus left a highlighted column")
+                title.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, direction))
+            }
+            runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+            assertNotEquals(idle, fill(), "Keyboard focus must remain visible")
+        }
+
+    @Test
+    fun draggingAndResizingSortableColumnsDoNotSort() = runDesktopComposeUiTest(width = 1050, height = 480) {
+        val sorter = manager()
+        var settings by mutableStateOf(SongColumnSettings())
+        var preview by mutableStateOf<SongColumnSettings?>(null)
+        setContent {
+            MaterialTheme {
+                SongTableHeader(
+                    (preview ?: settings).resolve(SongListPage.Songs, 1050.dp, 16.dp)!!,
+                    settings, onPreview = { preview = it }, onChange = { settings = it }, sorter = sorter
+                )
+            }
+        }
+        fun center(label: String) = onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot.center
+        val from = center("格式，拖动换序")
+        val to = center("专辑，拖动换序")
+        onRoot().performMouseInput { moveTo(from); press(); moveTo(to) }
+        waitForIdle()
+        assertEquals(SongField.Format, preview?.order?.first())
+        // The floating label returns to the real text origin, rather than to the grip.
+        fun labelDistance(): Float {
+            val labels = onAllNodesWithText("格式", useUnmergedTree = true).fetchSemanticsNodes()
+            assertEquals(2, labels.size)
+            return kotlin.math.abs(labels[0].boundsInRoot.left - labels[1].boundsInRoot.left)
+        }
+        mainClock.autoAdvance = false
+        val before = labelDistance()
+        onRoot().performMouseInput { release() }
+        mainClock.advanceTimeBy(112)
+        val landing = labelDistance()
+        assertTrue(landing < before && landing < 12f, "Remaining distance $landing, started at $before")
+        mainClock.autoAdvance = true
+        waitForIdle()
+        onAllNodesWithText("格式", useUnmergedTree = true).assertCountEquals(1)
+        assertEquals(SongField.Format, settings.order.first())
+        val seam = center("调整歌曲列宽，双击恢复")
+        onRoot().performMouseInput { moveTo(seam); press(); moveTo(seam + Offset(20f, 0f)); release() }
+        waitForIdle()
+        assertTrue(SongField.Format in settings.widths)
+        assertNull(preview)
+        assertSame(sorter.defaultAction, sorter.selection.value.action)
+    }
 
     @Test
     fun samePipelineSortsAndRestoresPreferencesForEveryColumn() = runBlocking {
