@@ -14,22 +14,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import com.lalilu.component.PointerPopupPositionProvider
-import kotlinx.coroutines.delay
+import com.lalilu.component.PointerTooltip
+import com.lalilu.component.TooltipDescription
+import com.lalilu.component.trackTooltipPointer
 
 @Composable
 internal fun SidebarGrid(
@@ -77,7 +72,7 @@ internal fun SidebarGrid(
                         onClick = { open(tile.pin) },
                     )
                     if (showTooltips && hovered && !hidden) {
-                        SidebarTooltip(tile.info, cursor)
+                        PointerTooltip(tile.info.title, tile.info.subtitle, cursor, Modifier.testTag("sidebar-tooltip"))
                     }
                 }
             }
@@ -85,54 +80,8 @@ internal fun SidebarGrid(
     }
 }
 
-private fun Modifier.trackTooltipPointer(cursor: MutableState<IntOffset>): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) {
-            // Observe without consuming the sidebar's drag, click or long-press gestures.
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.type == PointerEventType.Enter || event.type == PointerEventType.Move) {
-                event.changes.firstOrNull()?.let { cursor.value = it.position.round() }
-            }
-        }
-    }
-}
-
 @Composable
-private fun SidebarTooltip(info: SidebarRowInfo, cursor: State<IntOffset>) {
-    var visible by remember(info) { mutableStateOf(false) }
-    LaunchedEffect(info) {
-        delay(400)
-        visible = true
-    }
-    if (visible) {
-        val density = LocalDensity.current
-        val position = remember(density, cursor) {
-            with(density) {
-                PointerPopupPositionProvider(
-                    gap = IntOffset(8.dp.roundToPx(), 16.dp.roundToPx()),
-                    margin = 4.dp.roundToPx(),
-                ) { cursor.value }
-            }
-        }
-        Popup(popupPositionProvider = position) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                shape = RoundedCornerShape(7.dp), shadowElevation = 4.dp,
-                modifier = Modifier.widthIn(max = 256.dp).testTag("sidebar-tooltip"),
-            ) { SidebarItemDescription(info, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) }
-        }
-    }
-}
-
-@Composable
-internal fun SidebarItemDescription(info: SidebarRowInfo, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(info.title, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
-        info.subtitle?.let {
-            Text(it, fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
+internal fun SidebarItemDescription(info: SidebarRowInfo) = TooltipDescription(info.title, info.subtitle)
 
 @Composable
 internal fun SidebarAddHome(onClick: () -> Unit) {
