@@ -111,15 +111,14 @@ data class PlaylistDetailScreen(
         val state by vm.state
         val songs by vm.songs
         val playlist by vm.playlist
-        val sortAction = vm.sorter.selectedAction.collectAsState()
-        val sortConfig = vm.sorter.sortConfig.collectAsState()
+        val sortSelection = vm.sorter.selection.collectAsState()
 
         SortPanelDialog(
             isVisible = { state.showSortPanel },
             onDismiss = { vm.intent(PlaylistDetailAction.HideSortPanel) },
             supportSortActions = vm.sorter.supportedActions,
-            selectedSortAction = { sortAction.value },
-            sortConfig = { sortConfig.value },
+            selectedSortAction = { sortSelection.value.action },
+            sortConfig = { sortSelection.value.config },
             onUpdateSortConfig = { vm.intent(PlaylistDetailAction.UpdateSortConfig(it)) },
             onSelectSortAction = { vm.intent(PlaylistDetailAction.SelectSortAction(it)) }
         )
@@ -181,7 +180,7 @@ data class PlaylistDetailScreen(
                 onClearSearch = { vm.intent(PlaylistDetailAction.SearchFor("")) },
                 songs = songs,
                 playlist = playlist,
-                enableDraggable = sortAction.value is SortRuleNormal,
+                enableDraggable = sortSelection.value.action is SortRuleNormal,
                 keys = { vm.recorder.list().filterNotNull() },
                 recorder = { vm.recorder },
                 eventFlow = vm.eventFlow(),

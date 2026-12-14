@@ -106,8 +106,7 @@ data class ArtistDetailScreen(
 
         val state by vm.state
         val songs by vm.songs
-        val sortAction = vm.sorter.selectedAction.collectAsState()
-        val sortConfig = vm.sorter.sortConfig.collectAsState()
+        val sortSelection = vm.sorter.selection.collectAsState()
 
         val artistRepo = org.koin.compose.koinInject<ArtistRepository>()
         val currentArtist by remember(artistId) {
@@ -119,8 +118,8 @@ data class ArtistDetailScreen(
             isVisible = { state.showSortPanel },
             onDismiss = { vm.intent(ArtistDetailAction.HideSortPanel) },
             supportSortActions = vm.sorter.supportedActions,
-            selectedSortAction = { sortAction.value },
-            sortConfig = { sortConfig.value },
+            selectedSortAction = { sortSelection.value.action },
+            sortConfig = { sortSelection.value.config },
             onUpdateSortConfig = { vm.intent(ArtistDetailAction.UpdateSortConfig(it)) },
             onSelectSortAction = { vm.intent(ArtistDetailAction.SelectSortAction(it)) }
         )

@@ -130,15 +130,14 @@ data class SongsScreen(
         val audioRepo = org.koin.compose.koinInject<AudioRepository>()
         val songs by vm.songs
         val state by vm.state
-        val sortAction = vm.sorter.selectedAction.collectAsState()
-        val sortConfig = vm.sorter.sortConfig.collectAsState()
+        val sortSelection = vm.sorter.selection.collectAsState()
 
         SortPanelDialog(
             isVisible = { state.showSortPanel },
             onDismiss = { vm.intent(SongsAction.HideSortPanel) },
             supportSortActions = vm.sorter.supportedActions,
-            selectedSortAction = { sortAction.value },
-            sortConfig = { sortConfig.value },
+            selectedSortAction = { sortSelection.value.action },
+            sortConfig = { sortSelection.value.config },
             onSelectSortAction = { vm.intent(SongsAction.SelectSortAction(it)) },
             onUpdateSortConfig = { vm.intent(SongsAction.UpdateSortConfig(it)) }
         )

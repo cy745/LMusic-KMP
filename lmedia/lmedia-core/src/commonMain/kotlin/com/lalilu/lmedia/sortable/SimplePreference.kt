@@ -66,47 +66,46 @@ class SortConfigPreference(
     }
 }
 
+data class SortSelection(val action: SortAction?, val config: SortConfig)
+
 class SortManager(
     val prefix: String = "sort_manager_",
     val supportedActions: Collection<SortAction>,
     val defaultAction: SortAction? = supportedActions.firstOrNull(),
     val defaultConfig: SortConfig? = SortConfig(),
-    private val sortActionPf: SortActionPreference = SortActionPreference(prefix, defaultAction),
-    private val sortConfigPf: SortConfigPreference = SortConfigPreference(prefix, defaultConfig),
+    private val sortActionPf: SimplePreference<SortAction> = SortActionPreference(prefix, defaultAction),
+    private val sortConfigPf: SimplePreference<SortConfig> = SortConfigPreference(prefix, defaultConfig),
 ) {
-    val sortConfig = MutableStateFlow(
-        sortConfigPf.get()
-            ?: defaultConfig
-            ?: SortConfig()
+    // Publish field and direction together so a header click starts only one sort.
+    private val current = MutableStateFlow(
+        SortSelection(
+            action = sortActionPf.get()?.takeIf { it in supportedActions }
+                ?: defaultAction ?: supportedActions.firstOrNull(),
+            config = sortConfigPf.get() ?: defaultConfig ?: SortConfig()
+        )
     )
-    val selectedAction = MutableStateFlow(
-        sortActionPf.get()
-            ?.takeIf { it in supportedActions }
-            ?: defaultAction
-            ?: supportedActions.firstOrNull()
-    )
+    val selection = current.asStateFlow()
 
     suspend fun setConfig(config: SortConfig) {
-        sortConfig.emit(config)
+        current.value = current.value.copy(config = config)
         sortConfigPf.set(config)
     }
 
-    suspend fun setAction(action: SortAction) {
-        if (action in supportedActions) {
-            selectedAction.emit(action)
-            sortActionPf.set(action)
-        }
+    suspend fun setAction(action: SortAction, config: SortConfig = current.value.config) {
+        if (action !in supportedActions) return
+        val previous = current.value
+        current.value = SortSelection(action, config)
+        if (previous.config != config) sortConfigPf.set(config)
+        sortActionPf.set(action)
     }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 fun <T> Flow<List<T>>.doSort(
     sortManager: SortManager,
-): Flow<SortResult<T>> = sortManager.selectedAction.flatMapLatest { action ->
-    sortManager.sortConfig.flatMapLatest { config ->
-        action?.doSort(items = this@doSort, config)
-            ?: this@doSort.mapLatest { SortResult.flat(it) }
-    }
+): Flow<SortResult<T>> = sortManager.selection.flatMapLatest { (action, config) ->
+    action?.doSort(items = this@doSort, config)
+        ?: this@doSort.mapLatest { SortResult.flat(it) }
 }
 
 inline fun <reified T> Flow<List<T>>.doSortState(

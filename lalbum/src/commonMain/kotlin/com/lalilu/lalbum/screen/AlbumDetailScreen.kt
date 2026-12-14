@@ -104,8 +104,7 @@ data class AlbumDetailScreen(
 
         val state by vm.state
         val songs by vm.songs
-        val sortAction = vm.sorter.selectedAction.collectAsState()
-        val sortConfig = vm.sorter.sortConfig.collectAsState()
+        val sortSelection = vm.sorter.selection.collectAsState()
 
         val album = vm.albumFlow.value ?: album
 
@@ -113,8 +112,8 @@ data class AlbumDetailScreen(
             isVisible = { state.showSortPanel },
             onDismiss = { vm.intent(AlbumDetailAction.HideSortPanel) },
             supportSortActions = vm.sorter.supportedActions,
-            selectedSortAction = { sortAction.value },
-            sortConfig = { sortConfig.value },
+            selectedSortAction = { sortSelection.value.action },
+            sortConfig = { sortSelection.value.config },
             onUpdateSortConfig = { vm.intent(AlbumDetailAction.UpdateSortConfig(it)) },
             onSelectSortAction = { vm.intent(AlbumDetailAction.SelectSortAction(it)) }
         )
