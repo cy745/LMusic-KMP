@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lalilu.component.scrollbar.ScrollbarLazyVerticalGrid
@@ -16,7 +15,7 @@ import com.lalilu.component.LazyGridContent
 import com.lalilu.extensions.PassThroughHelper
 import com.lalilu.extensions.retrieve
 import com.lalilu.krouter.annotation.Destination
-import com.lalilu.lhome.component.PageMaxWidth
+import com.lalilu.component.centeredPagePadding
 import com.lalilu.lhome.extensions.DailyRecommend
 import com.lalilu.lhome.extensions.EntryPanel
 import com.lalilu.lhome.extensions.LatestPanel
@@ -81,18 +80,11 @@ internal fun HomeGrid(
     bottom: Dp = 0.dp,
     content: LazyGridScope.() -> Unit,
 ) {
-    // 只收窄内容，留白区域仍可滚动，滚动条仍贴在页面边缘。
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val padding = with(LocalDensity.current) {
-            // 按像素分配两侧留白，避免奇数余量分别取整后内容宽度反复变化 1px。
-            val extra = (constraints.maxWidth - PageMaxWidth.roundToPx()).coerceAtLeast(0)
-            val start = extra / 2
-            PaddingValues(start = start.toDp(), top = top, end = (extra - start).toDp(), bottom = bottom)
-        }
         ScrollbarLazyVerticalGrid(
             modifier = Modifier.fillMaxSize(),
             columns = GridCells.Fixed(12),
-            contentPadding = padding,
+            contentPadding = centeredPagePadding(top, bottom),
             content = content
         )
     }

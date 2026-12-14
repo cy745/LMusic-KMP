@@ -32,7 +32,7 @@ import com.lalilu.component.scrollbar.ScrollbarBox
 import com.lalilu.extensions.PassThroughHelper
 import com.lalilu.extensions.SharedContext
 import com.lalilu.krouter.annotation.Destination
-import com.lalilu.lhome.component.PageMaxWidth
+import com.lalilu.component.PageMaxWidth
 import com.lalilu.lhome.component.SongAlbumInfoCard
 import com.lalilu.lhome.lhome.generated.resources.Res
 import com.lalilu.lhome.lhome.generated.resources.song_detail_screen_title

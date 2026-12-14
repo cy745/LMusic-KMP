@@ -141,8 +141,6 @@ private fun MenuPanel(
     select: (ContextMenuAction) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val surface = if (colors.surface.luminance() > 0.5f) colors.surfaceContainerLowest else colors.surfaceContainerHigh
-    val shape = RoundedCornerShape(6.dp)
     val scroll = rememberScrollState()
     val semantics = if (interactive) {
         Modifier.testTag("app-context-menu")
@@ -151,12 +149,7 @@ private fun MenuPanel(
     }
     Column(
         modifier.widthIn(min = 144.dp, max = 256.dp).width(IntrinsicSize.Max)
-            .graphicsLayer {
-                this.shape = shape
-                shadowElevation = 6.dp.toPx()
-                clip = true
-            }
-            .background(surface).border(1.dp, colors.outlineVariant, shape)
+            .appMenuSurface()
             .then(semantics)
             // Removing the scroll layer during dismissal can leave only the shadow visible.
             .verticalScroll(scroll, enabled = interactive)
@@ -166,11 +159,11 @@ private fun MenuPanel(
             CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
                 Box(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) { request.header() }
             }
-            MenuDivider()
+            AppMenuDivider()
         }
         request.actions.forEachIndexed { index, action ->
             if (action.destructive && index > 0 && !request.actions[index - 1].destructive) {
-                MenuDivider()
+                AppMenuDivider()
             }
             val foreground = if (action.destructive) colors.error else colors.onSurface
             Row(
@@ -190,9 +183,22 @@ private fun MenuPanel(
 }
 
 @Composable
-private fun MenuDivider() {
+fun AppMenuDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
         color = MaterialTheme.colorScheme.outlineVariant,
     )
+}
+
+/** Shared floating surface for context actions, column pickers and drag previews. */
+@Composable
+fun Modifier.appMenuSurface(): Modifier {
+    val colors = MaterialTheme.colorScheme
+    val surface = if (colors.surface.luminance() > 0.5f) colors.surfaceContainerLowest else colors.surfaceContainerHigh
+    val shape = RoundedCornerShape(8.dp)
+    return this.graphicsLayer {
+        this.shape = shape
+        shadowElevation = 6.dp.toPx()
+        clip = true
+    }.background(surface).border(1.dp, colors.outlineVariant, shape)
 }

@@ -17,6 +17,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.window.core.layout.WindowSizeClass
 
+val PageMaxWidth = 1200.dp
+
+/** 只收窄内容，保留两侧的滚动区域以及贴边的滚动条。 */
+@Composable
+fun BoxWithConstraintsScope.centeredPagePadding(
+    top: Dp = 0.dp,
+    bottom: Dp = 0.dp,
+    horizontal: Dp = 0.dp,
+): PaddingValues = with(LocalDensity.current) {
+    // 按像素分配两侧留白，避免奇数余量分别取整后内容宽度反复变化 1px。
+    val extra = (constraints.maxWidth - PageMaxWidth.roundToPx()).coerceAtLeast(0)
+    val start = extra / 2
+    PaddingValues(
+        start = start.toDp() + horizontal,
+        top = top,
+        end = (extra - start).toDp() + horizontal,
+        bottom = bottom,
+    )
+}
+
 /** 从中等宽度到内容上限连续增加留白，避免跨断点时整行平移。 */
 @Composable
 fun adaptiveGridPadding(): Dp {

@@ -12,19 +12,19 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutBoundsHolder
 import androidx.compose.ui.layout.layoutBounds
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import com.lalilu.atLeastMedium
@@ -84,54 +84,24 @@ fun SharedContextScope.CoverTitleHeader(
     val paddingHorizontal by layoutTransition.animateDp(label = "Cover horizontal padding") { wide ->
         if (wide) wideHorizontalPadding else 0.dp
     }
+    val wideCoverWidth = 250.dp
     val adaptiveWidth by layoutTransition.animateDp(label = "Cover width") { wide ->
-        if (wide) 250.dp else WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp
+        if (wide) wideCoverWidth else WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp
     }
     val clipRadius by layoutTransition.animateDp(label = "Cover radius") { wide ->
         if (wide) 12.dp else 0.dp
     }
 
-    val currentTitleContent = rememberUpdatedState(titleContent)
-    val currentSubtitleContent = rememberUpdatedState(subtitleContent)
-    val currentExtraContent = rememberUpdatedState(extraContent)
-    val titleContent = remember {
-        movableContentOf { modifier: Modifier, atColumn: Boolean ->
-            Column(
-                modifier = modifier,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                currentTitleContent.value(
-                    Modifier.padding(top = 8.dp)
-                        .sharedBoundsV2(key = "TITLE")
-                )
-
-                currentSubtitleContent.value(
-                    Modifier.sharedBoundsV2("SUBTITLE")
-                )
-
-                currentExtraContent.value?.invoke(this, Modifier)
-            }
-        }
-    }
-
-    val atLeastMedium = layoutTransition.targetState
-
-    Column(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth()
-                .padding(top = paddingTop)
-                .padding(horizontal = paddingHorizontal),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    Layout(
+        modifier = modifier.fillMaxWidth().clipToBounds(),
+        content = {
             SharedCoverImage(
                 modifier = Modifier
-                    .width(adaptiveWidth)
-                    .aspectRatio(1f)
-                    .then(if (atLeastMedium || visibility == null) Modifier else visibility.coverModifier)
+                    .then(if (layoutTransition.targetState || visibility == null) Modifier else visibility.coverModifier)
                     .sharedElementV2("COVER")
                     .clip(RoundedCornerShape(clipRadius))
                     .border(
-                        width = 1f.dp,
+                        width = 1.dp,
                         color = MaterialTheme.colorScheme.onBackground.copy(0.2f),
                         shape = RoundedCornerShape(clipRadius)
                     ),
@@ -139,22 +109,38 @@ fun SharedContextScope.CoverTitleHeader(
                 contentDescription = null,
                 contentScale = ContentScale.Crop
             )
-            if (atLeastMedium) {
-                titleContent(
-                    Modifier.weight(1f)
-                        .padding(start = 32.dp),
-                    false
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                titleContent(Modifier.padding(top = 8.dp).sharedBoundsV2(key = "TITLE"))
+                subtitleContent(Modifier.sharedBoundsV2("SUBTITLE"))
+                extraContent?.invoke(this, Modifier)
             }
         }
+    ) { (cover, details), constraints ->
+        val wide = layoutTransition.targetState
+        val width = constraints.maxWidth
+        val top = paddingTop.roundToPx()
+        val start = paddingHorizontal.roundToPx()
+        val size = minOf(adaptiveWidth.roundToPx(), width - 2 * start).coerceAtLeast(0)
+        val image = cover.measure(Constraints.fixed(size, size))
 
-        if (!atLeastMedium) {
-            titleContent(
-                Modifier.fillMaxWidth()
-                    .padding(top = 16.dp)
-                    .padding(horizontal = 16.dp),
-                true
-            )
+        // 封面收窄时按最终列宽测量标题，让文字随封面移入，避免逐字换行把歌曲挤出视口。
+        val inset = 16.dp.roundToPx()
+        val gap = 32.dp.roundToPx()
+        val reserved = if (wide) {
+            2 * wideHorizontalPadding.roundToPx() + wideCoverWidth.roundToPx() + gap
+        } else {
+            2 * inset
+        }
+        val text = details.measure(Constraints.fixedWidth((width - reserved).coerceAtLeast(0)))
+        val height = if (wide) maxOf(image.height, text.height) else image.height + inset + text.height
+        layout(width, constraints.constrainHeight(top + height)) {
+            if (wide) {
+                image.placeRelative(start, top + (height - image.height) / 2)
+                text.placeRelative(start + image.width + gap, top + (height - text.height) / 2)
+            } else {
+                image.placeRelative(start, top)
+                text.placeRelative(inset, top + image.height + inset)
+            }
         }
     }
 }
