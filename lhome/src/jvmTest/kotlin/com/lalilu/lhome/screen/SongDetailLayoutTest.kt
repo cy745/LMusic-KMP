@@ -228,4 +228,27 @@ class SongDetailLayoutTest {
             assertTrue(year.top >= lines.bottom)
             assertEquals(84f, onNodeWithText("Short").fetchSemanticsNode().boundsInRoot.height)
         }
+
+    @Test
+    fun unavailableAlbumImageKeepsAnOpaqueSleeveInFrontOfTheRecord() =
+        runDesktopComposeUiTest(width = 360, height = 110) {
+            var sleeve = Color.Unspecified
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f), LocalInspectionMode provides true) {
+                    KoinApplication(application = {}) {
+                        MaterialTheme {
+                            sleeve = MaterialTheme.colorScheme.surfaceContainerHighest
+                            SongAlbumInfoCard(
+                                imageData = "file:///does-not-exist-lmusic.png", title = "Missing",
+                                modifier = Modifier.width(340.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            val pixels = onRoot().captureToImage().toPixelMap()
+            assertEquals(sleeve, pixels[20, 42])
+            assertEquals(sleeve, pixels[66, 42])
+            assertTrue(pixels[79, 42] != sleeve)
+        }
 }

@@ -2,13 +2,16 @@ package com.lalilu.lhome.component
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -24,6 +27,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.lalilu.RemixIcon
 import com.lalilu.component.WrapBox
 import com.lalilu.extensions.SharedContext
 import com.lalilu.extensions.SharedCoverImage
@@ -35,6 +39,7 @@ import com.lalilu.lmedia.domain.model.LAlbum
 import com.lalilu.preview.PreviewPresets
 import com.lalilu.preview.preview
 import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.vectorResource
 
 @Composable
 fun SongAlbumInfoCard(
@@ -103,14 +108,29 @@ fun SongAlbumInfoCard(
                 Box(Modifier.size(width = 76.dp, height = 60.dp)) {
                     AlbumDisc(Modifier.align(Alignment.CenterEnd).size(54.dp))
                     val shape = RoundedCornerShape(8.dp)
-                    SharedCoverImage(
+                    // 封套始终不透明，加载中或失败时也不会透出下层的唱片。
+                    Box(
                         modifier = coverModifier.size(60.dp)
                             .clip(shape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(0.1f), shape),
-                        model = imageData,
-                        contentScale = ContentScale.Crop,
-                        contentDescription = null
-                    )
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = vectorResource(RemixIcon.Media.discLine),
+                            contentDescription = null,
+                            modifier = Modifier.size(26.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        key(imageData) {
+                            SharedCoverImage(
+                                modifier = Modifier.fillMaxSize(),
+                                model = imageData,
+                                contentScale = ContentScale.Crop,
+                                contentDescription = null
+                            )
+                        }
+                    }
                 }
 
                 Column(
