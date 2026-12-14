@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.LayoutBoundsHolder
 import androidx.compose.ui.layout.layoutBounds
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import com.lalilu.atLeastMedium
@@ -54,6 +55,7 @@ fun SharedContextScope.CoverTitleHeader(
     subtitle: String? = null,
     visibility: CoverTitleHeaderVisibility? = null,
     layoutTransition: Transition<Boolean> = rememberCoverLayoutTransition(),
+    wideHorizontalPadding: Dp = 40.dp,
     titleContent: @Composable (Modifier) -> Unit = {
         Text(
             modifier = it,
@@ -80,7 +82,7 @@ fun SharedContextScope.CoverTitleHeader(
         if (wide) statusBar.calculateTopPadding() + 16.dp else 0.dp
     }
     val paddingHorizontal by layoutTransition.animateDp(label = "Cover horizontal padding") { wide ->
-        if (wide) 40.dp else 0.dp
+        if (wide) wideHorizontalPadding else 0.dp
     }
     val adaptiveWidth by layoutTransition.animateDp(label = "Cover width") { wide ->
         if (wide) 250.dp else WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp

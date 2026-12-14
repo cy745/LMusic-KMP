@@ -1,44 +1,62 @@
 package com.lalilu.lhome.screen
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.foundation.layout.*
+import androidx.compose.animation.animateBounds
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.key
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.material3.*
-import com.lalilu.component.scrollbar.ScrollbarBox
-import com.lalilu.RemixIcon
-import com.lalilu.common.ext.requestFor
-import com.lalilu.lplayer.LPlayer
-import org.koin.core.qualifier.named
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.window.core.layout.WindowSizeClass
-import com.lalilu.adaptive
+import com.lalilu.RemixIcon
 import com.lalilu.adaptiveValue
-import com.lalilu.animated
+import com.lalilu.common.ext.requestFor
+import com.lalilu.component.AdaptiveLookaheadScope
+import com.lalilu.component.adaptiveGridPadding
+import com.lalilu.component.scrollbar.ScrollbarBox
 import com.lalilu.extensions.PassThroughHelper
 import com.lalilu.extensions.SharedContext
 import com.lalilu.krouter.annotation.Destination
+import com.lalilu.lhome.component.PageMaxWidth
 import com.lalilu.lhome.component.SongAlbumInfoCard
 import com.lalilu.lhome.lhome.generated.resources.Res
 import com.lalilu.lhome.lhome.generated.resources.song_detail_screen_title
 import com.lalilu.lhome.screen.detail.MetadataInfos
 import com.lalilu.lhome.screen.detail.releaseYear
 import com.lalilu.lhome.viewmodel.SongDetailVM
+import com.lalilu.lmedia.domain.model.LAlbum
+import com.lalilu.lmedia.domain.model.LArtist
+import com.lalilu.lmedia.domain.model.LAudio
+import com.lalilu.lmedia.domain.model.LAudioExtraKeys
+import com.lalilu.lmedia.domain.model.albumArtist
+import com.lalilu.lmedia.domain.model.albumName
+import com.lalilu.lmedia.domain.model.artistName
+import com.lalilu.lmedia.domain.model.artistNames
+import com.lalilu.lmedia.domain.model.libraryAlbumId
+import com.lalilu.lmedia.domain.model.libraryArtistIds
+import com.lalilu.lmedia.domain.model.normalizeLibraryName
+import com.lalilu.lmedia.domain.repository.AudioRepository
+import com.lalilu.lmedia.domain.repository.getAudioByPlaybackId
+import com.lalilu.lmedia.rememberMediaCoverRequest
+import com.lalilu.lplayer.LPlayer
 import com.lalilu.lplayer.action.PlayerAction
+import com.lalilu.lplayer.playback.Playback
+import com.lalilu.lplayer.playback.PlaybackMode
 import com.lalilu.navigation.AppRouter
 import com.lalilu.navigation.Screen
 import com.lalilu.navigation.ScreenAction
@@ -47,32 +65,15 @@ import com.lalilu.navigation.ScreenInfo
 import com.lalilu.navigation.ScreenInfoFactory
 import com.lalilu.navigation.screenCoverFrom
 import com.lalilu.navigation.smartbar.ActionIconButton
-import com.lalilu.lplayer.playback.Playback
-import com.lalilu.lplayer.playback.PlaybackMode
 import com.lalilu.packed.CoverTitleHeader
 import com.lalilu.packed.CoverTitleHeaderVisibility
 import com.lalilu.preview.preview
-import com.lalilu.lmedia.domain.model.LAudio
-import com.lalilu.lmedia.domain.model.LAlbum
-import com.lalilu.lmedia.domain.model.LArtist
-import com.lalilu.lmedia.domain.model.LAudioExtraKeys
-import com.lalilu.lmedia.domain.model.albumArtist
-import com.lalilu.lmedia.domain.model.albumName
-import com.lalilu.lmedia.domain.model.artistNames
-import com.lalilu.lmedia.domain.model.libraryArtistIds
-import com.lalilu.lmedia.domain.model.libraryAlbumId
-import com.lalilu.lmedia.domain.model.normalizeLibraryName
-import com.lalilu.lmedia.domain.model.artistName
-import com.lalilu.lmedia.domain.model.duration
-import com.lalilu.lmedia.domain.model.genre
-import com.lalilu.lmedia.domain.repository.AudioRepository
-import com.lalilu.lmedia.domain.repository.getAudioByPlaybackId
-import com.lalilu.lmedia.rememberMediaCoverRequest
 import com.lalilu.slotContent
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import org.koin.core.qualifier.named
 
 @Serializable
 @Destination("/song/detail")
@@ -191,23 +192,10 @@ fun SongDetailScreenContent(
             }.orEmpty()
         }
     }
-    val coverModel = rememberMediaCoverRequest(song)
-    val coverData = coverModel
-    val songsInfo = remember(song) {
-        val baseInfo = buildMap {
-            song?.extra?.let(::putAll)
-            song?.artistName?.let { put(LAudioExtraKeys.ArtistName, it) }
-            song?.albumName?.let { put(LAudioExtraKeys.AlbumName, it) }
-            song?.albumArtist?.let { put(LAudioExtraKeys.AlbumArtist, it) }
-            song?.genre?.let { put(LAudioExtraKeys.Genre, it) }
-            song?.duration?.takeIf { it > 0L }
-                ?.let { put(LAudioExtraKeys.Duration, it.toString()) }
-        }
-        val withSource = song?.mediaSourceName?.takeIf { it.isNotBlank() }
-            ?.let { baseInfo + ("数据源" to it) }
-            ?: baseInfo
-        withSource.filter { it.value.isNotBlank() }
-    }
+    val coverData = rememberMediaCoverRequest(song)
+    val columns by adaptiveValue(compact = { 1 }, medium = { 2 }, expanded = { 3 })
+    val horizontalPadding = adaptiveGridPadding()
+    val layoutTransition = updateTransition(columns > 1, label = "Song detail layout")
 
     val navigationBar = WindowInsets.navigationBars.asPaddingValues()
     val smartBarHeight = PassThroughHelper.getValue(
@@ -215,8 +203,7 @@ fun SongDetailScreenContent(
         default = { navigationBar.calculateBottomPadding() }
     )
 
-    // A song has a header, its album and one metadata grid. Measuring these sections
-    // together keeps the scrollbar proportional as tall sections leave the viewport.
+    // Keep the scrollbar at the viewport edge even when the page width is capped.
     val scrollState = rememberScrollState()
     val padding = PaddingValues(bottom = smartBarHeight() + 16.dp)
     val headerVisibility = remember { CoverTitleHeaderVisibility() }
@@ -224,9 +211,17 @@ fun SongDetailScreenContent(
         scrollState, Modifier.fillMaxSize().then(headerVisibility.viewportModifier),
         contentPadding = padding, visible = !headerVisibility.compactCoverVisible,
     ) { viewport ->
-        Column(viewport.verticalScroll(scrollState).padding(padding)) {
+        Column(
+            viewport.verticalScroll(scrollState)
+                .padding(padding)
+                .wrapContentWidth(Alignment.CenterHorizontally)
+                .widthIn(max = PageMaxWidth)
+                .fillMaxWidth()
+        ) {
             CoverTitleHeader(
                 visibility = headerVisibility,
+                layoutTransition = layoutTransition,
+                wideHorizontalPadding = horizontalPadding,
                 coverData = coverData,
                 title = song?.title ?: "Unknown",
                 subtitle = song?.subtitle,
@@ -292,45 +287,48 @@ fun SongDetailScreenContent(
                 }
             )
 
-            displayedAlbums.forEach { album ->
-                key(album.id) {
-                    val paddingHorizontal = adaptiveValue(
-                        compact = { 16.dp },
-                        medium = { 40.dp }
-                    ).animated()
-
-                    val adaptiveWidth = adaptiveValue(
-                        compact = { WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp },
-                        medium = { 450.dp }
-                    ).animated()
-
-                    SongAlbumInfoCard(
-                        modifier = Modifier
-                            .width(width = adaptiveWidth.value)
-                            .adaptive(
-                                compact = { fillMaxWidth() },
-                                medium = { this }
-                            )
-                            .padding(top = 24.dp)
-                            .padding(horizontal = paddingHorizontal.value),
-                        album = album,
-                        year = song?.releaseYear(),
-                        trackCount = albumTrackCount,
-                        onClick = { albumSharedMap ->
-
-                            AppRouter.route("/pages/albums/detail")
-                                .with("albumId", album.id)
-                                .with("album", album)
-                                .with("sharedMap", albumSharedMap)
-                                .push()
+            if (displayedAlbums.isNotEmpty()) {
+                AdaptiveLookaheadScope cards@{
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = horizontalPadding)
+                            .padding(top = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        displayedAlbums.forEach { album ->
+                            key(album.id) {
+                                SongAlbumInfoCard(
+                                    modifier = Modifier.animateBounds(
+                                        lookaheadScope = this@cards,
+                                        modifier = Modifier
+                                            .widthIn(max = if (columns == 1) Dp.Unspecified else 340.dp)
+                                            .fillMaxWidth()
+                                    ),
+                                    album = album,
+                                    year = song?.releaseYear(),
+                                    trackCount = albumTrackCount,
+                                    onClick = { albumSharedMap ->
+                                        AppRouter.route("/pages/albums/detail")
+                                            .with("albumId", album.id)
+                                            .with("album", album)
+                                            .with("sharedMap", albumSharedMap)
+                                            .push()
+                                    }
+                                )
+                            }
                         }
-                    )
+                    }
                 }
             }
-            MetadataInfos(
-                modifier = Modifier.fillMaxWidth(),
-                metadata = songsInfo
-            )
+            if (song != null) {
+                MetadataInfos(
+                    modifier = Modifier.fillMaxWidth(),
+                    song = song,
+                    columns = columns,
+                    horizontalPadding = if (columns == 1) 20.dp else horizontalPadding,
+                )
+            }
         }
     }
 }

@@ -16,7 +16,7 @@ import com.lalilu.component.LazyGridContent
 import com.lalilu.extensions.PassThroughHelper
 import com.lalilu.extensions.retrieve
 import com.lalilu.krouter.annotation.Destination
-import com.lalilu.lhome.component.HomeMaxWidth
+import com.lalilu.lhome.component.PageMaxWidth
 import com.lalilu.lhome.extensions.DailyRecommend
 import com.lalilu.lhome.extensions.EntryPanel
 import com.lalilu.lhome.extensions.LatestPanel
@@ -85,7 +85,7 @@ internal fun HomeGrid(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val padding = with(LocalDensity.current) {
             // 按像素分配两侧留白，避免奇数余量分别取整后内容宽度反复变化 1px。
-            val extra = (constraints.maxWidth - HomeMaxWidth.roundToPx()).coerceAtLeast(0)
+            val extra = (constraints.maxWidth - PageMaxWidth.roundToPx()).coerceAtLeast(0)
             val start = extra / 2
             PaddingValues(start = start.toDp(), top = top, end = (extra - start).toDp(), bottom = bottom)
         }

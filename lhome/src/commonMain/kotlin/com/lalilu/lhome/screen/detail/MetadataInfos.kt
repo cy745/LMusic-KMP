@@ -22,125 +22,98 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import com.lalilu.component.AdaptiveLookaheadScope
-import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.lalilu.adaptiveValue
-import com.lalilu.animated
+import com.lalilu.component.AdaptiveLookaheadScope
 import com.lalilu.extensions.LocalToaster
-import com.lalilu.preview.preview
+import com.lalilu.lhome.lhome.generated.resources.*
+import com.lalilu.lmedia.domain.model.LAudio
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
-fun MetadataInfos(
+internal fun MetadataInfos(
     modifier: Modifier,
-    metadata: Map<String, String>
+    song: LAudio,
+    columns: Int,
+    horizontalPadding: Dp,
 ) {
-    val paddingHorizontal = adaptiveValue(
-        compact = { 16.dp },
-        medium = { 40.dp }
-    ).animated()
-
-    val column = adaptiveValue(
-        compact = { 1 },
-        medium = { 2 },
-        expanded = { 3 }
-    )
-
-    val containerPadding = adaptiveValue(
-        compact = { PaddingValues(top = 16.dp) },
-        medium = {
-            PaddingValues(
-                top = 24.dp,
-                start = paddingHorizontal.value,
-                end = paddingHorizontal.value,
-            )
-        }
-    )
-
-    val itemContentPadding = adaptiveValue(
-        compact = { 20.dp },
-        medium = { 16.dp }
-    )
-
-    AdaptiveLookaheadScope lookaheadScope@{
-        Grid(
-            modifier = modifier.fillMaxWidth()
-                .padding(containerPadding.value)
-                .animateBounds(this@lookaheadScope),
-            config = { repeat(column.value) { column(1.fr) } }
+    val groups = remember(song) { song.metadataGroups() }
+    // Take the hit area from the existing gutters so text keeps its alignment and wrap width.
+    val insetX = 10.dp
+    val insetY = if (columns == 1) 4.dp else 8.dp
+    val itemPadding = PaddingValues(horizontal = insetX, vertical = insetY)
+    val rowSpacing = 2.dp
+    val groupSpacing = (if (columns == 3) 40.dp else 32.dp) - insetY * 2
+    AdaptiveLookaheadScope lookahead@{
+        Column(
+            modifier = modifier
+                .padding(horizontal = horizontalPadding - insetX)
+                .padding(top = 24.dp - insetY),
+            verticalArrangement = Arrangement.spacedBy(groupSpacing)
         ) {
-            metadata.forEach { entry ->
-                ColumnItem(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .gridItem(columnSpan = 1)
-                        .animateBounds(this@lookaheadScope),
-                    title = entry.key,
-                    content = entry.value,
-                    contentPadding = PaddingValues(
-                        horizontal = itemContentPadding.value,
-                        vertical = 8.dp
-                    )
-                )
+            groups.forEach { fields ->
+                Column(verticalArrangement = Arrangement.spacedBy(rowSpacing)) {
+                    val (rows, cells) = remember(fields) { fields.partition { it.fullWidth } }
+                    if (cells.isNotEmpty()) {
+                        Grid(
+                            modifier = Modifier.fillMaxWidth().animateBounds(this@lookahead),
+                            config = {
+                                // A long unbroken tag must wrap inside its share of the row.
+                                repeat(columns) { column(minmax(0.dp, 1.fr)) }
+                                columnGap(24.dp - insetX * 2)
+                                rowGap(rowSpacing)
+                            }
+                        ) {
+                            cells.forEach { field ->
+                                MetadataItem(Modifier.fillMaxWidth().animateBounds(this@lookahead), field, itemPadding)
+                            }
+                        }
+                    }
+                    rows.forEach { field ->
+                        MetadataItem(Modifier.fillMaxWidth().animateBounds(this@lookahead), field, itemPadding)
+                    }
+                }
             }
         }
     }
 }
 
+@Suppress("DEPRECATION")
 @Composable
-private fun ColumnItem(
-    modifier: Modifier = Modifier,
-    title: String,
-    content: String,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-) {
-    val clipboard = LocalClipboard.current
+private fun MetadataItem(modifier: Modifier, field: MetadataField, contentPadding: PaddingValues) {
+    val clipboard = LocalClipboardManager.current
     val toast = LocalToaster.current
-
+    val copied = stringResource(Res.string.song_copied)
+    val hint = stringResource(Res.string.song_copy_hint)
     Column(
         modifier = modifier
+            .clip(MaterialTheme.shapes.small)
             .combinedClickable(
                 onLongClick = {
-//                    clipboard.setClipEntry(ClipEntry(""))
-//                    clipboard.setText(buildAnnotatedString { append(content) })
-                    toast?.show("复制成功")
+                    clipboard.setText(AnnotatedString(field.value))
+                    toast?.show(copied)
                 },
-                onClick = {
-                    toast?.show("长按复制元素内容")
-                }
+                onClick = { toast?.show(hint) }
             )
             .padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
-            modifier = Modifier.alpha(0.5f),
-            text = title,
+            text = field.label?.let { stringResource(it) } ?: field.key,
             style = MaterialTheme.typography.labelSmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onBackground
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
         )
         Text(
-            text = content,
+            text = field.value,
             style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Black,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onBackground
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
-}
-
-@Preview
-@Composable
-private fun PreviewColumnItem() = preview {
-    ColumnItem(
-        content = "测试内容",
-        title = "测试标题",
-    )
 }

@@ -5,7 +5,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lalilu.adaptiveValue
 
-internal val HomeMaxWidth = 1200.dp
+internal val PageMaxWidth = 1200.dp
 internal val DailyCardWidth = 250.dp
 internal val LatestCardWidth = 120.dp
 
