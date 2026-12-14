@@ -35,4 +35,7 @@
     <string name="song_path">文件路径</string>
     <string name="song_copy_hint">长按复制元素内容</string>
     <string name="song_copied">复制成功</string>
+    <plurals name="album_track_count">
+        <item quantity="other">%1$d 首</item>
+    </plurals>
 </resources>

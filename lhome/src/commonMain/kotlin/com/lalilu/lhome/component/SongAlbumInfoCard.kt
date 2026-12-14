@@ -1,6 +1,7 @@
 package com.lalilu.lhome.component
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -8,11 +9,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -20,30 +24,37 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.lalilu.component.WrapBox
 import com.lalilu.extensions.SharedContext
+import com.lalilu.extensions.SharedCoverImage
 import com.lalilu.extensions.SharedMap
 import com.lalilu.extensions.rememberSharedMap
-import com.lalilu.extensions.SharedCoverImage
-import com.lalilu.component.WrapBox
+import com.lalilu.lhome.lhome.generated.resources.Res
+import com.lalilu.lhome.lhome.generated.resources.album_track_count
 import com.lalilu.lmedia.domain.model.LAlbum
-import com.lalilu.lmedia.domain.model.LAudio
 import com.lalilu.preview.PreviewPresets
 import com.lalilu.preview.preview
+import org.jetbrains.compose.resources.pluralStringResource
 
 @Composable
 fun SongAlbumInfoCard(
     modifier: Modifier = Modifier,
     album: LAlbum,
+    year: String? = null,
+    trackCount: Int? = null,
     onClick: (SharedMap) -> Unit = {}
 ) = SharedContext(rememberSharedMap(album.id, listOf("COVER"), prefix = "song-album:")) {
-    val imageData = remember(album) { album }
+    val count = trackCount?.takeIf { it > 0 }?.let {
+        pluralStringResource(Res.plurals.album_track_count, it, it)
+    }
 
     SongAlbumInfoCard(
         modifier = modifier,
-        imageData = imageData,
+        imageData = album,
         coverModifier = Modifier.sharedElementV2("COVER"),
         title = album.title,
         subTitle = album.subtitle,
+        details = listOfNotNull(year, count).joinToString("  ·  "),
         onClick = { onClick(sharedMap) }
     )
 }
@@ -55,6 +66,7 @@ fun SongAlbumInfoCard(
     coverModifier: Modifier = Modifier,
     title: String,
     subTitle: String? = null,
+    details: String = "",
     onClick: () -> Unit = {}
 ) {
     Surface(
@@ -78,51 +90,67 @@ fun SongAlbumInfoCard(
                         .data(imageData)
                         .build(),
                     contentScale = ContentScale.Crop,
-                    contentDescription = "Recommend Card Cover Image"
+                    contentDescription = null
                 )
             }
         ) {
             Row(
-                modifier = Modifier
-                    .height(IntrinsicSize.Min)
-                    .padding(8.dp),
+                modifier = Modifier.fillMaxWidth()
+                    .padding(start = 12.dp, top = 12.dp, end = 14.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SharedCoverImage(
-                    modifier = coverModifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.onBackground.copy(0.1f),
-                            shape = RoundedCornerShape(8.dp)
-                        ),
-                    model = imageData,
-                    contentScale = ContentScale.Crop,
-                    contentDescription = "Recommend Card Cover Image"
-                )
+                Box(Modifier.size(width = 76.dp, height = 60.dp)) {
+                    AlbumDisc(Modifier.align(Alignment.CenterEnd).size(54.dp))
+                    val shape = RoundedCornerShape(8.dp)
+                    SharedCoverImage(
+                        modifier = coverModifier.size(60.dp)
+                            .clip(shape)
+                            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(0.1f), shape),
+                        model = imageData,
+                        contentScale = ContentScale.Crop,
+                        contentDescription = null
+                    )
+                }
 
                 Column(
-                    modifier = Modifier.weight(1f)
-                        .fillMaxHeight()
-                        .padding(vertical = 4.dp)
-                        .padding(end = 8.dp),
+                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    subTitle?.takeIf { it.isNotBlank() }?.let { artist ->
+                    Text(text = title, style = MaterialTheme.typography.titleSmall)
+                    if (!subTitle.isNullOrBlank()) {
                         Text(
-                            text = artist,
+                            text = subTitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onBackground.copy(0.5f)
+                            color = MaterialTheme.colorScheme.onSurface.copy(0.7f)
+                        )
+                    }
+                    if (details.isNotBlank()) {
+                        Text(
+                            text = details,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(0.55f)
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+// Only the sleeve participates in the shared cover transition.
+@Composable
+private fun AlbumDisc(modifier: Modifier) {
+    Canvas(modifier) {
+        val vinyl = Color(0xff141518)
+        val reflection = Color(0xff42454a)
+        drawCircle(Brush.sweepGradient(listOf(vinyl, reflection, vinyl, reflection, vinyl)))
+        repeat(5) { index ->
+            drawCircle(
+                color = Color.White.copy(alpha = 0.13f),
+                radius = size.minDimension / 2 - (1 + 3 * index).dp.toPx(),
+                style = Stroke(0.5.dp.toPx())
+            )
         }
     }
 }

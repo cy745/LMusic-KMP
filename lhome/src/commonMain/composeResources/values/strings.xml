@@ -36,4 +36,8 @@
     <string name="song_path">File path</string>
     <string name="song_copy_hint">Long press to copy</string>
     <string name="song_copied">Copied</string>
+    <plurals name="album_track_count">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
 </resources>

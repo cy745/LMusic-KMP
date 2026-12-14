@@ -36,6 +36,7 @@ import com.lalilu.lhome.component.SongAlbumInfoCard
 import com.lalilu.lhome.lhome.generated.resources.Res
 import com.lalilu.lhome.lhome.generated.resources.song_detail_screen_title
 import com.lalilu.lhome.screen.detail.MetadataInfos
+import com.lalilu.lhome.screen.detail.releaseYear
 import com.lalilu.lhome.viewmodel.SongDetailVM
 import com.lalilu.lplayer.action.PlayerAction
 import com.lalilu.navigation.AppRouter
@@ -107,14 +108,16 @@ data class SongDetailScreen(
     @Composable
     override fun Content() {
         val vm = koinViewModel<SongDetailVM>(parameters = { parametersOf(mediaId) })
-        val albumsList by vm.albums.collectAsState(initial = null)
-        val artistsList by vm.artists.collectAsState(initial = null)
+        val albumSummary by vm.albumSummary.collectAsState()
+        val artistsList by vm.artists.collectAsState()
         val song = vm.songState.value ?: song
+        val summary = albumSummary?.takeIf { it.album.id == song?.libraryAlbumId() }
 
         SongDetailScreenContent(
             song = song,
-            albums = albumsList.orEmpty(),
-            artists = artistsList.orEmpty(),
+            albums = listOfNotNull(summary?.album),
+            albumTrackCount = summary?.trackCount,
+            artists = artistsList,
             sharedMap = sharedMap
         )
     }
@@ -166,6 +169,7 @@ fun SongDetailScreenContent(
     albums: List<LAlbum> = emptyList(),
     artists: List<LArtist> = emptyList(),
     sharedMap: Map<String, String> = emptyMap(),
+    albumTrackCount: Int? = null,
 ) = SharedContext(sharedMap = sharedMap) {
     // Navigation already carries the song metadata. Keep the same rows present while
     // repository subscriptions start, instead of inserting them during the transition.
@@ -310,6 +314,8 @@ fun SongDetailScreenContent(
                             .padding(top = 24.dp)
                             .padding(horizontal = paddingHorizontal.value),
                         album = album,
+                        year = song?.releaseYear(),
+                        trackCount = albumTrackCount,
                         onClick = { albumSharedMap ->
 
                             AppRouter.route("/pages/albums/detail")

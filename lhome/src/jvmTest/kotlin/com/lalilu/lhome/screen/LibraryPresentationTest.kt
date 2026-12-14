@@ -133,9 +133,11 @@ class LibraryPresentationTest {
         val albums = mutableStateOf(emptyList<com.lalilu.lmedia.domain.model.LAlbum>())
         val artists = mutableStateOf(emptyList<LArtist>())
         setContent { preview { SongDetailScreenContent(song, albums.value, artists.value) } }
-        onNode(hasText("首帧专辑") and hasContentDescription("Recommend Card Cover Image")).assertIsDisplayed()
+        val albumCard = hasText("首帧专辑") and hasClickAction() and
+            SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick)
+        onNode(albumCard).assertIsDisplayed()
         onNodeWithText("第一歌手").assertHasClickAction()
-        val albumBounds = onNode(hasText("首帧专辑") and hasContentDescription("Recommend Card Cover Image")).fetchSemanticsNode().boundsInRoot
+        val albumBounds = onNode(albumCard).fetchSemanticsNode().boundsInRoot
         val artistBounds = onNodeWithText("第一歌手").fetchSemanticsNode().boundsInRoot
         runOnIdle {
             albums.value = listOf(com.lalilu.lmedia.domain.model.LAlbum(
@@ -144,7 +146,7 @@ class LibraryPresentationTest {
                 LArtist(id = id, title = name, extra = emptyMap())
             }
         }
-        kotlin.test.assertEquals(albumBounds, onNode(hasText("首帧专辑") and hasContentDescription("Recommend Card Cover Image")).fetchSemanticsNode().boundsInRoot)
+        kotlin.test.assertEquals(albumBounds, onNode(albumCard).fetchSemanticsNode().boundsInRoot)
         kotlin.test.assertEquals(artistBounds, onNodeWithText("第一歌手").fetchSemanticsNode().boundsInRoot)
         runOnIdle { albums.value = albums.value.map { it.copy(title = "更新专辑") } }
         onNodeWithText("更新专辑").assertIsDisplayed()
