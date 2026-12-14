@@ -3,13 +3,16 @@ package com.lalilu.lmusic.lmedia.data.database
 import com.lalilu.lmedia.data.entity.LAlbumEntity
 import com.lalilu.lmedia.data.entity.LAudioEntity
 import com.lalilu.lmedia.data.database.relation.CrossRefLAudioXAlbum
+import com.lalilu.lmedia.data.repository.AlbumRepositoryImpl
 import com.lalilu.lmusic.impl.LMusicDatabase
 import com.lalilu.lmusic.impl.requireDatabase
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LMediaLAlbumDaoTest {
@@ -25,6 +28,32 @@ class LMediaLAlbumDaoTest {
         assertNotNull(result)
         assertEquals("依然范特西", result.title)
         assertTrue(result.title.isNotEmpty())
+    }
+
+    @Test
+    fun albumSummaryCountsOnlyExistingSongsLinkedToThisAlbum() = runTest {
+        val repository = AlbumRepositoryImpl(db)
+        val album = LAlbumEntity(id = "summary", title = "Album")
+        val summary = repository.getAlbumSummary(album.id)
+        assertNull(summary.first())
+        albumDao.insert(album)
+        assertEquals(0, summary.first()?.trackCount)
+
+        val first = LAudioEntity(id = "same-id", mediaSourceName = "local")
+        val second = LAudioEntity(id = "same-id", mediaSourceName = "remote")
+        val other = LAudioEntity(id = "other-song", mediaSourceName = "local")
+        db.audioDao().insertAll(listOf(first, second, other))
+        albumDao.insertRelation(listOf(
+            CrossRefLAudioXAlbum(album.id, first.playbackId),
+            CrossRefLAudioXAlbum(album.id, second.playbackId),
+            CrossRefLAudioXAlbum(album.id, "missing-song"),
+            CrossRefLAudioXAlbum("other-album", other.playbackId)
+        ))
+
+        val result = assertNotNull(summary.first())
+        assertEquals(album.title, result.album.title)
+        assertEquals(2, result.trackCount)
+        assertEquals(repository.getAudiosByAlbum(album.id).first().size, result.trackCount)
     }
 
     @Test

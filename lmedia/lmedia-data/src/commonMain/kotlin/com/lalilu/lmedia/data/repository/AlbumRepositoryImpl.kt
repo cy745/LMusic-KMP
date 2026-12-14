@@ -5,6 +5,7 @@ import com.lalilu.lmedia.data.mapper.toDomain
 import com.lalilu.lmedia.domain.model.LAlbum
 import com.lalilu.lmedia.domain.model.LAudio
 import com.lalilu.lmedia.domain.repository.AlbumRepository
+import com.lalilu.lmedia.domain.repository.AlbumSummary
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
@@ -25,6 +26,11 @@ class AlbumRepositoryImpl(
 
     override fun getAlbum(id: String): Flow<LAlbum?> =
         albumDao.getAlbum(id).mapLatest { it?.toDomain() }
+
+    override fun getAlbumSummary(id: String): Flow<AlbumSummary?> =
+        albumDao.getAlbumSummary(id).mapLatest { row ->
+            row?.let { AlbumSummary(it.album.toDomain(), it.trackCount) }
+        }
 
     override fun getAudiosByAlbum(albumId: String): Flow<List<LAudio>> =
         albumDao.getAudiosByAlbum(albumId).mapLatest { list -> list.map { it.toDomain() } }

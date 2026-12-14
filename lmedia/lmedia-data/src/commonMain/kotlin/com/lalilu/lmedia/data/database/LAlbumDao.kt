@@ -10,6 +10,7 @@ import androidx.room3.Update
 import com.lalilu.lmedia.data.entity.LAlbumEntity
 import com.lalilu.lmedia.data.entity.LAudioEntity
 import com.lalilu.lmedia.data.database.relation.CrossRefLAudioXAlbum
+import com.lalilu.lmedia.data.database.relation.QueryLAlbumSummary
 import com.lalilu.lmedia.data.database.relation.QueryLAlbumWithAudios
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +44,17 @@ interface LAlbumDao {
     @Transaction
     @Query("SELECT * FROM l_album WHERE album_id = :id")
     fun getAlbumWithAudios(id: String): Flow<QueryLAlbumWithAudios?>
+
+    // Match getAudiosByAlbum, including only links that still point to a song.
+    @Query("""
+        SELECT l_album.*, (
+            SELECT COUNT(*) FROM cross_ref_audio_x_album AS links
+            JOIN l_audio ON l_audio.song_id = links.song_id
+            WHERE links.album_id = :id
+        ) AS trackCount
+        FROM l_album WHERE album_id = :id
+    """)
+    fun getAlbumSummary(id: String): Flow<QueryLAlbumSummary?>
 
     fun getAlbum(id: String): Flow<LAlbumEntity?> =
         getAlbumWithAudios(id).mapLatest { it?.album }
