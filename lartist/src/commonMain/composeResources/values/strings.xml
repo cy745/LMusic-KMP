@@ -2,5 +2,5 @@
 <resources>
     <string name="artist_screen_title">Artists</string>
     <string name="artist_detail_screen_title">Artist Detail</string>
-    <string name="artist_detail_count">%d songs</string>
+    <string name="artist_detail_count">%1$d songs</string>
 </resources>

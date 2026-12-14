@@ -1,6 +1,5 @@
 package com.lalilu.lartist.component
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -14,9 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
@@ -32,8 +29,11 @@ import coil3.request.crossfade
 import com.lalilu.extensions.SharedContext
 import com.lalilu.extensions.SharedMap
 import com.lalilu.extensions.rememberSharedMap
+import com.lalilu.lartist.lartist.generated.resources.Res
+import com.lalilu.lartist.lartist.generated.resources.artist_detail_count
 import com.lalilu.lmedia.domain.model.LArtist
-import com.lalilu.lmedia.domain.model.LAudio
+import com.lalilu.lmedia.domain.model.nameRangeInCredit
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun artistSubtitle(artist: LArtist): androidx.compose.ui.text.AnnotatedString? {
@@ -43,9 +43,8 @@ internal fun artistSubtitle(artist: LArtist): androidx.compose.ui.text.Annotated
     return remember(subtitle, title, color) {
         buildAnnotatedString {
             append(subtitle)
-            val index = subtitle.indexOf(title)
-            if (index >= 0 && title.isNotEmpty()) {
-                addStyle(SpanStyle(color = color), index, index + title.length)
+            artist.nameRangeInCredit()?.let { range ->
+                addStyle(SpanStyle(color = color), range.first, range.last + 1)
             }
         }
     }
@@ -68,18 +67,14 @@ fun ArtistCard(
     val interactionSource = remember { MutableInteractionSource() }
     val title = artist.title
     val context = LocalPlatformContext.current
-    val bgColor = animateColorAsState(
-        targetValue = if (false) MaterialTheme.colorScheme.onBackground.copy(0.3f)
-        else Color.Transparent, label = ""
-    )
 
     Row(
         modifier = modifier
             .clickable(
                 interactionSource = interactionSource,
+                role = Role.Button,
                 onClick = { onClick(sharedMap) }
             )
-            .drawBehind { drawRect(bgColor.value) }
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .wrapContentHeight()
@@ -143,11 +138,6 @@ fun ArtistCard(
                         color = borderColor,
                         shape = RoundedCornerShape(8.dp)
                     )
-                    .clickable(
-                        interactionSource = interactionSource,
-                        role = Role.Button,
-                        onClick = { onClick(sharedMap) }
-                    )
             ) {
                 val textColor = MaterialTheme.colorScheme.background
 
@@ -175,7 +165,7 @@ fun ArtistCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = remember(artist) { "歌曲" },
+                    text = stringResource(Res.string.artist_detail_count, artist.trackCount),
                     maxLines = 1,
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onBackground,
