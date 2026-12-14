@@ -128,6 +128,7 @@ fun <T> LazyVerticalWaterfall(
     spacing: Dp = 0.dp,
     estimateItemHeight: (Dp) -> Dp = { it },
     contentType: (T) -> Any? = { null },
+    animatePlacement: Boolean = true,
     header: (@Composable () -> Unit)? = null,
     emptyContent: @Composable () -> Unit = {},
     itemContent: @Composable (T) -> Unit,
@@ -301,7 +302,7 @@ fun <T> LazyVerticalWaterfall(
                         val motion = layoutItems.visible.getOrPut(position.key) { ItemMotion() }
                         val viewportY = position.y - state.value
                         val target = Offset(position.x.toFloat(), viewportY.toFloat())
-                        val offset = motion.placement.offsetFor(lanes, target, scope)
+                        val offset = motion.placement.offsetFor(lanes, target, scope, animatePlacement)
                         val x = position.x + offset.x.roundToInt()
                         val y = position.y + offset.y.roundToInt()
                         motion.last = position.copy(x = x, y = y)

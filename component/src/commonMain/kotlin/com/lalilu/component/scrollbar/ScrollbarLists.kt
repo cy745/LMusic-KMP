@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridDefaults
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -61,6 +63,8 @@ fun ScrollbarLazyVerticalGrid(
     ScrollbarBox(state, modifier, contentPadding, visible = scrollbarVisible, enabled = userScrollEnabled, reverseLayout = reverseLayout) { viewport ->
         LazyVerticalGrid(
             columns = columns, modifier = viewport, state = state, contentPadding = contentPadding,
+            // 预取窗口按行号缓存。换列时只重置预取范围，避免沿用旧行号加载大量屏外项。
+            cacheWindow = key(columns) { LazyGridDefaults.cacheWindow(state) },
             reverseLayout = reverseLayout, verticalArrangement = verticalArrangement,
             horizontalArrangement = horizontalArrangement, userScrollEnabled = userScrollEnabled,
             overscrollEffect = overscrollEffect, content = content,

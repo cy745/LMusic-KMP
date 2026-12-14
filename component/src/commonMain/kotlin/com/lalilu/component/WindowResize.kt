@@ -5,11 +5,26 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 
 /** Set by desktop hosts that handle interactive edge resizing. */
 val LocalWindowResizeInProgress = staticCompositionLocalOf<MutableState<Boolean>?> { null }
+
+@Composable
+fun rememberGridPlacementEnabled(width: Int): Boolean {
+    // 最大化或侧栏变化也能触发换列，此时没有窗口拖拽信号。
+    var previousWidth by remember { mutableIntStateOf(width) }
+    if (LocalWindowResizeInProgress.current?.value == true) return false
+    if (width == previousWidth) return true
+    SideEffect { previousWidth = width }
+    return false
+}
 
 @Composable
 fun LazyItemScope.animateDetailItem(coverLayout: Transition<Boolean>): Modifier =

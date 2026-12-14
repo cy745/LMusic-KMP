@@ -18,11 +18,17 @@ internal class WaterfallPlacement {
     private var translation by mutableStateOf(Offset.Zero)
     private var animation: Job? = null
 
-    fun offsetFor(lanes: WaterfallLanes, target: Offset, scope: CoroutineScope): Offset {
+    fun offsetFor(lanes: WaterfallLanes, target: Offset, scope: CoroutineScope, animatePlacement: Boolean): Offset {
         val moved = previousLanes != null && previousLanes !== lanes
         val previous = previousTarget
         previousLanes = lanes
         previousTarget = target
+        if (!animatePlacement) {
+            animation?.cancel()
+            animation = null
+            translation = Offset.Zero
+            return Offset.Zero
+        }
         if (!moved) return translation
 
         val displacement = translation + previous - target
