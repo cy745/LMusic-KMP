@@ -30,7 +30,8 @@ class SourceRecoveryUiTest {
             }
         }
         onNodeWithTag("song").assertIsNotEnabled().performTouchInput { click(); longClick() }
-        onNodeWithContentDescription("Song Card Image", useUnmergedTree = true)
+        // The clickable cover remains present even when no image has finished loading.
+        onNode(hasAnyAncestor(hasTestTag("song")) and hasClickAction(), useUnmergedTree = true)
             .assertIsNotEnabled().performTouchInput { click(); longClick() }
         assertEquals(0, actions)
     }
