@@ -163,14 +163,13 @@ data class AlbumDetailScreen(
         com.lalilu.component.LibraryQueryContent(vm.songs, searching = state.searchKeyWord.isNotBlank()) {
             AlbumDetailScreenContent(
                 songs = songs,
+                sorter = vm.sorter,
                 searchKeyword = state.searchKeyWord,
                 onClearSearch = { vm.intent(AlbumDetailAction.SearchFor("")) },
                 album = album,
                 sharedMap = sharedMap,
-                keys = { vm.recorder.list().filterNotNull() },
-                recorder = { vm.recorder },
                 eventFlow = vm.eventFlow(),
-                selector = { vm.selector },
+                selector = vm.selector,
                 onClickGroup = { vm.intent(AlbumDetailAction.ToggleJumperDialog) },
                 onClickAddToPlaylist = {
                     album?.let { a ->

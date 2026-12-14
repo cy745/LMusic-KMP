@@ -23,7 +23,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lalilu.extensions.SharedCoverImage
@@ -37,10 +36,27 @@ import com.lalilu.lmedia.domain.model.LArtist
 import com.lalilu.lmedia.domain.model.LAudio
 
 @Composable
+internal fun artistSubtitle(artist: LArtist): androidx.compose.ui.text.AnnotatedString? {
+    val subtitle = artist.subtitle.takeIf { it.isNotBlank() } ?: return null
+    val title = artist.title
+    val color = MaterialTheme.colorScheme.primary
+    return remember(subtitle, title, color) {
+        buildAnnotatedString {
+            append(subtitle)
+            val index = subtitle.indexOf(title)
+            if (index >= 0 && title.isNotEmpty()) {
+                addStyle(SpanStyle(color = color), index, index + title.length)
+            }
+        }
+    }
+}
+
+@Composable
 fun ArtistCard(
     modifier: Modifier = Modifier,
     artist: LArtist,
     sharedMapPrefix: String = "",
+    contentPadding: PaddingValues = PaddingValues(start = 20.dp, end = 10.dp),
     onClick: (SharedMap) -> Unit = {}
 ) = SharedContext(
     sharedMap = rememberSharedMap(
@@ -51,9 +67,7 @@ fun ArtistCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val title = artist.title
-    val subTitle = artist.subtitle
     val context = LocalPlatformContext.current
-    val primaryColor = MaterialTheme.colorScheme.primary
     val bgColor = animateColorAsState(
         targetValue = if (false) MaterialTheme.colorScheme.onBackground.copy(0.3f)
         else Color.Transparent, label = ""
@@ -69,7 +83,7 @@ fun ArtistCard(
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .wrapContentHeight()
-            .padding(start = 20.dp, end = 10.dp),
+            .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(20.dp)
     ) {
@@ -96,15 +110,7 @@ fun ArtistCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            subTitle.takeIf { it.isNotBlank() }?.let { subtitle ->
-                val annotatedSubtitle = remember(subtitle, title, primaryColor) {
-                    buildAnnotatedString {
-                        append(subtitle.substringBefore(title))
-                        withStyle(SpanStyle(color = primaryColor)) { append(title) }
-                        append(subtitle.substringAfter(title))
-                    }
-                }
-
+            artistSubtitle(artist)?.let { annotatedSubtitle ->
                 Text(
                     modifier = Modifier.sharedBoundsV2("SUBTITLE"),
                     maxLines = 1,

@@ -9,7 +9,6 @@ import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import com.lalilu.MviWithIntent
 import com.lalilu.common.ext.requestFor
-import com.lalilu.extensions.ItemRecorder
 import com.lalilu.extensions.ItemSelector
 import com.lalilu.extensions.toState
 import com.lalilu.lmedia.domain.repository.AlbumRepository
@@ -89,13 +88,17 @@ class AlbumDetailVM(
     }
 
     val selector = ItemSelector<LAudio>()
-    val recorder = ItemRecorder()
     val sorter = SortManager(
         prefix = "album_detail_",
         supportedActions = requestFor<SortAction>(
             "sort_rule_normal",
             "sort_rule_album",
             "sort_rule_title",
+            "sort_rule_album_name",
+            "sort_rule_artist_name",
+            "sort_rule_format",
+            "sort_rule_year",
+            "sort_rule_bitrate",
             "sort_rule_add_time",
             "sort_rule_duration",
             "sort_rule_shuffle",

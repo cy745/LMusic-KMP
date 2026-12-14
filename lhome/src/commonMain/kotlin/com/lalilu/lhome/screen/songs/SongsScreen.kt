@@ -1,18 +1,11 @@
 package com.lalilu.lhome.screen.songs
 
+import com.lalilu.lmedia.sortable.SortManager
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import com.lalilu.component.scrollbar.ScrollbarLazyColumn
 import com.lalilu.RemixIcon
 import com.lalilu.common.ext.requestFor
 import com.lalilu.extensions.*
@@ -21,27 +14,25 @@ import com.lalilu.lhome.viewmodel.SongsAction
 import com.lalilu.lhome.viewmodel.SongsEvent
 import com.lalilu.lhome.viewmodel.SongsState
 import com.lalilu.lhome.viewmodel.SongsVM
-import com.lalilu.lmedia.component.AudioItemCard
-import com.lalilu.lmedia.isAudioPlayable
+import com.lalilu.lmedia.component.SongGrid
 import com.lalilu.lmedia.dialog.GroupIdJumperDialog
 import com.lalilu.lmedia.dialog.SortPanelDialog
 import com.lalilu.lmedia.domain.model.LAudio
-import com.lalilu.lmedia.domain.repository.AudioRepository
 import com.lalilu.lmedia.sortable.GroupId
 import com.lalilu.lmedia.sortable.SortResult
 import com.lalilu.lplayer.action.PlayerAction
+import com.lalilu.lplayer.component.currentPlaybackId
 import com.lalilu.navigation.*
 import com.lalilu.navigation.smartbar.CancellableInputerBarPanel
 import com.lalilu.navigation.smartbar.CancellableScreenBarPanel
 import com.lalilu.navigation.smartbar.NavigatorHeader
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.core.qualifier.named
-import kotlin.time.Duration.Companion.milliseconds
 
 @Destination("/pages/songs")
 data class SongsScreen(
@@ -127,7 +118,6 @@ data class SongsScreen(
     @Composable
     override fun Content() {
         val vm = vm()
-        val audioRepo = org.koin.compose.koinInject<AudioRepository>()
         val songs by vm.songs
         val state by vm.state
         val sortSelection = vm.sorter.selection.collectAsState()
@@ -185,12 +175,11 @@ data class SongsScreen(
 
         com.lalilu.component.LibraryQueryContent(vm.songs, searching = state.searchKeyWord.isNotBlank()) {
             SongsScreenContent(
-                audioRepo = audioRepo,
-                recorder = { vm.recorder },
-                selector = { vm.selector },
-                state = { state },
-                songs = { songs },
-                eventFlow = { vm.eventFlow() },
+                selector = vm.selector,
+                state = state,
+                songs = songs,
+                sorter = vm.sorter,
+                eventFlow = vm.eventFlow(),
                 onClickGroup = { vm.intent(SongsAction.ToggleJumperDialog) },
                 onClearSearch = { vm.intent(SongsAction.SearchFor("")) }
             )
@@ -199,150 +188,60 @@ data class SongsScreen(
 }
 
 @Composable
-fun SongsScreenContent(
-    audioRepo: AudioRepository,
-    state: () -> SongsState,
-    songs: () -> SortResult<LAudio>,
-    recorder: () -> ItemRecorder,
-    selector: () -> ItemSelector<LAudio>,
-    eventFlow: () -> Flow<SongsEvent> = { emptyFlow() },
-    keys: () -> Collection<Any> = { emptyList() },
-    onClickGroup: (GroupId) -> Unit = {},
-    onClearSearch: () -> Unit = {},
+private fun SongsScreenContent(
+    state: SongsState,
+    songs: SortResult<LAudio>,
+    sorter: SortManager? = null,
+    selector: ItemSelector<LAudio>,
+    eventFlow: Flow<SongsEvent>,
+    onClickGroup: (GroupId) -> Unit,
+    onClearSearch: () -> Unit,
 ) {
-    val songs: SortResult<LAudio> = songs()
-    val state: SongsState = state()
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-
-    val statusBar = WindowInsets.statusBars
-    val statusBarPadding = statusBar.asPaddingValues()
-    val navigationBar = WindowInsets.navigationBars.asPaddingValues()
-    val smartBarHeight = PassThroughHelper.getValue(
-        key = "SmartBarHeight",
-        default = { navigationBar.calculateBottomPadding() }
+    val statusBar = WindowInsets.statusBars.asPaddingValues()
+    SongGrid(
+        playingId = currentPlaybackId(),
+        songs = songs,
+        sorter = sorter,
+        selector = selector,
+        scrollRequests = remember(eventFlow) {
+            eventFlow.filterIsInstance<SongsEvent.ScrollToItem>().map { it.key }
+        },
+        onClickGroup = onClickGroup,
+        onPlay = { item ->
+            scope.launch {
+                PlayerAction.UpdateList(
+                    ids = songs.itemList.map { it.playbackId },
+                    id = item.playbackId,
+                    start = true
+                ).action()
+            }
+        },
+        header = {
+            NavigatorHeader(
+                modifier = Modifier.fillMaxWidth(),
+                paddingValues = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = statusBar.calculateTopPadding() + 16.dp,
+                    bottom = 12.dp,
+                ),
+                title = "歌曲",
+                subTitle = if (state.searchKeyWord.isBlank()) {
+                    "共 ${songs.itemList.size} 首歌曲"
+                } else {
+                    "搜索: ${state.searchKeyWord} (${songs.itemList.size} 首)"
+                }
+            )
+        },
+        emptyContent = {
+            SongsEmptyState(
+                searching = state.searchKeyWord.isNotBlank(),
+                onClearSearch = onClearSearch,
+                onAddSource = { AppRouter.route("/media_source").jump() },
+            )
+        },
     )
-
-    val listState: LazyListState = rememberLazyListState()
-//    val favouriteIds = state("favourite_ids", emptyList<String>())
-    val scroller = rememberLazyListAnimateScroller(
-        listState = listState,
-        keys = keys
-    )
-
-    LaunchedEffect(Unit) {
-        eventFlow().collectLatest { event ->
-            when (event) {
-                is SongsEvent.ScrollToItem -> {
-                    scroller.animateTo(
-                        key = event.key,
-                        isStickyHeader = { it.contentType == "group" },
-                        offset = { item ->
-                            // 若是 sticky header，则滚动到顶部
-                            if (item.contentType == "group") {
-                                return@animateTo -statusBar.getTop(density)
-                            }
-
-                            val closestStickyHeaderSize = listState.layoutInfo.visibleItemsInfo
-                                .lastOrNull { it.index < item.index && it.contentType == "group" }
-                                ?.size ?: 0
-
-                            -(statusBar.getTop(density) + closestStickyHeaderSize)
-                        }
-                    )
-                }
-
-                else -> {}
-            }
-        }
-    }
-
-
-    ScrollbarLazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            top = statusBarPadding.calculateTopPadding() + 16.dp,
-            bottom = smartBarHeight() + 16.dp
-        )
-    ) {
-        startRecord(recorder()) {
-            item(key = "header") {
-                NavigatorHeader(
-                    modifier = Modifier.fillMaxWidth(),
-                    title = "歌曲",
-                    subTitle = if (state.searchKeyWord.isBlank()) {
-                        "共 ${songs.itemList.size} 首歌曲"
-                    } else {
-                        "搜索: ${state.searchKeyWord} (${songs.itemList.size} 首)"
-                    }
-                )
-            }
-
-            if (songs.itemList.isEmpty()) {
-                item(key = "empty") {
-                    SongsEmptyState(
-                        searching = state.searchKeyWord.isNotBlank(),
-                        onClearSearch = onClearSearch,
-                        onAddSource = { AppRouter.route("/media_source").jump() },
-                    )
-                }
-            }
-
-            songs.draw {
-                groupId?.let { groupId ->
-                    stickyHeader(
-                        key = groupId,
-                        contentType = "group"
-                    ) {
-                        SongsScreenStickyHeader(
-                            listState = listState,
-                            group = groupId,
-                            minOffset = { statusBar.getTop(density) },
-                            onClickGroup = onClickGroup
-                        )
-                    }
-                }
-
-                itemsIndexed(
-                    items = items,
-                    key = { index, item -> item.playbackId },
-                    contentType = { index, item -> item::class }
-                ) { index, item ->
-                    val extra = extras.getOrNull(index)
-
-                    AudioItemCard(
-                        id = item.playbackId,
-                        title = item.title,
-                        subtitle = item.subtitle,
-                        imageData = item,
-                        enabled = isAudioPlayable(item),
-                        isSelecting = { selector().isSelecting.value },
-                        isSelected = { selector().isSelected(item) },
-                        onEnterSelect = { selector().onSelect(item) },
-                        onSelect = { selector().onSelect(item) },
-                        onPlay = {
-                            scope.launch {
-                                PlayerAction.UpdateList(
-                                    ids = songs.itemList.map { it.playbackId },
-                                    id = item.playbackId,
-                                    start = true
-                                ).action()
-                            }
-                        },
-                        onNavigateToDetail = { sharedMap ->
-                            AppRouter.route("/song/detail")
-                                .with("mediaId", item.playbackId)
-                                .with("song", item)
-                                .with("sharedMap", sharedMap)
-                                .jump()
-                        },
-                        modifier = Modifier.animateItem()
-                            .padding(vertical = 0.5f.dp)
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable
