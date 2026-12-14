@@ -19,4 +19,21 @@
     <string name="app_name">LMusic</string>
     <string name="home_screen_title">Home</string>
     <string name="song_detail_screen_title">Song Detail</string>
+    <string name="song_artist">Artist</string>
+    <string name="song_album">Album</string>
+    <string name="song_album_artist">Album artist</string>
+    <string name="song_composer">Composer</string>
+    <string name="song_genre">Genre</string>
+    <string name="song_duration">Duration</string>
+    <string name="song_lyricist">Lyricist</string>
+    <string name="song_track">Track</string>
+    <string name="song_disc">Disc</string>
+    <string name="song_date">Release date</string>
+    <string name="song_comment">Comment</string>
+    <string name="song_source">Source</string>
+    <string name="song_added">Date added</string>
+    <string name="song_modified">Last modified</string>
+    <string name="song_path">File path</string>
+    <string name="song_copy_hint">Long press to copy</string>
+    <string name="song_copied">Copied</string>
 </resources>
