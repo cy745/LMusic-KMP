@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -27,11 +30,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lalilu.RemixIcon
 import com.lalilu.extensions.SharedCoverImage
 import com.lalilu.extensions.SharedContext
 import com.lalilu.extensions.SharedMap
 import com.lalilu.extensions.rememberSharedMap
 import com.lalilu.lmedia.domain.model.LAlbum
+import org.jetbrains.compose.resources.vectorResource
 
 @Composable
 fun AlbumCard(
@@ -134,7 +139,7 @@ fun AlbumCoverCard(
     modifier: Modifier = Modifier,
     elevation: Dp = 1.dp,
     imageData: () -> Any?,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     shape: Shape = RoundedCornerShape(8.dp),
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() }
 ) {
@@ -155,16 +160,26 @@ fun AlbumCoverCard(
             .aspectRatio(1f)
             .clip(shape)
             .border(width = 1.dp, color = borderColor, shape = shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick
+            .then(
+                if (onClick == null) Modifier else Modifier.clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick
+                )
             )
             .alpha(pressedAlpha)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+        contentAlignment = Alignment.Center,
     ) {
+        Icon(
+            imageVector = vectorResource(RemixIcon.Media.discLine),
+            contentDescription = null,
+            modifier = Modifier.size(40.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         SharedCoverImage(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.matchParentSize(),
             model = imageData(),
             contentScale = ContentScale.Crop,
             contentDescription = "Album Cover"
@@ -174,7 +189,7 @@ fun AlbumCoverCard(
         if (isPressed) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .matchParentSize()
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.06f))
             )
         }
