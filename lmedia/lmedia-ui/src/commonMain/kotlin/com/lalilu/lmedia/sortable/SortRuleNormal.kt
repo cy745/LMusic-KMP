@@ -19,8 +19,10 @@ package com.lalilu.lmedia.sortable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.intl.Locale
 import com.lalilu.common.ext.PlatformCollator
+import com.lalilu.lmedia.component.addedDay
+import com.lalilu.lmedia.component.addedMillisOrNull
 import com.lalilu.lmedia.lmedia_core.generated.resources.*
-import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.core.annotation.Named
@@ -41,17 +43,11 @@ class SortRuleNormal : SortAction {
     )
 }
 
-@OptIn(ExperimentalTime::class, DelicateCoroutinesApi::class)
+@OptIn(ExperimentalTime::class)
 @Named("sort_rule_add_time")
 @Single(binds = [SortAction::class])
 class AddTime : SortAction {
     override fun key(): String = "sort_rule_add_time"
-
-    private var timeStrJustNow: String? = null
-    private var timeStrMinutesAgo: String? = null
-    private var timeStrHoursAgo: String? = null
-    private var timeStrExactDay: String? = null
-
 
     @Composable
     override fun getActionInfo(): ActionInfo = ActionInfo(
@@ -63,44 +59,32 @@ class AddTime : SortAction {
         items: List<T>,
         config: SortConfig
     ): SortResult<T> {
-        if (timeStrJustNow == null) {
-            timeStrJustNow = getString(Res.string.group_identity_time_just_now)
-        }
-        if (timeStrMinutesAgo == null) {
-            timeStrMinutesAgo = getString(Res.string.group_identity_time_minutes_ago)
-        }
-        if (timeStrHoursAgo == null) {
-            timeStrHoursAgo = getString(Res.string.group_identity_time_hours_ago)
-        }
-        if (timeStrExactDay == null) {
-            timeStrExactDay = getString(Res.string.group_identity_time_exact_day_pattern)
-        }
-
+        val timeStrJustNow = getString(Res.string.group_identity_time_just_now)
+        val timeStrMinutesAgo = getString(Res.string.group_identity_time_minutes_ago)
+        val timeStrHoursAgo = getString(Res.string.group_identity_time_hours_ago)
         val now = Clock.System.now().toEpochMilliseconds()
+        val zone = TimeZone.currentSystemDefault()
+        val order = if (config.reverse) naturalOrder<Long>() else reverseOrder<Long>()
+        val sorted = items.map { item ->
+            val time = (item as? Sortable ?: item!!.toFallbackSortable())
+                .getValueBy<Long>(Sortable.COMPARE_KEY_CREATE_TIME)
+            item to time?.addedMillisOrNull()
+        }.sortedWith(compareBy(nullsLast(order)) { it.second })
 
-        val sorted = items
-            .sortedByDescending { ((it as? Sortable ?: it!!.toFallbackSortable()).getValueBy(Sortable.COMPARE_KEY_CREATE_TIME) ?: -1L) }
-            .let { if (config.reverse) it.asReversed() else it }
-
-        val grouped = sorted
-            .groupBy { item ->
-                val time = ((item as? Sortable ?: item!!.toFallbackSortable()).getValueBy(Sortable.COMPARE_KEY_CREATE_TIME) ?: -1L) * 1000
-                when {
-                    now - time < 300000 -> timeStrJustNow
-                    now - time < 3600000 -> timeStrMinutesAgo?.replace("%d", "${(now - time) / 60000}")
-                    now - time < 86400000 -> timeStrHoursAgo?.replace("%d", "${(now - time) / 3600000}")
-                    else -> timeStrExactDay?.let {
-                        it // TODO TimeUtils.millis2String(time, it)
-                    }
-                }
+        fun label(time: Long?): String {
+            if (time == null) return "—"
+            val elapsed = now - time
+            return when {
+                elapsed < 0 -> time.addedDay(zone)
+                elapsed < 300_000 -> timeStrJustNow
+                elapsed < 3_600_000 -> timeStrMinutesAgo.replace("%d", (elapsed / 60_000).toString())
+                elapsed < 86_400_000 -> timeStrHoursAgo.replace("%d", (elapsed / 3_600_000).toString())
+                else -> time.addedDay(zone)
             }
+        }
 
-        return SortResult(grouped.map { map ->
-            SortedGroup(
-                groupId = GroupId.Time(map.key ?: "#"),
-                items = map.value
-            )
-        })
+        val grouped = sorted.groupBy({ label(it.second) }, { it.first })
+        return SortResult(grouped.map { (day, songs) -> SortedGroup(GroupId.Time(day), songs) })
     }
 }
 
@@ -109,7 +93,6 @@ class AddTime : SortAction {
 class Title : SortAction {
     override fun key(): String = "sort_rule_title"
     private val collator by lazy { PlatformCollator(localeTag = Locale.current.toLanguageTag()) }
-    private val pinyinTransformMap = mutableMapOf<String, String>()
 
     @Composable
     override fun getActionInfo(): ActionInfo = ActionInfo(
@@ -121,45 +104,19 @@ class Title : SortAction {
         items: List<T>,
         config: SortConfig
     ): SortResult<T> {
-        val sorted = items.sortedWith { a, b ->
-            var aText = (a as? Sortable ?: a!!.toFallbackSortable()).getValueBy<String>(Sortable.COMPARE_KEY_TITLE) ?: return@sortedWith 0
-            var bText = (b as? Sortable ?: b!!.toFallbackSortable()).getValueBy<String>(Sortable.COMPARE_KEY_TITLE) ?: return@sortedWith 0
-
-            if (aText.firstOrNull()?.category == CharCategory.OTHER_LETTER) {
-//                aText = pinyinTransformMap.getOrPut(aText) {
-//                    runCatching { PinyinUtils.getPinyinFirstLetter(aText.take(1)).uppercase() }
-//                        .getOrNull()
-//                        ?: aText
-//                }
-            }
-
-            if (bText.firstOrNull()?.category == CharCategory.OTHER_LETTER) {
-//                bText = pinyinTransformMap.getOrPut(bText) {
-//                    runCatching { PinyinUtils.getPinyinFirstLetter(bText.take(1)).uppercase() }
-//                        .getOrNull()
-//                        ?: bText
-//                }
-            }
-
-            collator.compare(aText, bText)
-        }.let { if (config.reverse) it.asReversed() else it }
-
-        val grouped = sorted.groupBy {
-            val text = (it as? Sortable ?: it!!.toFallbackSortable()).getValueBy<String>(Sortable.COMPARE_KEY_TITLE)
-            val firstLetter = text?.firstOrNull()
-            if (firstLetter?.category == CharCategory.OTHER_LETTER) {
-                pinyinTransformMap[text] ?: ""
-            } else {
-                firstLetter?.uppercase() ?: ""
-            }
+        val sorted = items.map { item ->
+            val title = (item as? Sortable ?: item!!.toFallbackSortable())
+                .getValueBy<String>(Sortable.COMPARE_KEY_TITLE).orEmpty().trimStart()
+            item to title
+        }.sortedWith { (_, a), (_, b) ->
+            if (config.reverse) collator.compare(b, a) else collator.compare(a, b)
         }
 
-        return SortResult(grouped.map { map ->
-            SortedGroup(
-                groupId = GroupId.FirstLetter(map.key),
-                items = map.value,
-            )
-        })
+        val grouped = sorted.groupBy(
+            keySelector = { (_, title) -> title.firstOrNull()?.takeUnless { it.isSurrogate() }?.uppercase() ?: "#" },
+            valueTransform = { it.first }
+        )
+        return SortResult(grouped.map { (initial, songs) -> SortedGroup(GroupId.FirstLetter(initial), songs) })
     }
 }
 
@@ -178,9 +135,10 @@ class Duration : SortAction {
         items: List<T>,
         config: SortConfig
     ): SortResult<T> {
-        val sorted = items
-            .sortedByDescending { (it as? Sortable ?: it!!.toFallbackSortable()).getValueBy(Sortable.COMPARE_KEY_DURATION) ?: -1L }
-            .let { if (config.reverse) it.asReversed() else it }
+        val comparator = compareByDescending<T> {
+            (it as? Sortable ?: it!!.toFallbackSortable()).getValueBy<Long>(Sortable.COMPARE_KEY_DURATION) ?: -1L
+        }
+        val sorted = items.sortedWith(if (config.reverse) comparator.reversed() else comparator)
 
         return SortResult.flat(sorted)
     }
@@ -253,22 +211,24 @@ class Album : SortAction {
     ): SortResult<T> {
         val grouped = items.groupBy {
             (it as? Sortable ?: it!!.toFallbackSortable()).getValueBy<String>(Sortable.COMPARE_KEY_DISK_NUMBER)
-                ?.toIntOrNull()
+                ?.substringBefore('/')?.trim()?.toIntOrNull()
                 ?: -1
         }
 
-        return SortResult(grouped.map { map ->
-            val list = map.value.sortedBy {
+        val discs = grouped.entries.sortedBy { it.key }
+        return SortResult((if (config.reverse) discs.asReversed() else discs).map { map ->
+            val track = compareBy<T> {
                 (it as? Sortable ?: it!!.toFallbackSortable()).getValueBy<String>(Sortable.COMPARE_KEY_TRACK_NUMBER)
-                    ?.toIntOrNull()
+                    ?.substringBefore('/')?.trim()?.toIntOrNull()
                     ?: 0
-            }.let { if (config.reverse) it.asReversed() else it }
+            }
+            val list = map.value.sortedWith(if (config.reverse) track.reversed() else track)
 
             val extras: List<ItemExtraData> = list
                 .takeIf { !config.hideItemExtra }
                 ?.map {
                     val trackNum = (it as? Sortable ?: it!!.toFallbackSortable()).getValueBy<String>(Sortable.COMPARE_KEY_TRACK_NUMBER)
-                        ?.toIntOrNull()
+                        ?.substringBefore('/')?.trim()?.toIntOrNull()
                         ?: 0
                     ItemExtraData.TrackNumber(trackNum)
                 } ?: emptyList()
