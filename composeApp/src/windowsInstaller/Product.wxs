@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <!-- Separate upgrade family. Never schedule removal of a legacy jpackage product. -->
+  <Product Id="*" Name="LMusic" Language="1033" Version="$(var.Version)"
+           Manufacturer="Lalilu" UpgradeCode="D393693D-932A-368F-8F60-496253A4A739">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64"/>
+    <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="A newer version of LMusic is already installed."/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="medium"/>
+    <Icon Id="LMusic.exe" SourceFile="com.lalilu.lmusic.exe"/>
+    <Property Id="ARPPRODUCTICON" Value="LMusic.exe"/>
+    <Property Id="INSTALLDIR" Secure="yes"/>
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR"/>
+    <UIRef Id="WixUI_InstallDir"/>
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf"/>
+
+    <!-- Only the parent is selectable. No component owns it, and no recursive cleanup is authored. -->
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name=".">
+          <Directory Id="ApplicationFolder" Name="LMusic"/>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Title="LMusic" Level="1">
+      <ComponentGroupRef Id="Payload"/>
+    </Feature>
+
+    <Binary Id="Guard" SourceFile="DirectoryGuard.dll"/>
+    <CustomAction Id="RestoreParent" BinaryKey="Guard" DllEntry="RestoreParent" Return="check"/>
+    <CustomAction Id="CheckDirectory" BinaryKey="Guard" DllEntry="CheckDirectory" Return="check"/>
+    <InstallUISequence>
+      <Custom Action="RestoreParent" Before="CostInitialize">1</Custom>
+    </InstallUISequence>
+    <InstallExecuteSequence>
+      <Custom Action="RestoreParent" Before="CostInitialize">1</Custom>
+      <!-- Execute sequence also covers /qn. Reject unsafe paths before removing an older product. -->
+      <Custom Action="CheckDirectory" After="CostFinalize">1</Custom>
+    </InstallExecuteSequence>
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[ApplicationFolder]" Before="InstallValidate" Sequence="execute"/>
+  </Product>
+</Wix>

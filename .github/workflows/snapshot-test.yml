@@ -103,34 +103,9 @@ jobs:
 
   build-windows:
     if: ${{ !inputs.testflight_source_run }}
-    name: Windows
-    runs-on: windows-latest
-    steps:
-      # 检出代码
-      - uses: actions/checkout@v4
-
-      # 配置 JDK 21 + Gradle 缓存
-      - uses: actions/setup-java@v4
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-          cache: gradle
-
-      # 构建 Release MSI（Windows 无 iOS 工具链，需禁用 iOS 目标）
-      - name: Prepare Gradlew
-        shell: bash
-        run: chmod +x gradlew
-
-      - name: Build Release MSI
-        shell: bash
-        run: ./gradlew composeApp:packageReleaseMsi -Plalilu.disable.ios.targets=true
-
-      # 上传 MSI 产物
-      - uses: actions/upload-artifact@v4
-        with:
-          name: LMusic-snapshot-windows
-          if-no-files-found: error
-          path: ${{ github.workspace }}\composeApp\build\compose\binaries\main-release\msi\*.msi
+    uses: ./.github/workflows/windows-msi.yml
+    with:
+      upload_snapshot: true
 
   build-macos:
     if: ${{ !inputs.testflight_source_run }}

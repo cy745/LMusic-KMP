@@ -1,0 +1,70 @@
+name: Verify Windows MSI
+
+on:
+  workflow_call:
+    inputs:
+      upload_snapshot:
+        type: boolean
+        default: false
+  workflow_dispatch:
+  # Allow pre-merge validation without publishing a snapshot or changing dev.
+  push:
+    branches: [ 'verify/windows-msi-*' ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      # 检出代码
+      - uses: actions/checkout@v4
+
+      # 配置 JDK 21 + Gradle 缓存
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      # 构建 Release MSI（Windows 无 iOS 工具链，需禁用 iOS 目标）
+      - name: Prepare Gradlew
+        shell: bash
+        run: chmod +x gradlew
+
+      - name: Build Release MSI
+        shell: bash
+        run: ./gradlew :composeApp:packageLMusicMsi -Plalilu.disable.ios.targets=true
+
+      # Exercise the actual release package and a second ProductCode of the same version.
+      - name: Verify Windows installation, upgrade and safe removal
+        shell: pwsh
+        env:
+          LMUSIC_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          $msi = Get-Item 'composeApp/build/compose/binaries/main-release/msi/LMusic-*.msi'
+          $first = Join-Path $env:RUNNER_TEMP 'first-build.msi'
+          Copy-Item -LiteralPath $msi.FullName -Destination $first
+          ./gradlew.bat :composeApp:packageLMusicMsi --rerun '-Plalilu.disable.ios.targets=true'
+          if ($LASTEXITCODE) { throw 'Failed to build the second MSI' }
+          ./scripts/test-windows-msi.ps1 -MsiPath $first -UpgradeMsiPath $msi.FullName
+
+      - name: Save installer diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer-logs
+          path: ${{ runner.temp }}/lmusic-*/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # 上传 MSI 产物
+      - uses: actions/upload-artifact@v4
+        if: inputs.upload_snapshot
+        with:
+          name: LMusic-snapshot-windows
+          if-no-files-found: error
+          path: ${{ github.workspace }}\composeApp\build\compose\binaries\main-release\msi\LMusic-*.msi

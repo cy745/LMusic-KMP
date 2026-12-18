@@ -13,6 +13,10 @@ dependencies {
 }
 
 gradlePlugin {
+    plugins.register("windows-msi") {
+        id = "com.lalilu.windows-msi"
+        implementationClass = "com.lalilu.gradle.WindowsMsiPlugin"
+    }
     plugins.register("target-overrides") {
         id = "com.lalilu.target-overrides"
         implementationClass = "com.lalilu.gradle.TargetOverridesPlugin"

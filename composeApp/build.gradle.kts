@@ -19,6 +19,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.stability.analyzer)
     alias(libs.plugins.vlcSetup)
+    id("com.lalilu.windows-msi")
 }
 
 val appResourcesPath: java.io.File = rootDir.resolve("lplayer/src/jvmMain/assets")
@@ -198,6 +199,11 @@ val desktopJavaHome = extensions.getByType<JavaToolchainService>().launcherFor {
     languageVersion.set(JavaLanguageVersion.of(21))
 }.map { it.metadata.installationPath.asFile.absolutePath }
 
+val desktopPackageVersion = "1.0.0"
+tasks.named<com.lalilu.gradle.PackageLMusicMsi>("packageLMusicMsi") {
+    packageVersion.set(desktopPackageVersion)
+}
+
 compose.desktop {
     application {
         mainClass = "com.lalilu.lmusic.MainKt"
@@ -209,9 +215,10 @@ compose.desktop {
 
         nativeDistributions {
             appResourcesRootDir.set(appResourcesPath)
-            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
+            // Windows uses packageLMusicMsi. jpackage's MSI can remove unrelated files on uninstall.
+            targetFormats(TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "com.lalilu.lmusic"
-            packageVersion = "1.0.0"
+            packageVersion = desktopPackageVersion
             linux {
                 modules("jdk.security.auth")
                 iconFile.set(project.layout.projectDirectory.file("src/main/resources/icons/icon-linux-512.png"))
