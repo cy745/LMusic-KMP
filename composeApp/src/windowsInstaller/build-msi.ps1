@@ -27,7 +27,9 @@ if ($LASTEXITCODE) { throw 'Cannot compile the install directory guard' }
 
 & .\wix\candle.exe -nologo -wx -arch x64 "-dVersion=$Version" "$PSScriptRoot\Product.wxs" .\Payload.wxs
 if ($LASTEXITCODE) { throw 'Cannot compile the WiX sources' }
-& .\wix\light.exe -nologo -wx -ext WixUIExtension -cultures:en-us -loc "$PSScriptRoot\Strings.wxl" -b $Image -out .\LMusic.msi .\Product.wixobj .\Payload.wixobj
+# ICE61 rejects the intentional inclusive upper bound for same-version snapshots.
+# test-windows-msi.ps1 checks both Upgrade rows and the downgrade launch condition.
+& .\wix\light.exe -nologo -wx -sice:ICE61 -ext WixUIExtension -cultures:en-us -loc "$PSScriptRoot\Strings.wxl" -b $Image -out .\LMusic.msi .\Product.wixobj .\Payload.wixobj
 if ($LASTEXITCODE) { throw 'Cannot link or validate the MSI' }
 [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Output)) | Out-Null
 Copy-Item -LiteralPath .\LMusic.msi -Destination $Output -Force

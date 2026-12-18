@@ -28,6 +28,20 @@ function Get-LMusicPackage([string]$Path) {
     if ($props.UpgradeCode -ne $Family -or $props.ProductName -ne 'LMusic') {
         throw "Unexpected product or upgrade family in $full"
     }
+    # Replace ICE61's strict upper bound with the exact same-version snapshot policy.
+    $rules = @(Get-Rows $db 'SELECT UpgradeCode, VersionMin, VersionMax, Attributes, ActionProperty FROM Upgrade')
+    $replace = @($rules | Where-Object { $_.StringData(5) -eq 'WIX_UPGRADE_DETECTED' })
+    $detect = @($rules | Where-Object { $_.StringData(5) -eq 'WIX_DOWNGRADE_DETECTED' })
+    $conditions = @(Get-Rows $db 'SELECT `Condition` FROM LaunchCondition' | ForEach-Object { $_.StringData(1) })
+    # 0x201 migrates features and includes VersionMax. 0x002 only detects newer installs.
+    if ($rules.Count -ne 2 -or $replace.Count -ne 1 -or $detect.Count -ne 1 -or
+        $replace[0].StringData(1) -ne $Family -or $detect[0].StringData(1) -ne $Family -or
+        $replace[0].StringData(2) -or $replace[0].StringData(3) -ne $props.ProductVersion -or
+        $replace[0].IntegerData(4) -ne 0x201 -or $detect[0].IntegerData(4) -ne 0x002 -or
+        $detect[0].StringData(2) -ne $props.ProductVersion -or $detect[0].StringData(3) -or
+        $conditions -notcontains 'NOT WIX_DOWNGRADE_DETECTED') {
+        throw "Unsafe upgrade or downgrade policy in $full"
+    }
     $tables = @(Get-Rows $db 'SELECT Name FROM _Tables' | ForEach-Object { $_.StringData(1) })
     if ($tables -contains 'RemoveFile' -or $tables -match 'RemoveFolderEx') {
         throw "Unexpected file removal table in $full"
@@ -92,7 +106,6 @@ $root = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "lmusic-
 Write-Host "Test files and verbose MSI logs in $root"
 $parent = Join-Path $root 'empty parent'
 $app = Join-Path $parent 'LMusic'
-$exe = Join-Path $app 'com.lalilu.lmusic.exe'
 $sentinels = @{}
 function Add-Sentinel([string]$Path) {
     $sentinels[$Path] = [guid]::NewGuid().ToString()
@@ -113,13 +126,16 @@ function Invoke-TestMsi([string]$Name, [string]$Arguments, [int]$Expected = 0) {
     }
     Write-Host "$Name preserved all $($sentinels.Count) sentinel files"
 }
-function Assert-Installed($Package) {
+function Assert-Installed($Package, [string]$Location) {
     $key = Get-Item -LiteralPath "HKLM:\$uninstall\$($Package.Code)"
-    if ($key.GetValue('InstallLocation').TrimEnd('\') -ne $app -or !(Test-Path -LiteralPath $exe -PathType Leaf)) {
+    $launcher = Join-Path $Location 'com.lalilu.lmusic.exe'
+    if ($key.GetValue('InstallLocation').TrimEnd('\') -ne $Location -or !(Test-Path -LiteralPath $launcher -PathType Leaf)) {
         throw "Unexpected installation location. Refusing to uninstall $($Package.Code)"
     }
 }
 
+$defaultApp = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'LMusic'
+if (Test-Path -LiteralPath $defaultApp) { throw 'Default LMusic directory already exists' }
 Add-Sentinel (Join-Path $root 'outside.txt')
 $occupied = (New-Item -ItemType Directory -Path (Join-Path $root 'with-file')).FullName
 Add-Sentinel (Join-Path $occupied 'personal.txt')
@@ -133,17 +149,26 @@ foreach ($path in $occupied, $nested) {
 
 New-Item -ItemType Directory -Path $parent | Out-Null
 Invoke-TestMsi 'install' "/i ""$($first.Path)"" INSTALLDIR=""$parent"""
-Assert-Installed $first
+Assert-Installed $first $app
 Add-Sentinel (Join-Path $parent 'parent.txt')
 Add-Sentinel (Join-Path $app 'personal.txt')
 Add-Sentinel (Join-Path $app 'app\personal.txt')
 # Do not pass INSTALLDIR. The upgrade and uninstall must recover the original custom path.
 Invoke-TestMsi 'upgrade' "/i ""$($second.Path)"""
-Assert-Installed $second
+Assert-Installed $second $app
 if (Test-Path -LiteralPath "HKLM:\$uninstall\$($first.Code)") { throw 'Old product still registered' }
 Invoke-TestMsi 'uninstall' "/x $($second.Code)"
 if (Test-Path -LiteralPath "HKLM:\$uninstall\$($second.Code)") { throw 'Product still registered' }
 foreach ($file in Get-ChildItem -LiteralPath $parent -Recurse -Force -File) {
     if (!$sentinels.ContainsKey($file.FullName)) { throw "Unexpected leftover $file" }
+}
+
+# The default Program Files parent is non-empty by design. Its LMusic child must be new.
+if (Test-Path -LiteralPath $defaultApp) { throw 'Custom install wrote to the default location' }
+Invoke-TestMsi 'install-default' "/i ""$($second.Path)"""
+Assert-Installed $second $defaultApp
+Invoke-TestMsi 'uninstall-default' "/x $($second.Code)"
+if ((Test-Path -LiteralPath "HKLM:\$uninstall\$($second.Code)") -or (Test-Path -LiteralPath $defaultApp)) {
+    throw 'Default installation left files or a registration behind'
 }
 Write-Host 'LM-1 passed. All personal files survived upgrade and uninstall.'
