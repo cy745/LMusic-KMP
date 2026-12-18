@@ -5,6 +5,8 @@ param(
     [Parameter(Mandatory)][string]$Output
 )
 $ErrorActionPreference = 'Stop'
+# Gradle may inherit PowerShell 7's module path. Load the matching Windows PowerShell modules.
+$env:PSModulePath = "$PSHOME\Modules"
 $env:TEMP = $env:TMP = [IO.Directory]::CreateDirectory((Join-Path $PWD 'temp')).FullName
 $archive = Join-Path $PWD 'wix314-binaries.zip'
 $sha256 = '6AC824E1642D6F7277D0ED7EA09411A508F6116BA6FAE0AA5F2C7DAA2FF43D31'

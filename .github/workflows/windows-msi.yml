@@ -41,7 +41,7 @@ jobs:
 
       # Exercise the actual release package and a second ProductCode of the same version.
       - name: Verify Windows installation, upgrade and safe removal
-        shell: pwsh
+        shell: powershell
         env:
           LMUSIC_RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
