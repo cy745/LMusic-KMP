@@ -161,6 +161,12 @@ Add-Sentinel (Join-Path $parent 'parent.txt')
 Add-Sentinel (Join-Path $app 'personal.txt')
 Add-Sentinel (Join-Path $app 'app\personal.txt')
 Add-Sentinel (Join-Path $app 'app\resources\vlc\plugins\access\personal.txt')
+$redirect = (New-Item -ItemType Directory -Path (Join-Path $root 'redirect')).FullName
+Invoke-TestMsi 'reject-upgrade-redirect' "/i ""$($second.Path)"" INSTALLDIR=""$redirect""" 1603
+Assert-Installed $first $app
+if ((Test-Path -LiteralPath (Join-Path $redirect 'LMusic')) -or (Test-Path -LiteralPath "HKLM:\$uninstall\$($second.Code)")) {
+    throw 'Rejected upgrade changed the installation'
+}
 # Do not pass INSTALLDIR. The upgrade and uninstall must recover the original custom path.
 Invoke-TestMsi 'upgrade' "/i ""$($second.Path)"""
 Assert-Installed $second $app
@@ -171,11 +177,51 @@ foreach ($file in Get-ChildItem -LiteralPath $parent -Recurse -Force -File) {
     if (!$sentinels.ContainsKey($file.FullName)) { throw "Unexpected leftover $file" }
 }
 
+# Simulate only the old product's registration on this disposable runner. No legacy binaries,
+# file components, upgrade actions or uninstaller are used. The VM owns this temporary fixture.
+$legacy = (New-Item -ItemType Directory -Path (Join-Path $root 'legacy')).FullName
+$inside = (New-Item -ItemType Directory -Path (Join-Path $legacy 'empty')).FullName
+$stub = [guid]::NewGuid().ToString('B').ToUpperInvariant()
+$wix = Join-Path $PSScriptRoot '..\composeApp\build\tmp\packageLMusicMsi\wix'
+@"
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="$stub" Name="LM-1 registration fixture" Manufacturer="LMusic tests" Language="1033"
+           Version="1.0.0" UpgradeCode="{65B349C7-43D5-3CD8-A072-57E4811AB896}">
+    <Package InstallerVersion="500" InstallScope="perMachine" Platform="x64"/>
+    <Property Id="ARPINSTALLLOCATION" Value="$legacy"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Component Id="Marker" Win64="yes" Guid="*">
+          <RegistryValue Root="HKLM" Key="Software\LMusicTest\$stub" Value="fixture" Type="string" KeyPath="yes"/>
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="Test" Level="1"><ComponentRef Id="Marker"/></Feature>
+  </Product>
+</Wix>
+"@ | Set-Content -Encoding UTF8 -LiteralPath "$root\fixture.wxs"
+& "$wix\candle.exe" -nologo -arch x64 -out "$root\fixture.wixobj" "$root\fixture.wxs"
+if ($LASTEXITCODE) { throw 'Fixture compilation failed' }
+& "$wix\light.exe" -nologo -out "$root\fixture.msi" "$root\fixture.wixobj"
+if ($LASTEXITCODE) { throw 'Fixture linking failed' }
+Invoke-TestMsi 'register-fixture' "/i ""$root\fixture.msi"""
+function Assert-Fixture {
+    if ((Get-Item -LiteralPath "HKLM:\$uninstall\$stub").GetValue('InstallLocation').TrimEnd('\') -ne $legacy) {
+        throw 'Missing or changed legacy registration fixture'
+    }
+}
+Assert-Fixture
+Invoke-TestMsi 'reject-legacy-overlap' "/i ""$($first.Path)"" INSTALLDIR=""$inside""" 1603
+if ((Test-Path -LiteralPath (Join-Path $inside 'LMusic')) -or (Test-Path -LiteralPath "HKLM:\$uninstall\$($first.Code)")) {
+    throw 'Rejected overlapping install changed disk or registry'
+}
+
 # The default Program Files parent is non-empty by design. Its LMusic child must be new.
 if (Test-Path -LiteralPath $defaultApp) { throw 'Custom install wrote to the default location' }
 Invoke-TestMsi 'install-default' "/i ""$($second.Path)"""
 Assert-Installed $second $defaultApp
 Invoke-TestMsi 'uninstall-default' "/x $($second.Code)"
+Assert-Fixture
 if ((Test-Path -LiteralPath "HKLM:\$uninstall\$($second.Code)") -or (Test-Path -LiteralPath $defaultApp)) {
     throw 'Default installation left files or a registration behind'
 }

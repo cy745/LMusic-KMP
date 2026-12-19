@@ -9,6 +9,7 @@
 namespace {
 using std::wstring;
 constexpr wchar_t family[] = L"{D393693D-932A-368F-8F60-496253A4A739}";
+constexpr wchar_t legacyFamily[] = L"{65B349C7-43D5-3CD8-A072-57E4811AB896}";
 
 void require(bool valid) {
     if (!valid) throw std::runtime_error("Invalid or inaccessible installation path");
@@ -25,6 +26,13 @@ bool same(const wstring& a, const wstring& b) {
     return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL;
 }
 
+wstring registeredLocation(const wchar_t* product) {
+    wchar_t buffer[32768]{};
+    DWORD size = ARRAYSIZE(buffer);
+    require(MsiGetProductInfo(product, INSTALLPROPERTY_INSTALLLOCATION, buffer, &size) == ERROR_SUCCESS && size);
+    return buffer;
+}
+
 // Trust only Windows Installer's registered location for this specific upgrade family.
 // Command-line properties (including WIX_UPGRADE_DETECTED) are not proof of ownership.
 wstring previousParent() {
@@ -32,10 +40,7 @@ wstring previousParent() {
     UINT status = MsiEnumRelatedProducts(family, 0, 0, product);
     if (status == ERROR_NO_MORE_ITEMS) return {};
     require(status == ERROR_SUCCESS);
-    wchar_t buffer[32768]{};
-    DWORD size = ARRAYSIZE(buffer);
-    require(MsiGetProductInfo(product, INSTALLPROPERTY_INSTALLLOCATION, buffer, &size) == ERROR_SUCCESS);
-    wstring path(buffer);
+    auto path = registeredLocation(product);
     if (!path.empty() && path.back() == L'\\') path.pop_back();
     auto slash = path.rfind(L'\\');
     require(slash != wstring::npos && same(path.substr(slash + 1), L"LMusic"));
@@ -51,6 +56,48 @@ wstring target(MSIHANDLE session, const wchar_t* id) {
 
 bool missing(DWORD error) {
     return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+}
+
+// Resolve the deepest existing ancestor so aliases (including short names and
+// drive mappings) cannot conceal an overlap. Keep missing descendants in the comparison.
+wstring canonicalFolder(const wstring& input) {
+    require(input.size() >= 3 && input[1] == L':' && input[2] == L'\\');
+    wchar_t buffer[32768]{};
+    DWORD size = GetFullPathName(input.c_str(), ARRAYSIZE(buffer), buffer, nullptr);
+    require(size && size < ARRAYSIZE(buffer));
+    wstring path(buffer), suffix;
+    if (path.size() > 3 && path.back() == L'\\') path.pop_back();
+    for (;;) {
+        HANDLE dir = CreateFile(path.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        if (dir != INVALID_HANDLE_VALUE) {
+            size = GetFinalPathNameByHandle(dir, buffer, ARRAYSIZE(buffer), VOLUME_NAME_GUID);
+            CloseHandle(dir);
+            require(size && size < ARRAYSIZE(buffer));
+            wstring resolved(buffer);
+            if (resolved.back() != L'\\') resolved += L'\\';
+            return resolved + suffix;
+        }
+        require(missing(GetLastError()) && path.size() > 3);
+        auto slash = path.rfind(L'\\');
+        require(slash != wstring::npos && slash >= 2);
+        suffix = path.substr(slash + 1) + L"\\" + suffix;
+        path.resize(slash == 2 ? 3 : slash);
+    }
+}
+
+// An independently launched legacy uninstaller can still recursively delete its directory.
+void checkLegacyOverlap(const wstring& root) {
+    wchar_t product[39]{};
+    for (DWORD i = 0; ; ++i) {
+        UINT status = MsiEnumRelatedProducts(legacyFamily, 0, i, product);
+        if (status == ERROR_NO_MORE_ITEMS) return;
+        require(status == ERROR_SUCCESS);
+        auto legacy = canonicalFolder(registeredLocation(product));
+        auto current = canonicalFolder(root);
+        require(!same(current.substr(0, legacy.size()), legacy) &&
+                !same(legacy.substr(0, current.size()), current));
+    }
 }
 
 bool emptyOrAbsent(const wstring& path) {
@@ -125,6 +172,8 @@ extern "C" __declspec(dllexport) UINT __stdcall CheckDirectory(MSIHANDLE session
         const auto root = target(session, L"ApplicationFolder");
         require(same(root, parent + L"LMusic\\"));
         checkTree(session, root);
+        // A subsequently installed legacy product must not prevent removal of the safe MSI.
+        if (!MsiGetMode(session, MSIRUNMODE_MAINTENANCE)) checkLegacyOverlap(root);
         const auto prior = previousParent();
         if (!prior.empty()) require(same(parent, prior));
         else {
@@ -134,6 +183,6 @@ extern "C" __declspec(dllexport) UINT __stdcall CheckDirectory(MSIHANDLE session
         return ERROR_SUCCESS;
     } catch (...) {
         return reject(session, L"LMUSIC_UNSAFE_DIRECTORY: Choose an empty local folder or the default location. "
-                               L"For upgrades, keep the original path. Linked folders are not supported.");
+                               L"Keep upgrades at the original path. Avoid linked folders and legacy installation trees.");
     }
 }
