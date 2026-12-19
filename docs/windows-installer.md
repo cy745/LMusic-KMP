@@ -6,6 +6,15 @@
 
 在 Windows x64 上准备 JDK 21、Visual Studio C++ x64 构建工具和 Windows SDK。首次构建会下载 WiX 3.14.1 并校验 SHA-256。
 
+仅在全新检出的工作区中先运行以下命令准备 VLC。该任务会替换目标目录中的 DLL，已有资源时请跳过此步。打包任务会检查运行库与 HTTP、HTTPS 和内存访问插件，缺失时停止构建。
+
+~~~powershell
+if (Test-Path -LiteralPath 'lplayer/src/jvmMain/assets/windows/vlc') { throw 'VLC directory already exists' }
+.\gradlew.bat :composeApp:vlcSetup --no-configuration-cache '-Plalilu.disable.ios.targets=true'
+~~~
+
+准备好资源后构建安装包。
+
 ~~~powershell
 .\gradlew.bat :composeApp:packageLMusicMsi '-Plalilu.disable.ios.targets=true'
 ~~~

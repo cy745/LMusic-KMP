@@ -132,6 +132,13 @@ function Assert-Installed($Package, [string]$Location) {
     if ($key.GetValue('InstallLocation').TrimEnd('\') -ne $Location -or !(Test-Path -LiteralPath $launcher -PathType Leaf)) {
         throw "Unexpected installation location. Refusing to uninstall $($Package.Code)"
     }
+    $vlc = Join-Path $Location 'app\resources\vlc'
+    foreach ($name in 'libvlc.dll', 'libvlccore.dll', 'plugins\access\libhttp_plugin.dll',
+             'plugins\access\libhttps_plugin.dll', 'plugins\access\libimem_plugin.dll') {
+        $file = Get-Item -LiteralPath (Join-Path $vlc $name)
+        if ($file.PSIsContainer -or !$file.Length) { throw "Invalid VLC file $name" }
+    }
+    Write-Host "Verified VLC runtime and access plugins in $vlc"
 }
 
 $defaultApp = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'LMusic'
@@ -153,6 +160,7 @@ Assert-Installed $first $app
 Add-Sentinel (Join-Path $parent 'parent.txt')
 Add-Sentinel (Join-Path $app 'personal.txt')
 Add-Sentinel (Join-Path $app 'app\personal.txt')
+Add-Sentinel (Join-Path $app 'app\resources\vlc\plugins\access\personal.txt')
 # Do not pass INSTALLDIR. The upgrade and uninstall must recover the original custom path.
 Invoke-TestMsi 'upgrade' "/i ""$($second.Path)"""
 Assert-Installed $second $app

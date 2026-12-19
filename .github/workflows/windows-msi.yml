@@ -35,6 +35,13 @@ jobs:
         shell: bash
         run: chmod +x gradlew
 
+      # vlcSetup replaces DLLs in its output directory. Only prepare a fresh checkout.
+      - name: Prepare Windows VLC runtime
+        shell: bash
+        run: |
+          test ! -e lplayer/src/jvmMain/assets/windows/vlc
+          ./gradlew :composeApp:vlcSetup --no-configuration-cache -Plalilu.disable.ios.targets=true
+
       - name: Build Release MSI
         shell: bash
         run: ./gradlew :composeApp:packageLMusicMsi -Plalilu.disable.ios.targets=true

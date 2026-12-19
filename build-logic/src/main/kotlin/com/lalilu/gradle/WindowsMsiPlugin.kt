@@ -41,6 +41,14 @@ abstract class PackageLMusicMsi @Inject constructor(private val exec: ExecOperat
     fun build() {
         val root = image.get().asFile
         check(root.resolve("com.lalilu.lmusic.exe").isFile) { "Missing Windows launcher in $root" }
+        val vlc = root.resolve("app/resources/vlc")
+        for (name in listOf(
+            "libvlc.dll", "libvlccore.dll", "plugins/access/libhttp_plugin.dll",
+            "plugins/access/libhttps_plugin.dll", "plugins/access/libimem_plugin.dll"
+        )) {
+            val file = vlc.resolve(name)
+            check(file.isFile && file.length() > 0) { "Missing $file. See docs/windows-installer.md" }
+        }
         val manifest = temporaryDir.resolve("Payload.wxs")
         manifest.bufferedWriter().use { writer ->
             val xml = XMLOutputFactory.newFactory().createXMLStreamWriter(writer)
