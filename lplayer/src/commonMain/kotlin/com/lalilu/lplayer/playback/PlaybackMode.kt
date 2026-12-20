@@ -15,7 +15,7 @@ enum class PlaybackMode {
     LOOP,
 
     /**
-     * 单曲循环（同[SEQUENTIAL]）
+     * 单曲循环。自然播完后重播当前曲目，手动切歌时播放所选曲目，播放失败时停止。
      */
     SINGLE_LOOP,
 

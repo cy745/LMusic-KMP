@@ -120,12 +120,14 @@ class CorePlaybackTest {
         f.playback.updatePlaylist(f.songs, 0, false); runCurrent()
         assertEquals(listOf("A"), attempted)
         assertEquals(Phase.Failed, f.playback.core.state.value.phase)
+        assertNotNull(f.playback.core.state.value.error)
         f.playback.play(); runCurrent()
         assertEquals(listOf("A", "A", "B", "C"), attempted)
         assertEquals(PlayIntent.Pause, f.playback.core.state.value.intent)
         bad = false
         f.playback.play(); runCurrent(); advanceTimeBy(101); runCurrent()
         assertEquals(Phase.Playing, f.playback.core.state.value.phase)
+        assertNull(f.playback.core.state.value.error)
     }
 
     @Test fun naturalSequentialEndStopsButManualNextWrapsAndRepeatOneKeepsCurrent() = runTest {
