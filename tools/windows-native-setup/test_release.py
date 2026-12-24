@@ -1,0 +1,82 @@
+"""Run with python -B -X utf8 tools/windows-native-setup/test_release.py."""
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import zipfile
+
+from release import build_release, order, parse_changelog, ReleaseError
+
+
+NOTES = """## [1.0.0] - 2026-12-24 (2026122401)
+
+### 新功能
+- 示例
+
+## [1.0.0-beta.1] - 2026-12-23 (2026122301)
+
+### 调整
+- 调整封面
+"""
+
+
+class ReleaseTest(unittest.TestCase):
+    def test_stable_and_beta(self):
+        self.assertEqual(parse_changelog(NOTES, "1.0.0")["features"], ["示例"])
+        beta = parse_changelog(NOTES, "1.0.0-beta.1")
+        self.assertEqual(beta["build"], 2026122301)
+        self.assertEqual(beta["changes"], ["调整封面"])
+        versions = ["1.0.0-beta.2", "1.0.0-beta.10", "1.0.0", "1.0.1", "1.1.0", "1.10.0"]
+        self.assertEqual(sorted(reversed(versions), key=order), versions)
+
+    def test_invalid_names(self):
+        for name in ("2026122401", "1.0", "01.0.0", "1.0.0-beta.0", "1.0.0-alpha.1", "1.0.0-beta.01"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                parse_changelog(NOTES.replace("1.0.0]", name + "]"), name)
+
+    def test_order_and_dates(self):
+        for text in (NOTES.replace("-beta.1", ""), NOTES.replace("1.0.0-beta.1", "1.0.1"),
+                     NOTES.replace("2026122301", "2026122401").replace("12-23", "12-24"),
+                     NOTES.replace("2026122301", "2026122402").replace("12-23", "12-24"),
+                     NOTES.replace("12-23", "12-24"), NOTES.replace("12-23", "02-30")):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                parse_changelog(text, "1.0.0")
+
+    def test_notes_validation(self):
+        for body in ("", "- ", "示例", "### 调整\n- 示例", "- 示例\n### 新功能\n- 重复",
+                     "- 示例\n### 其他", "- 🙂" + "字"*499, "- 多\n"*51):
+            with self.subTest(body=body[:20]), self.assertRaises(ReleaseError):
+                parse_changelog(NOTES.replace("- 示例", body), "1.0.0")
+
+    def test_missing_version(self):
+        with self.assertRaises(ReleaseError):
+            parse_changelog(NOTES, "1.0.1")
+
+    def test_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            out = base / "output"
+            (base / "CHANGELOG.md").write_text(NOTES, encoding="utf8")
+            (base / "LMusic-Setup-x64.exe").write_bytes(b"test")
+            for header in ("other|2026122401|1.0.0", "com.lalilu.lmusic|2026122402|1.0.0",
+                           "com.lalilu.lmusic|2026122401|1.0.1", "com.lalilu.lmusic|2026122401|1.0.0"):
+                with zipfile.ZipFile(base / "update.zip", "w") as z:
+                    z.writestr("nd-manifest", header + "\n")
+                if header != "com.lalilu.lmusic|2026122401|1.0.0":
+                    with self.assertRaises(ReleaseError):
+                        build_release("1.0.0", base, out)
+                    self.assertFalse(out.exists())
+            build_release("1.0.0", base, out)
+            data = json.loads((out / "lmusic-windows-x64.json").read_text(encoding="utf8"))
+            archive = (out / "LMusic-1.0.0-Windows-x64.zip").read_bytes()
+            self.assertEqual(data["sha256"], hashlib.sha256(archive).hexdigest())
+            self.assertEqual(data["size"], len(archive))
+            self.assertEqual((out / "LMusic-1.0.0-Windows-x64-Setup.exe").read_bytes(), b"test")
+            notes = (out / "notes.md").read_text(encoding="utf8")
+            self.assertIn("示例", notes)
+            self.assertNotIn("调整封面", notes)
+
+
+if __name__ == "__main__":
+    unittest.main()

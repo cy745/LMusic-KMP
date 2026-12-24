@@ -3,6 +3,8 @@
 package com.lalilu.lmusic
 
 import kotlinx.cinterop.*
+import okio.Path
+import okio.Path.Companion.toPath
 import platform.windows.*
 
 // A low-labelled executable starts with a low token even when opened from Explorer.
@@ -46,3 +48,5 @@ internal fun windowsAppData(local: Boolean = false): String = memScoped {
         CoTaskMemFree(path.value)
     }
 }
+
+internal fun windowsCacheDirectory(): Path = windowsAppData(local = true).toPath() / "LMusic" / "desktop-cache"

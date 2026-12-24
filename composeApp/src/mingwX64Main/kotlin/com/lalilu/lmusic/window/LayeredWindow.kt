@@ -3,6 +3,7 @@
 package com.lalilu.lmusic.window
 
 import com.compose.sdl.GpuMode
+import com.lalilu.lmusic.WindowsSession
 import com.compose.sdl.RasterWindowTarget
 import com.lalilu.lmusic.win32.*
 import kotlinx.cinterop.*
@@ -29,6 +30,8 @@ private class LayeredWindow(
         val swapped = lm_gl_swap(layer)
         frameSwappedWithVsync = swapped && layer.pointed.swapVsync
         if (swapped && !wasVisible && trace) println("LMusic present: GPU swap (vsync=$frameSwappedWithVsync)")
+        com.lalilu.lmusic.UpdateProbe.presented(swapped, layer.pointed.hwnd)
+        WindowsSession.presented(swapped)
         return swapped
     }
 
@@ -50,6 +53,8 @@ private class LayeredWindow(
             println("LMusic present: shared GPU resize frame")
             tracedSharedFrame = true
         }
+        com.lalilu.lmusic.UpdateProbe.presented(drawn && presented, layer.pointed.hwnd)
+        WindowsSession.presented(drawn && presented)
         return presented
     }
 
@@ -64,6 +69,8 @@ private class LayeredWindow(
         if (error == 0u && layer.pointed.gl == null && !resizing) lm_caption_style(layer.pointed.hwnd, true)
         if (error != 0u && error != lastError) println("UpdateLayeredWindow failed (Win32 error $error)")
         if (trace && wasVisible && !layer.pointed.glShown) println("LMusic present: layered frame")
+        com.lalilu.lmusic.UpdateProbe.presented(error == 0u, layer.pointed.hwnd)
+        WindowsSession.presented(error == 0u)
         lastError = error
     }
 

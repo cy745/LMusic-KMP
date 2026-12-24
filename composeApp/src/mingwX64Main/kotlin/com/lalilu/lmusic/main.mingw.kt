@@ -16,6 +16,16 @@
 package com.lalilu.lmusic
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
@@ -23,6 +33,8 @@ import androidx.compose.ui.window.rememberWindowState
 import coil3.disk.DiskCache
 import coil3.network.NetworkFetcher
 import coil3.network.ktor3.asNetworkClient
+import com.lalilu.LMusicTheme
+import com.lalilu.ScreenModeHandler
 import com.lalilu.component.scrollbar.ProvideDesktopScrollbars
 import com.lalilu.lhome.component.LocalDesktopRowPaging
 import com.lalilu.lmusic.impl.CoverNetworkClient
@@ -41,8 +53,10 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.winhttp.WinHttp
 import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
-import okio.Path.Companion.toPath
 import org.koin.core.context.startKoin
+import com.lalilu.lmusic.impl.LMusicDatabase
+import com.lalilu.lmusic.impl.provideDatabase
+import kotlinx.coroutines.runBlocking
 
 /**
  * Windows 原生桌面端（mingwX64）的入口。
@@ -53,30 +67,59 @@ import org.koin.core.context.startKoin
  *
  * Win32 保留系统窗框，标题栏覆盖在 Compose 内容上。
  */
-@OptIn(coil3.annotation.ExperimentalCoilApi::class)
-fun main() {
-    val cacheRoot = windowsAppData(local = true).toPath() / "LMusic" / "Cache"
-    FileKit.init(appId = "LMusic", cacheDir = PlatformFile(cacheRoot.toString()))
-    startKoin { koinSetup() }
-    val draggingScrollbar = MutableStateFlow(false)
-    platformSetupCoil(components = {
-        add(NetworkFetcher.Factory(networkClient = {
-            val client = HttpClient(WinHttp) {
-                install(HttpTimeout) { requestTimeoutMillis = 30_000 }
-            }
-            CoverNetworkClient(client.asNetworkClient(), draggingScrollbar)
-        }))
-    }) {
-        diskCache { DiskCache.Builder().directory(cacheRoot / "covers").build() }
-    }
-    // Coil 的 mingw 移植版会为 null 数据的请求抛异常，先套一层兜底，避免组合阶段直接炸掉进程
-    installMingwImageLoader()
+fun main(args: Array<String>) {
+    WindowsSession.start(args)
+    WindowsSession.run()
+}
 
-    withWindowPresentation { gpu -> startDesktop(gpu, draggingScrollbar) }
+@OptIn(coil3.annotation.ExperimentalCoilApi::class)
+internal fun runWindowsApplication() {
+    if (UpdateProbe.checking) {
+        // The helper has already snapshotted the old database. Only open the candidate here.
+        try {
+            val probe = provideDatabase()
+            try { runBlocking { probe.playlistDao().getAll() } } finally { probe.close() }
+        } catch (_: Exception) { UpdateProbe.failed() }
+    }
+    val draggingScrollbar = MutableStateFlow(false)
+    val initializeLive = {
+        val cacheRoot = windowsCacheDirectory()
+        FileKit.init(appId = "LMusic", cacheDir = PlatformFile(cacheRoot.toString()))
+        val app = startKoin { koinSetup() }
+        if (WindowsSession.managed) {
+            runBlocking { app.koin.get<LMusicDatabase>().playlistDao().getAll() }
+            WindowsSession.servicesReady()
+        }
+        platformSetupCoil(components = {
+            add(NetworkFetcher.Factory(networkClient = {
+                val client = HttpClient(WinHttp) {
+                    install(HttpTimeout) { requestTimeoutMillis = 30_000 }
+                }
+                CoverNetworkClient(client.asNetworkClient(), draggingScrollbar)
+            }))
+        }) {
+            diskCache { DiskCache.Builder().directory(cacheRoot / "covers").build() }
+        }
+        // Coil 的 mingw 移植版会为 null 数据的请求抛异常，先套一层兜底，避免组合阶段直接炸掉进程
+        installMingwImageLoader()
+
+    }
+    if (!UpdateProbe.checking) initializeLive()
+    val promote: (suspend () -> Unit)? = if (!UpdateProbe.checking) null else {
+        {
+            WindowsSession.release()
+            initializeLive()
+        }
+    }
+    withWindowPresentation { gpu -> startDesktop(gpu, draggingScrollbar, promote) }
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun startDesktop(gpu: com.compose.sdl.GpuMode, draggingScrollbar: MutableStateFlow<Boolean>) {
+private fun startDesktop(
+    gpu: com.compose.sdl.GpuMode,
+    draggingScrollbar: MutableStateFlow<Boolean>,
+    promote: (suspend () -> Unit)?,
+) {
     nativeComposeApp {
         // This SDL port takes WindowState dimensions in window coordinates (physical pixels on Windows).
         val windowState = rememberWindowState(
@@ -103,7 +146,42 @@ private fun startDesktop(gpu: com.compose.sdl.GpuMode, draggingScrollbar: Mutabl
                     state = windowState,
                     onCloseRequest = onClose,
                 ) {
-                    ProvideDesktopScrollbars(onDragChanged = { draggingScrollbar.value = it }) { App() }
+                    val live = remember { mutableStateOf(promote == null) }
+                    if (live.value) {
+                        ProvideDesktopScrollbars(onDragChanged = { draggingScrollbar.value = it }) {
+                            // Keep the page background outside the size gate and its fade, including during resize.
+                            AppTheme {
+                                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                                    ScreenModeHandler {
+                                        val content = if (WindowsSession.managed) Modifier.drawWithContent {
+                                            drawContent()
+                                            WindowsSession.drawn()
+                                        } else Modifier
+                                        AppContent(content)
+                                    }
+                                    WindowsSession.BindWindow(onClose)
+                                }
+                            }
+                        }
+                    } else if (promote != null) {
+                        LMusicTheme {
+                            Box(
+                                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                                    .drawWithContent { drawContent(); UpdateProbe.draw() },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("正在验证 LMusic 更新…", color = MaterialTheme.colorScheme.onBackground)
+                            }
+                        }
+                        LaunchedEffect(promote) {
+                            while (UpdateProbe.needsDraw()) {
+                                withFrameNanos { }
+                                UpdateProbe.invalidate()
+                            }
+                            promote()
+                            live.value = true
+                        }
+                    }
                 }
             }
         }

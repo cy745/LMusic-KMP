@@ -1,3 +1,4 @@
+import java.util.Base64
 import com.lalilu.gradle.kspDependenciesForAllTargets
 import com.lalilu.gradle.setupKoin
 import com.lalilu.gradle.stageWindowsTaglibRuntime
@@ -85,6 +86,49 @@ kotlin {
     targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
         .matching { it.konanTarget == org.jetbrains.kotlin.konan.target.KonanTarget.MINGW_X64 }
         .configureEach {
+            // Release composeApp.exe is a GUI program, including when launched directly.
+            // Keep the Kotlin/Native CRT entry point; changing only the subsystem can select WinMain.
+            binaries.withType<org.jetbrains.kotlin.gradle.plugin.mpp.Executable>()
+                .matching { it.buildType == org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE }
+                .configureEach {
+                    linkerOpts("-Wl,--subsystem,windows", "-Wl,--entry,mainCRTStartup")
+                }
+            val distribution = providers.gradleProperty("lmusic.windows.version").orElse("")
+            val notes = rootProject.layout.projectDirectory.file("CHANGELOG.md")
+            val generator = rootProject.layout.projectDirectory.file("tools/windows-native-setup/release.py")
+            val release = if (distribution.get().isEmpty()) providers.provider { "" } else providers.exec {
+                commandLine("python", "-X", "utf8", generator.asFile, distribution.get(), "--metadata", notes.asFile)
+            }.standardOutput.asBytes.map { Base64.getEncoder().encodeToString(it) }
+            val icon = rootProject.layout.projectDirectory.file("androidApp/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
+            val generated = layout.buildDirectory.dir("generated/windowsPackage")
+            val hasWindowsSdk = rootProject.findProject(":windowsSdk") != null
+            val metadata = tasks.register("generateWindowsPackage") {
+                inputs.property("hasWindowsSdk", hasWindowsSdk)
+                inputs.property("version", distribution)
+                inputs.property("notes", release)
+                inputs.file(icon)
+                outputs.dir(generated)
+                doLast {
+                    check(hasWindowsSdk) {
+                        "Windows build requires native-desktop/windows/sdk. " +
+                            "Check out ../native-desktop or set -PnativeDesktopDir=<native-desktop root>."
+                    }
+                    val build = if (distribution.get().isEmpty()) 0 else {
+                        val json = Base64.getDecoder().decode(release.get()).decodeToString()
+                        (groovy.json.JsonSlurper().parseText(json) as Map<*, *>)["build"].toString().toInt()
+                    }
+                    val png = Base64.getEncoder().encodeToString(icon.asFile.readBytes())
+                    generated.get().file("WindowsPackage.kt").asFile.writeText(
+                        """
+                        package com.lalilu.lmusic
+                        internal const val WINDOWS_PACKAGE_BUILD = $build
+                        internal val WINDOWS_NOTES = listOf("${release.get().chunked(30000).joinToString("\",\"")}").joinToString("")
+                        internal const val ANDROID_ICON = "$png"
+                        """.trimIndent()
+                    )
+                }
+            }
+            compilations.getByName("main").defaultSourceSet.kotlin.srcDir(metadata)
             stageWindowsTaglibRuntime(this)
             stageWindowsVlcRuntime(this)
             // The bridge provisions Skia for the desktop executable. Native tests import the same DLL.
@@ -145,7 +189,10 @@ kotlin {
         findByName("iosMain")?.dependsOn(roomMain)
 
         findByName("mingwX64Main")?.dependsOn(roomMain)
+        findByName("mingwX64Test")?.dependencies { implementation(libs.ktor.client.mock) }
         mingwX64Main.dependencies {
+            rootProject.findProject(":windowsSdk")?.let { implementation(it) }
+            implementation(libs.kotlinx.serialization)
             implementation("androidx.sqlite:sqlite-framework:2.7.0-alpha02")
             // Ktor 在 Windows 原生的 HTTP 引擎（基于 WinHTTP）
             implementation(libs.ktor.client.winhttp)

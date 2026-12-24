@@ -3,6 +3,13 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {
     includeBuild("build-logic")
+    if (providers.gradleProperty("lmusic.windows.version").isPresent) {
+        val pluginDir = file(providers.gradleProperty("nativeDesktopDir").getOrElse("../native-desktop")).resolve("packaging-plugin")
+        check(pluginDir.resolve("build.gradle.kts").isFile) {
+            "Windows packaging requires native-desktop/packaging-plugin. Check out ../native-desktop or set -PnativeDesktopDir=<native-desktop root>."
+        }
+        includeBuild(pluginDir)
+    }
     repositories {
         google {
             mavenContent {
@@ -40,6 +47,12 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
+        providers.gradleProperty("lmusic.windows.reader").orNull?.let { repo ->
+            maven(file(repo)) {
+                content { includeGroup("dev.nativedesktop.player") }
+                metadataSources { gradleMetadata() }
+            }
+        }
         google {
             mavenContent {
                 includeGroupAndSubgroups("androidx")
@@ -100,3 +113,13 @@ include(":lmedia:lmedia-ui")
 include(":lmedia:lmedia-server")
 include(":lmedia:lmedia-client")
 include(":lmedia:lmedia-coil")
+
+val windowsSdkDir = file(providers.gradleProperty("nativeDesktopDir").getOrElse("../native-desktop")).resolve("windows/sdk")
+if (System.getProperty("os.name").startsWith("Windows") && windowsSdkDir.resolve("build.gradle.kts").isFile) {
+    include(":windowsSdk")
+    project(":windowsSdk").projectDir = windowsSdkDir
+    if (providers.gradleProperty("lmusic.windows.version").isPresent) {
+        include(":windowsSetup")
+        project(":windowsSetup").projectDir = file("tools/windows-native-setup")
+    }
+}

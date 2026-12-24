@@ -87,3 +87,14 @@ subprojects {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_21)
     }
 }
+
+// Allow multiple readers of Compose data.kres on Windows. Only the installer build opts in.
+if (providers.gradleProperty("lmusic.windows.reader").isPresent) {
+    subprojects {
+        configurations.matching { it.name == "mingwX64CompileKlibraries" }.configureEach {
+            resolutionStrategy.dependencySubstitution {
+                substitute(module("com.squareup.okio:okio")).using(module("dev.nativedesktop.player:okio:3.18.2-kres"))
+            }
+        }
+    }
+}
