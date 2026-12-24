@@ -150,10 +150,15 @@ jobs:
             -Plmusic.desktop.version="$VERSION" -Plmusic.release.build="$BUILD_ID"
           dmg="outgoing/LMusic-$VERSION-macOS-arm64.dmg"
           cp composeApp/build/compose/binaries/main-release/dmg/*.dmg "$dmg"
+          identity=$(security find-identity -v -p codesigning | awk -v team="($APPLE_TEAM_ID)" '/Developer ID Application:/ && index($0, team) {print $2}')
+          test -n "$identity"
+          codesign --force --timestamp --sign "$identity" "$dmg"
           xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_ID_PASSWORD" \
             --team-id "$APPLE_TEAM_ID" --wait
           xcrun stapler staple "$dmg"
           xcrun stapler validate "$dmg"
+          codesign --verify --strict "$dmg"
+          spctl -a -t open --context context:primary-signature -vv "$dmg"
 
       - name: Web production compile and link
         if: matrix.platform == 'web'
