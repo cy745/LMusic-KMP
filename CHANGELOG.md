@@ -8,6 +8,7 @@
 ### 调整
 - [Windows] 优先通过 Cloudflare 获取更新，连接失败时可改用 GitHub 下载。
 - [Android, macOS, Linux] 系统显示的应用版本号会随 LMusic 正式版本更新。
+- [Android] 最低支持版本调整为 Android 7.0，使用 Android 6.0 的设备可继续使用旧版。
 
 ## [1.0.0] - 2026-12-24 (2026122401)
 

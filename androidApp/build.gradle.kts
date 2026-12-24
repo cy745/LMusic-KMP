@@ -1,3 +1,4 @@
+import com.lalilu.Constants
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
@@ -18,7 +19,7 @@ val keystoreProps = rootProject.file("keystore.properties")
 android {
     namespace = "com.lalilu.lmusic"
     compileSdk {
-        version = release(37) { minorApiLevel = 2 }
+        version = release(Constants.ANDROID_COMPILE_SDK) { minorApiLevel = Constants.ANDROID_COMPILE_SDK_MINOR }
     }
     // 显式指定 NDK 版本：未配置时 AGP 用默认版本解析 NDK handler，
     // 版本不匹配会导致 stripDebugSymbols 静默降级（.so 带 debug 符号进包）

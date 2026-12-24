@@ -2,8 +2,6 @@ package com.lalilu.gradle
 
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import com.lalilu.Constants
-import com.lalilu.gradle.helper.libs
-import com.lalilu.gradle.helper.version
 import org.gradle.api.Action
 import org.gradle.api.plugins.ExtensionAware
 import org.gradle.kotlin.dsl.extra
@@ -29,11 +27,12 @@ fun KotlinMultiplatformExtension.setupMultiplatform(
 
     val artifactId = project.extra.runCatching { get("artifactId") }.getOrNull() as? String?
     val targetNamespace = if (artifactId.isNullOrBlank()) "${project.group}" else "${project.group}.$artifactId"
-    val targetCompileSdk = project.libs.version("android.targetSdk")?.displayName?.toIntOrNull()
 
     androidLibrary {
         namespace = targetNamespace
-        compileSdk = targetCompileSdk ?: Constants.FALLBACK_TARGET_SDK
+        compileSdk {
+            version = release(Constants.ANDROID_COMPILE_SDK) { minorApiLevel = Constants.ANDROID_COMPILE_SDK_MINOR }
+        }
 
         if (enableAndroidResources) {
             androidResources {
