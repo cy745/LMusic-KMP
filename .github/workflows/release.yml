@@ -58,7 +58,7 @@ jobs:
           - { platform: windows, os: windows-2025 }
           - { platform: android, os: ubuntu-latest }
           - { platform: linux, os: ubuntu-latest }
-          - { platform: macos, os: macos-26 }
+          - { platform: macos, os: macos-15 }
           - { platform: web, os: ubuntu-latest }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
