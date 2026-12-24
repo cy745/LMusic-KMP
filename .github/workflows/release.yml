@@ -62,7 +62,8 @@ jobs:
           - { platform: web, os: ubuntu-latest }
           - { platform: ios, os: macos-26 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 100
+    # A cold iOS framework link alone took 58 minutes, before the Xcode build.
+    timeout-minutes: ${{ matrix.platform == 'ios' && 150 || 100 }}
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       BUILD_ID: ${{ needs.plan.outputs.build }}

@@ -47,8 +47,10 @@ kotlin {
                 api(compose.preview)
                 api(compose.components.resources)
 
-                api(libs.compose.adaptive)
-                // compose-adaptive 的传递依赖，native 侧不会自动带上
+                api(libs.compose.adaptive.get().toString()) {
+                    // iOS 同时链接两个 window-core 时，旧版会遮蔽 BREAKPOINTS_V2。
+                    exclude(group = "org.jetbrains.androidx.window", module = "window-core")
+                }
                 api(libs.androidx.window.core)
                 api(libs.compose.ui.backhandler)
 
