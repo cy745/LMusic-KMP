@@ -1,4 +1,6 @@
 *.iml
+__pycache__/
+.wrangler/
 .kotlin
 .gradle
 **/build/

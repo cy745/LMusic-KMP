@@ -1,14 +1,17 @@
 package com.lalilu.lmusic.settings
 
+import com.lalilu.lmusic.WINDOWS_DOWNLOAD_ORIGIN
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.winhttp.WinHttp
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.*
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CancellationException
 import okio.Buffer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -26,14 +29,14 @@ internal data class WindowsRelease(
     val features: List<String>,
     val changes: List<String>,
     val fixes: List<String>,
+    val lastAffectedBuild: Int = build,
+    val cloudflare: String? = null,
 )
 
-private const val TRUSTED_HOST = "github.com"
-private const val TRUSTED_OWNER = "cy745"
-private const val TRUSTED_REPO = "LMusic-KMP"
 private const val RELEASE_ASSET_HOST = "release-assets.githubusercontent.com"
-private const val LATEST_METADATA_URL =
-    "https://$TRUSTED_HOST/$TRUSTED_OWNER/$TRUSTED_REPO/releases/latest/download/lmusic-windows-x64.json"
+private const val GITHUB_LATEST = "$REPOSITORY/releases/latest/download/latest.json"
+private fun archiveName(version: String) = "LMusic-$version-Windows-x64.zip"
+internal fun githubArchive(version: String) = "$REPOSITORY/releases/download/v$version/${archiveName(version)}"
 
 private const val METADATA_MAX_BYTES = 64 * 1024
 private const val DOWNLOAD_MAX_BYTES = 512L * 1024L * 1024L
@@ -44,15 +47,25 @@ private const val MAX_REDIRECTS = 8
 private const val CONNECT_TIMEOUT_MILLIS = 15_000L
 private const val SOCKET_TIMEOUT_MILLIS = 60_000L
 
-internal fun parseRelease(text: String, embedded: Boolean = false): WindowsRelease {
+private fun releaseObject(text: String): JsonObject {
     require(text.encodeToByteArray().size <= METADATA_MAX_BYTES) { "Release metadata exceeds limit" }
     val root = try {
         Json.parseToJsonElement(text)
     } catch (_: Exception) {
         throw IllegalArgumentException("Release metadata is not valid JSON")
     }
-    val obj = root as? JsonObject ?: throw IllegalArgumentException("Release metadata must be a JSON object")
+    return root as? JsonObject ?: throw IllegalArgumentException("Release metadata must be a JSON object")
+}
 
+// Flat metadata is packaged locally. Online checks only accept the unified release manifest.
+internal fun parseRelease(text: String, embedded: Boolean = false): WindowsRelease {
+    val obj = releaseObject(text)
+    return readRelease(obj, obj, embedded) { obj.requireStringList(it) }
+}
+
+private fun readRelease(
+    obj: JsonObject, asset: JsonObject, embedded: Boolean, notes: (String) -> List<String>
+): WindowsRelease {
     val version = obj.requireString("version")
     val number = "(?:0|[1-9][0-9]*)"
     require(version.length <= 48 && Regex("$number[.]$number[.]$number(?:-beta[.][1-9][0-9]*)?").matches(version))
@@ -69,9 +82,9 @@ internal fun parseRelease(text: String, embedded: Boolean = false): WindowsRelea
     val day = versionText.substring(6, 8).toInt()
     require(month in 1..12 && day in 1..daysInMonth(year, month)) { "Release date is not a valid calendar date" }
 
-    val size = strictLong(obj.require("size"), "size")
+    val size = strictLong(asset.require("size"), "size")
     require(size in 0..DOWNLOAD_MAX_BYTES) { "Release size out of range" }
-    val sha256 = obj.requireString("sha256")
+    val sha256 = asset.requireString("sha256")
     val shaValid = sha256.length == MAX_SHA256_LENGTH && sha256.all { it in "0123456789abcdef" }
     if (embedded) {
         require((shaValid && size > 0L) || (size == 0L && sha256.isEmpty())) { "Release sha256 is invalid" }
@@ -86,11 +99,53 @@ internal fun parseRelease(text: String, embedded: Boolean = false): WindowsRelea
         date = date,
         size = size,
         sha256 = sha256,
-        features = obj.requireStringList("features"),
-        changes = obj.requireStringList("changes"),
-        fixes = obj.requireStringList("fixes"),
+        features = notes("features"),
+        changes = notes("changes"),
+        fixes = notes("fixes"),
     )
 }
+
+private val platforms = mapOf("windows" to "Windows", "macos" to "macOS", "linux" to "Linux",
+    "android" to "Android", "ios" to "iOS", "web" to "Web")
+
+private fun JsonObject.platforms(key: String) = requireStringList(key).also {
+    require(it.isNotEmpty() && it.distinct().size == it.size && platforms.keys.containsAll(it))
+}
+
+internal fun parseManifest(text: String, channel: String, origin: String): WindowsRelease {
+    val root = releaseObject(text)
+    require(strictLong(root.require("schema"), "schema") == 1L && root.requireString("channel") == channel)
+    val last = strictLong(root.obj("lastAffectedBuild").require("windows"), "windows")
+    val asset = root.obj("assets").obj("windows-x64-update")
+    val notes = root.obj("changelog")
+    val affected = mutableSetOf<String>()
+    val release = readRelease(root, asset, false) { key ->
+        val entries = notes.require(key)
+        require(entries is JsonArray && entries.size <= MAX_LIST_ITEMS)
+        entries.map { entry ->
+            require(entry is JsonObject)
+            val targets = entry.platforms("platforms")
+            affected.addAll(targets)
+            val note = entry.requireString("text")
+            require(note.isNotBlank() && note.length <= MAX_LIST_ITEM_LENGTH)
+            if (targets == listOf("windows")) note
+            else targets.joinToString("、", "【", "】") { platforms.getValue(it) } + note
+        }
+    }
+    require(channel == if ("-beta." in release.version) "beta" else "stable")
+    require(affected == root.platforms("affectedPlatforms").toSet())
+    require(last in 0L..release.build.toLong() && (last == release.build.toLong()) == ("windows" in affected))
+    val name = archiveName(release.version)
+    require(asset.requireString("name") == name && asset.requireString("github") == githubArchive(release.version))
+    // An older client may know a different CDN. It may still use the pinned GitHub repository.
+    val cdn = asset.requireString("cloudflare").takeIf {
+        origin.isNotEmpty() && it == "$origin/releases/${release.version}/$name"
+    }
+    return release.copy(lastAffectedBuild = last.toInt(), cloudflare = cdn)
+}
+
+private fun JsonObject.obj(key: String) = require(key) as? JsonObject
+    ?: throw IllegalArgumentException("Missing object: $key")
 
 private fun JsonObject.require(name: String): JsonElement =
     this[name] ?: throw IllegalArgumentException("Missing field: $name")
@@ -126,18 +181,30 @@ private fun daysInMonth(year: Int, month: Int): Int = when (month) {
     else -> 0
 }
 
-internal suspend fun checkWindowsRelease(): WindowsRelease {
-    val buffer = Buffer()
-    updateClient().use { client ->
-        fetchAsset(client, LATEST_METADATA_URL, null) { data, n -> buffer.write(data, 0, n) }
-    }
-    return parseRelease(buffer.readByteArray().decodeToString(throwOnInvalidSequence = true))
+internal suspend fun checkWindowsRelease(installed: WindowsRelease) = updateClient().use {
+    latestRelease(it, WINDOWS_DOWNLOAD_ORIGIN, "-beta." in installed.version)
 }
 
-internal suspend fun downloadWindowsRelease(release: WindowsRelease, write: (ByteArray, Int) -> Unit) {
-    val version = release.version
-    val url = "https://$TRUSTED_HOST/$TRUSTED_OWNER/$TRUSTED_REPO/releases/download/windows-$version/LMusic-$version-Windows-x64.zip"
-    updateClient().use { fetchAsset(it, url, release.size, write) }
+internal suspend fun latestRelease(client: HttpClient, origin: String, beta: Boolean): WindowsRelease {
+    suspend fun read(url: String, channel: String): WindowsRelease? = try {
+        val buffer = Buffer()
+        fetchAsset(client, url, null, origin) { data, n -> buffer.write(data, 0, n) }
+        parseManifest(buffer.readByteArray().decodeToString(throwOnInvalidSequence = true), channel, origin)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
+        null
+    }
+    val stable = (if (origin.isNotEmpty()) read("$origin/stable/latest.json", "stable") else null)
+        ?: read(GITHUB_LATEST, "stable")
+    val preview = if (beta && origin.isNotEmpty()) read("$origin/beta/latest.json", "beta") else null
+    return checkNotNull(listOfNotNull(stable, preview).maxByOrNull { it.build })
+}
+
+internal suspend fun downloadWindowsRelease(release: WindowsRelease, github: Boolean, write: (ByteArray, Int) -> Unit) {
+    val url = if (github) githubArchive(release.version) else release.cloudflare ?: githubArchive(release.version)
+    updateClient().use { fetchAsset(it, url, release.size, WINDOWS_DOWNLOAD_ORIGIN, write) }
 }
 
 private fun updateClient() = HttpClient(WinHttp) {
@@ -149,15 +216,18 @@ private fun updateClient() = HttpClient(WinHttp) {
     }
 }
 
-internal suspend fun fetchAsset(client: HttpClient, start: String, size: Long?, write: (ByteArray, Int) -> Unit) {
+internal suspend fun fetchAsset(client: HttpClient, start: String, size: Long?, origin: String = "",
+                                write: (ByteArray, Int) -> Unit) {
     val limit = size ?: METADATA_MAX_BYTES.toLong()
     require(limit in 1..DOWNLOAD_MAX_BYTES)
     var url = Url(start)
     repeat(MAX_REDIRECTS + 1) {
         require(url.protocol == URLProtocol.HTTPS && url.port == 443 && url.user == null && url.password == null)
-        require(url.host == RELEASE_ASSET_HOST || (url.host == TRUSTED_HOST &&
-            url.encodedPath.startsWith("/$TRUSTED_OWNER/$TRUSTED_REPO/releases/")))
-        val next = client.prepareGet(url).execute { response ->
+        require(url.host == RELEASE_ASSET_HOST || url.toString().startsWith("$REPOSITORY/releases/") ||
+            (origin.isNotEmpty() && url.toString().startsWith("$origin/") && url.toString() == start))
+        val next = client.prepareGet(url) {
+            if (size == null) timeout { requestTimeoutMillis = 10_000L }
+        }.execute { response ->
             if (response.status.value in listOf(301, 302, 303, 307, 308)) {
                 val location = checkNotNull(response.headers[HttpHeaders.Location])
                 return@execute URLBuilder(url).takeFrom(location).build()

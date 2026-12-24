@@ -34,10 +34,11 @@ internal const val REPOSITORY = "https://github.com/cy745/LMusic-KMP"
 internal enum class UpdateStep(
     val heading: String, val detail: String, val action: String?
 ) {
-    Idle("检查更新", "从 GitHub 获取最新发布版本", "检查更新"),
-    Checking("正在检查更新", "正在从 GitHub 获取最新发布信息", null),
-    Offered("发现新版本", "已获取新版本信息，可以继续下载", "下载更新"),
-    Preparing("正在下载更新", "正在从 GitHub 下载新版本", "取消下载"),
+    Idle("检查更新", "获取最新发布版本", "检查更新"),
+    Checking("正在检查更新", "正在获取最新发布信息", null),
+    Offered("发现新版本", "包含适用于 Windows 的更新", "下载更新"),
+    OtherPlatforms("其他平台有更新", "Windows 无需更新", "再次检查"),
+    Preparing("正在下载更新", "正在下载新版本", "取消下载"),
     Cancelled("已取消下载", "未安装新版本，可以继续使用当前版本", "重新下载"),
     Verified("更新已就绪", "下载完成，安装时将重启播放器，歌单会保留", "安装并重启"),
     Installing("正在安装更新", "播放器即将重启，完成后会显示新版本", null),
@@ -49,6 +50,16 @@ internal enum class UpdateStep(
 
     val busy get() = action == null || this == Preparing
     val error get() = this == Failed || this == CheckFailed
+    val canDownload get() = this == Offered || this == Cancelled || this == Failed
+}
+
+internal enum class UpdateIntent { Primary, Recheck, GitHub }
+
+internal fun releaseStep(installed: Int, release: WindowsRelease, blocked: (Int) -> Boolean): UpdateStep = when {
+    release.build <= installed -> UpdateStep.Current
+    release.lastAffectedBuild <= installed -> UpdateStep.OtherPlatforms
+    blocked(release.build) -> UpdateStep.Blocked
+    else -> UpdateStep.Offered
 }
 
 private fun formatSize(bytes: Long): String {
@@ -65,7 +76,7 @@ private fun formatDate(date: String): String {
 
 internal fun displayedRelease(step: UpdateStep, installed: WindowsRelease?, candidate: WindowsRelease?): WindowsRelease? =
     when (step) {
-        UpdateStep.Offered, UpdateStep.Preparing, UpdateStep.Cancelled, UpdateStep.Verified,
+        UpdateStep.OtherPlatforms, UpdateStep.Offered, UpdateStep.Preparing, UpdateStep.Cancelled, UpdateStep.Verified,
         UpdateStep.Installing, UpdateStep.Failed -> candidate?.takeIf { it.build > (installed?.build ?: 0) } ?: installed
         else -> installed
     }
@@ -79,7 +90,8 @@ internal object UpdateUi {
     var candidate by mutableStateOf<WindowsRelease?>(null)
     var step by mutableStateOf(UpdateStep.Idle)
     var percent by mutableIntStateOf(0)
-    var next by mutableStateOf<(() -> Unit)?>(null)
+    var next by mutableStateOf<((UpdateIntent) -> Unit)?>(null)
+    var source by mutableStateOf("")
     var cancel by mutableStateOf<(() -> Unit)?>(null)
 }
 
@@ -94,7 +106,10 @@ fun provideUpdateSettings(): SettingsGroup = settingsGroup(
         key = "player_update.check",
         title = { "检查更新" },
         summary = {
-            UpdateUi.candidate?.let { "发现新版本 ${it.version}" } ?: "LMusic · ${UpdateUi.installed?.version}"
+            UpdateUi.candidate?.let {
+                if (UpdateUi.step == UpdateStep.OtherPlatforms) "其他平台有更新 · ${it.version}"
+                else "发现新版本 ${it.version}"
+            } ?: "LMusic · ${UpdateUi.installed?.version}"
         },
         onClick = { AppRouter.route("/settings/update").jump() },
     )
@@ -140,6 +155,16 @@ data object UpdateSettingsScreen : Screen, ScreenInfoFactory {
                         UpdateHeader(step)
                         Spacer(Modifier.height(if (short) 20.dp else 32.dp))
                         ReleaseCard(step, installed, shown, available, cancelling)
+                        if (step.canDownload && available) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { UpdateUi.next?.invoke(UpdateIntent.Recheck) }) { Text("再次检查") }
+                                if (shown?.cloudflare != null) {
+                                    TextButton(onClick = { UpdateUi.next?.invoke(UpdateIntent.GitHub) }) {
+                                        Text("通过 GitHub 下载")
+                                    }
+                                }
+                            }
+                        }
                         AnimatedContent(shown, contentKey = ::releaseKey, transitionSpec = {
                             (fadeIn(tween(270, 75)) + slideInVertically(tween(320, 65)) { it / 24 })
                                 .togetherWith(fadeOut(tween(90)))
@@ -175,7 +200,13 @@ private fun UpdateHeader(step: UpdateStep) {
     }
     Crossfade(step, animationSpec = tween(230)) {
         val showTime = it == UpdateStep.Idle || it == UpdateStep.Current || it == UpdateStep.Done
-        Text(if (showTime && lastUpdate != null) "上次更新  $lastUpdate" else it.detail,
+        Text(when {
+            showTime && lastUpdate != null -> "上次更新  $lastUpdate"
+            it == UpdateStep.Offered && UpdateUi.candidate?.let { r -> r.lastAffectedBuild < r.build } == true ->
+                "包含此前未安装的 Windows 更新，下方仅列出本次发布的变化"
+            it == UpdateStep.Preparing -> "正在从 ${UpdateUi.source} 下载新版本"
+            else -> it.detail
+        },
             fontSize = 12.sp, lineHeight = 18.sp, color = colors.onBackground.copy(alpha = .63f))
     }
     if (linkFailed) androidx.compose.foundation.text.selection.SelectionContainer {
@@ -257,7 +288,12 @@ private fun ReleaseTitle(release: WindowsRelease?, installed: WindowsRelease?, c
                 if (current == null) {
                     Spacer(Modifier.size(0.dp))
                 } else {
-                    Text(if (isCandidate) "LMusic  ·  可用更新" else "LMusic  ·  当前版本",
+                    val applicable = current.lastAffectedBuild > (installed?.build ?: 0)
+                    Text(when {
+                        !isCandidate -> "LMusic  ·  当前版本"
+                        !applicable -> "LMusic  ·  最新发布"
+                        else -> "LMusic  ·  可用更新"
+                    },
                         fontWeight = FontWeight.SemiBold, fontSize = if (compact) 12.sp else 14.sp,
                         lineHeight = 19.sp, color = colors.onBackground)
                     Text(current.version, fontSize = if (compact) 19.sp else 25.sp,
@@ -267,7 +303,7 @@ private fun ReleaseTitle(release: WindowsRelease?, installed: WindowsRelease?, c
                     val size = current.size.takeIf { it > 0L }?.let { formatSize(it) }
                     Text("$date 发布", fontSize = if (compact) 11.sp else 12.sp,
                         lineHeight = 16.sp, color = colors.onBackground.copy(alpha = .78f))
-                    if (size != null) {
+                    if (size != null && applicable) {
                         Text("安装包 $size", fontSize = if (compact) 11.sp else 12.sp,
                             lineHeight = 16.sp, color = colors.onBackground.copy(alpha = .78f))
                     }
@@ -299,7 +335,7 @@ private fun UpdateAction(
                 onClick = {
                     // An outgoing button must never trigger the next stage during a transition.
                     if (state == UpdateUi.step) {
-                        if (cancel) UpdateUi.cancel?.invoke() else UpdateUi.next?.invoke()
+                        if (cancel) UpdateUi.cancel?.invoke() else UpdateUi.next?.invoke(UpdateIntent.Primary)
                     }
                 },
                 enabled = enabled,

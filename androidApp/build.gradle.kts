@@ -10,6 +10,7 @@ plugins {
     id("com.lalilu.cmpshrink")
 }
 
+val releaseVersion = providers.gradleProperty("lmusic.release.version").orNull
 val keystoreProps = rootProject.file("keystore.properties")
     .takeIf { it.exists() }
     ?.let { Properties().apply { load(it.inputStream()) } }
@@ -41,8 +42,8 @@ android {
         applicationId = "com.lalilu.lmusic.kmp"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = if (releaseVersion == null) 1 else providers.gradleProperty("lmusic.release.build").get().toInt()
+        versionName = releaseVersion ?: "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -65,8 +66,10 @@ android {
                 "proguard-android.pro"
             )
 
-            signingConfig = runCatching { signingConfigs["release"] }.getOrNull()
-                ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: run {
+                check(releaseVersion == null) { "A release build requires the Android release keystore" }
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

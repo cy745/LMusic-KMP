@@ -1,0 +1,211 @@
+name: Release
+
+on:
+  push:
+    branches: [codex/release-rehearsal]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOWNLOAD_ORIGIN: ${{ vars.DOWNLOAD_ORIGIN || 'https://lmusic.lalilu.cn' }}
+  NATIVE_DESKTOP_REF: a0fe4e2034e47c0db78227219e656e5836c7b36b
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      build: ${{ steps.plan.outputs.build }}
+      channel: ${{ steps.plan.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: plan
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
+            python tools/release/distribution.py --tag "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            python tools/release/distribution.py >> "$GITHUB_OUTPUT"
+          fi
+      - run: |
+          python -B tools/release/changelog.py --check
+          node --test tools/release/worker/test.mjs
+          python -B -m unittest discover -s tools/release
+          python -B tools/windows-native-setup/test_release.py
+      - name: Check Windows SDK access before starting all builds
+        uses: actions/checkout@v4
+        with:
+          repository: cy745/native-desktop
+          ref: ${{ env.NATIVE_DESKTOP_REF }}
+          ssh-key: ${{ secrets.NATIVE_DESKTOP_SSH_KEY }}
+          path: .native-desktop
+          persist-credentials: false
+
+  build:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: windows, os: windows-2025 }
+          - { platform: android, os: ubuntu-latest }
+          - { platform: linux, os: ubuntu-latest }
+          - { platform: macos, os: macos-26 }
+          - { platform: web, os: ubuntu-latest }
+          - { platform: ios, os: macos-26 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 100
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      BUILD_ID: ${{ needs.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: mkdir outgoing
+
+      - if: matrix.platform == 'windows'
+        uses: actions/checkout@v4
+        with:
+          repository: cy745/native-desktop
+          ref: ${{ env.NATIVE_DESKTOP_REF }}
+          ssh-key: ${{ secrets.NATIVE_DESKTOP_SSH_KEY }}
+          path: .native-desktop
+          persist-credentials: false
+      - if: matrix.platform == 'windows'
+        uses: actions/checkout@v4
+        with:
+          repository: bitsycore/compose-desktop-native
+          ref: v1.13.0-2
+          path: .compose-port
+          persist-credentials: false
+      - name: Windows updater tests, native EXE and update ZIP
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and !$env:DOWNLOAD_ORIGIN) { throw 'Missing DOWNLOAD_ORIGIN' }
+          ./tools/release/windows-deps.ps1
+          ./tools/windows-native-setup/build.ps1 -Version $env:VERSION -NativeDesktopDir "$PWD/.native-desktop" `
+            -GradleOptions @(':composeApp:mingwX64Test', '--tests', 'com.lalilu.lmusic.settings.Windows*')
+          Copy-Item "build/release/$env:VERSION/*" -Destination outgoing -Include '*.exe','*.zip','*.json'
+
+      - name: Android signed APK
+        if: matrix.platform == 'android'
+        env:
+          KEYSTORE_JKS_BASE64: ${{ secrets.KEYSTORE_JKS_BASE64 }}
+          KEYSTORE_PROPERTIES_BASE64: ${{ secrets.KEYSTORE_PROPERTIES_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE_JKS_BASE64" | base64 --decode > keystore.jks
+          printf '%s' "$KEYSTORE_PROPERTIES_BASE64" | base64 --decode > keystore.properties
+          test -s keystore.jks && test -s keystore.properties || exit 1
+          printf '\nstoreFile=../keystore.jks\n' >> keystore.properties
+          unset KEYSTORE_JKS_BASE64 KEYSTORE_PROPERTIES_BASE64
+          ./gradlew :androidApp:assembleRelease -Plalilu.disable.ios.targets=true \
+            -Plmusic.release.version="$VERSION" -Plmusic.release.build="$BUILD_ID" --no-configuration-cache
+          cp androidApp/build/outputs/apk/release/*.apk "outgoing/LMusic-$VERSION-Android.apk"
+
+      - name: Linux DEB
+        if: matrix.platform == 'linux'
+        run: |
+          ./gradlew :composeApp:packageReleaseDeb -Plalilu.disable.ios.targets=true -Plmusic.desktop.version="$VERSION"
+          cp composeApp/build/compose/binaries/main-release/deb/*.deb "outgoing/LMusic-$VERSION-Linux-x64.deb"
+
+      - if: matrix.platform == 'macos'
+        uses: Apple-Actions/import-codesign-certs@v7
+        with:
+          p12-file-base64: ${{ secrets.MACOS_CERT_BASE64 }}
+          p12-password: ${{ secrets.MACOS_CERT_PASSWORD }}
+      - name: macOS signed and notarized DMG
+        if: matrix.platform == 'macos'
+        env:
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          test "$(uname -m)" = arm64
+          : "${APPLE_SIGN_IDENTITY:?}" "${APPLE_ID:?}" "${APPLE_ID_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
+          ./gradlew :composeApp:packageReleaseDmg --no-configuration-cache \
+            -Plmusic.desktop.version="$VERSION" -Plmusic.release.build="$BUILD_ID"
+          dmg="outgoing/LMusic-$VERSION-macOS-arm64.dmg"
+          cp composeApp/build/compose/binaries/main-release/dmg/*.dmg "$dmg"
+          xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_ID_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" --wait
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+
+      - name: Web production compile and link
+        if: matrix.platform == 'web'
+        run: ./gradlew :composeApp:compileProductionExecutableKotlinWasmJs -Plalilu.disable.ios.targets=true --no-configuration-cache
+
+      - name: iOS release build without App Store submission
+        if: matrix.platform == 'ios'
+        run: |
+          ./gradlew :composeApp:linkReleaseFrameworkIosArm64 --console=plain
+          xcodebuild build -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="${VERSION%%-*}" CURRENT_PROJECT_VERSION="$BUILD_ID"
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform != 'ios' && matrix.platform != 'web'
+        with:
+          name: package-${{ matrix.platform }}
+          path: outgoing/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  distribute:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 30
+    concurrency: release-${{ github.ref_type }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: incoming
+      - run: |
+          for dir in incoming/package-*; do mv "$dir" "incoming/${dir#incoming/package-}"; done
+      - name: Rehearse without publishing
+        if: github.ref_type != 'tag' || github.event_name == 'workflow_dispatch'
+        run: |
+          python tools/release/distribution.py --input incoming
+          cat build/distribution/notes.md >> "$GITHUB_STEP_SUMMARY"
+      - if: github.ref_type != 'tag' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-preview
+          path: |
+            build/distribution/latest.json
+            build/distribution/notes.md
+      - name: Publish verified assets to GitHub Releases
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/release/distribution.py --input incoming --tag "$GITHUB_REF_NAME" --publish

@@ -94,6 +94,13 @@ kotlin {
                     linkerOpts("-Wl,--subsystem,windows", "-Wl,--entry,mainCRTStartup")
                 }
             val distribution = providers.gradleProperty("lmusic.windows.version").orElse("")
+            val downloadOrigin = providers.environmentVariable("DOWNLOAD_ORIGIN").orElse("").map {
+                val origin = it.trimEnd('/')
+                require(origin.isEmpty() || Regex("""https://(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}""").matches(origin)) {
+                    "DOWNLOAD_ORIGIN must be an HTTPS origin without a path"
+                }
+                origin
+            }
             val notes = rootProject.layout.projectDirectory.file("CHANGELOG.md")
             val generator = rootProject.layout.projectDirectory.file("tools/windows-native-setup/release.py")
             val release = if (distribution.get().isEmpty()) providers.provider { "" } else providers.exec {
@@ -106,6 +113,7 @@ kotlin {
                 inputs.property("hasWindowsSdk", hasWindowsSdk)
                 inputs.property("version", distribution)
                 inputs.property("notes", release)
+                inputs.property("downloadOrigin", downloadOrigin)
                 inputs.file(icon)
                 outputs.dir(generated)
                 doLast {
@@ -122,6 +130,7 @@ kotlin {
                         """
                         package com.lalilu.lmusic
                         internal const val WINDOWS_PACKAGE_BUILD = $build
+                        internal const val WINDOWS_DOWNLOAD_ORIGIN = "${downloadOrigin.get()}"
                         internal val WINDOWS_NOTES = listOf("${release.get().chunked(30000).joinToString("\",\"")}").joinToString("")
                         internal const val ANDROID_ICON = "$png"
                         """.trimIndent()
@@ -258,12 +267,15 @@ compose.desktop {
             appResourcesRootDir.set(appResourcesPath)
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "com.lalilu.lmusic"
-            packageVersion = "1.0.0"
+            val desktopVersion = providers.gradleProperty("lmusic.desktop.version").getOrElse("1.0.0")
+            packageVersion = desktopVersion.substringBefore('-')
             linux {
+                debPackageVersion = desktopVersion.replace("-beta.", "~beta.")
                 modules("jdk.security.auth")
                 iconFile.set(project.layout.projectDirectory.file("src/main/resources/icons/icon-linux-512.png"))
             }
             macOS {
+                packageBuildVersion = providers.gradleProperty("lmusic.release.build").orNull
                 iconFile.set(project.layout.projectDirectory.file("src/main/resources/icons/icon-mac.icns"))
                 bundleID = "com.lalilu.lmusic"
                 appCategory = "public.app-category.music"

@@ -25,7 +25,17 @@ internal object UpdateProbe {
     fun failed(): Nothing = exitProcess(20)
 }
 
+internal class StartupCheck {
+    private var started = false
+    fun once(check: () -> Unit) {
+        if (started) return
+        started = true
+        check()
+    }
+}
+
 internal object WindowsSession {
+    private val startupCheck = StartupCheck()
     const val managed = WINDOWS_PACKAGE_BUILD != 0
     private lateinit var runtime: WindowsRuntime
     fun databasePath(path: String) = if (managed) runtime.databasePath(path) else path
@@ -79,25 +89,30 @@ internal object WindowsSession {
         if (!managed || !ready) return
         val scope = rememberCoroutineScope()
         DisposableEffect(Unit) {
-            UpdateUi.next = {
+            fun execute(intent: UpdateIntent, automatic: Boolean = false) {
                 val step = UpdateUi.step
-                if (!step.busy) scope.launch {
+                if (automatic && step != UpdateStep.Idle && step != UpdateStep.Done) return
+                if (step.busy || (intent != UpdateIntent.Primary && !step.canDownload)) return
+                // Set the busy state before another click or a second window binding can run.
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     try {
-                        when (step) {
-                            UpdateStep.Offered, UpdateStep.Cancelled -> {
+                        when {
+                            step.canDownload && intent != UpdateIntent.Recheck -> {
+                                val release = checkNotNull(UpdateUi.candidate)
+                                val github = intent == UpdateIntent.GitHub || release.cloudflare == null
+                                UpdateUi.source = if (github) "GitHub" else "Cloudflare"
                                 UpdateUi.step = UpdateStep.Preparing
                                 UpdateUi.percent = 0
                                 val job = coroutineContext.job
                                 UpdateUi.cancel = { job.cancel() }
-                                val release = checkNotNull(UpdateUi.candidate)
                                 withContext(Dispatchers.IO) {
                                     runtime.prepare(release.build, release.size, release.sha256,
                                         { percent -> scope.launch { if (job.isActive) UpdateUi.percent = percent } }
-                                    ) { write -> downloadWindowsRelease(release, write) }
+                                    ) { write -> downloadWindowsRelease(release, github, write) }
                                 }
                                 UpdateUi.step = UpdateStep.Verified
                             }
-                            UpdateStep.Verified -> {
+                            step == UpdateStep.Verified -> {
                                 UpdateUi.step = UpdateStep.Installing
                                 runtime.install()
                                 close()
@@ -105,25 +120,32 @@ internal object WindowsSession {
                             else -> {
                                 UpdateUi.candidate = null
                                 UpdateUi.step = UpdateStep.Checking
-                                val release = withContext(Dispatchers.IO) { checkWindowsRelease() }
-                                UpdateUi.step = when {
-                                    release.build <= WINDOWS_PACKAGE_BUILD -> UpdateStep.Current
-                                    runtime.isBlocked(release.build) -> UpdateStep.Blocked
-                                    else -> {
-                                        UpdateUi.candidate = release
-                                        UpdateStep.Offered
-                                    }
+                                val installed = checkNotNull(UpdateUi.installed)
+                                val (release, result) = withContext(Dispatchers.IO) {
+                                    val latest = checkWindowsRelease(installed)
+                                    latest to releaseStep(installed.build, latest, runtime::isBlocked)
                                 }
+                                if (result == UpdateStep.Offered || result == UpdateStep.OtherPlatforms) {
+                                    UpdateUi.candidate = release
+                                }
+                                UpdateUi.step = if (step == UpdateStep.Done && automatic &&
+                                    result == UpdateStep.Current) step else result
                             }
                         }
                     } catch (e: CancellationException) {
-                        UpdateUi.step = UpdateStep.Cancelled
+                        UpdateUi.step = if (UpdateUi.step == UpdateStep.Preparing) UpdateStep.Cancelled else UpdateStep.Idle
                         throw e
                     } catch (_: Exception) {
-                        UpdateUi.step = if (UpdateUi.step == UpdateStep.Checking) UpdateStep.CheckFailed else UpdateStep.Failed
+                        UpdateUi.step = when {
+                            automatic -> step
+                            UpdateUi.step == UpdateStep.Checking -> UpdateStep.CheckFailed
+                            else -> UpdateStep.Failed
+                        }
                     } finally { UpdateUi.cancel = null }
                 }
             }
+            UpdateUi.next = { execute(it) }
+            startupCheck.once { execute(UpdateIntent.Primary, automatic = true) }
             onDispose { UpdateUi.next = null }
         }
     }

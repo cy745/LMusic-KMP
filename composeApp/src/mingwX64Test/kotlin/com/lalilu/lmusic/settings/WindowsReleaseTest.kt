@@ -25,7 +25,7 @@ class WindowsReleaseTest {
 
     @Test
     fun redirectedDownloadChecksOriginAndLength() = runTest {
-        val start = "https://github.com/cy745/LMusic-KMP/releases/latest/download/lmusic-windows-x64.json"
+        val start = "https://github.com/cy745/LMusic-KMP/releases/latest/download/latest.json"
         var location = "https://release-assets.githubusercontent.com/test"
         val engine = MockEngine { request ->
             if (request.url.host == "github.com") respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location,location))

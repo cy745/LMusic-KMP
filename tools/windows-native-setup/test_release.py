@@ -9,15 +9,20 @@ import zipfile
 from release import build_release, order, parse_changelog, ReleaseError
 
 
-NOTES = """## [1.0.0] - 2026-12-24 (2026122401)
+NOTES = """# 更新日志
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-24 (2026122401)
 
 ### 新功能
-- 示例
+- [Windows] 示例
+- [Mobile] 手机版的变化
 
 ## [1.0.0-beta.1] - 2026-12-23 (2026122301)
 
 ### 调整
-- 调整封面
+- [Desktop] 调整封面
 """
 
 
@@ -44,10 +49,10 @@ class ReleaseTest(unittest.TestCase):
                 parse_changelog(text, "1.0.0")
 
     def test_notes_validation(self):
-        for body in ("", "- ", "示例", "### 调整\n- 示例", "- 示例\n### 新功能\n- 重复",
-                     "- 示例\n### 其他", "- 🙂" + "字"*499, "- 多\n"*51):
+        for body in ("", "- ", "示例", "### 调整\n- [All] 示例", "- [All] 示例\n### 新功能\n- [All] 重复",
+                     "- [All] 示例\n### 其他", "- [Windows] 🙂" + "字"*499, "- [All] 多\n"*51):
             with self.subTest(body=body[:20]), self.assertRaises(ReleaseError):
-                parse_changelog(NOTES.replace("- 示例", body), "1.0.0")
+                parse_changelog(NOTES.replace("- [Windows] 示例\n- [Mobile] 手机版的变化", body), "1.0.0")
 
     def test_missing_version(self):
         with self.assertRaises(ReleaseError):
@@ -75,6 +80,7 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual((out / "LMusic-1.0.0-Windows-x64-Setup.exe").read_bytes(), b"test")
             notes = (out / "notes.md").read_text(encoding="utf8")
             self.assertIn("示例", notes)
+            self.assertNotIn("手机版", notes)
             self.assertNotIn("调整封面", notes)
 
 
