@@ -24,7 +24,13 @@ nativeDesktop {
         accent.set("#86D9E3")
         database.set("LMusic/db/native/com.lalilu.lmusic.impl.LMusicDatabase.db")
         runtimeDirectory.set(player)
-        runtimeSha256.set("a5d516b4115f1c0ed6681bc6ca15a5c16c32f41cd5b48d42e036500b68e8c32f")
+        // Same 103 player DLLs, plus the three Microsoft-signed VC runtime DLLs.
+        // windows-2025 uses 14.52.37029.0, local VS uses 14.50.35719.0.
+        runtimeSha256.set(
+            if (providers.environmentVariable("GITHUB_ACTIONS").orNull == "true")
+                "ae6b56fc7ac31276c247760ee7ea38605f7f7e597238f81e67ad856366878fb8"
+            else "a5d516b4115f1c0ed6681bc6ca15a5c16c32f41cd5b48d42e036500b68e8c32f"
+        )
     }
     entryFile.set(player.file("composeApp.exe"))
 }

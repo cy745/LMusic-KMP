@@ -9,6 +9,9 @@
 -ignorewarnings
 
 # JNI related
+# SQLite registers native methods by name, including nativeThreadSafeMode.
+-keep class androidx.sqlite.driver.bundled.** { *; }
+-keep interface androidx.sqlite.SQLiteConnection { *; }
 -keep class com.lalilu.lmedia.TaglibWrapper { *; }
 -keep class com.lalilu.lmedia.entity.* { *; }
 

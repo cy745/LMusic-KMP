@@ -130,7 +130,18 @@ jobs:
         if: matrix.platform == 'linux'
         run: |
           ./gradlew :composeApp:packageReleaseDeb -Plalilu.disable.ios.targets=true -Plmusic.desktop.version="$VERSION"
-          cp composeApp/build/compose/binaries/main-release/deb/*.deb "outgoing/LMusic-$VERSION-Linux-x64.deb"
+          root="$RUNNER_TEMP/lmusic-deb"
+          dpkg-deb -R composeApp/build/compose/binaries/main-release/deb/*.deb "$root"
+          app="$root/opt/com.lalilu.lmusic/lib/app"
+          java --class-path "$app/*" tools/release/CheckDesktop.java
+          # Use the distribution's VLC runtime in the same layout as the desktop player.
+          sed -i '/^Depends:/s/$/, libvlc5, libvlccore9, vlc-plugin-base/' "$root/DEBIAN/control"
+          grep -q '^Depends: .*vlc-plugin-base' "$root/DEBIAN/control"
+          mkdir -p "$app/resources/vlc"
+          for library in libvlc.so.5 libvlccore.so.9 vlc/plugins; do
+            ln -s "/usr/lib/x86_64-linux-gnu/$library" "$app/resources/vlc/"
+          done
+          dpkg-deb --root-owner-group --build "$root" "outgoing/LMusic-$VERSION-Linux-x64.deb"
 
       - if: matrix.platform == 'macos'
         uses: Apple-Actions/import-codesign-certs@v7
@@ -147,8 +158,12 @@ jobs:
         run: |
           test "$(uname -m)" = arm64
           : "${APPLE_SIGN_IDENTITY:?}" "${APPLE_ID:?}" "${APPLE_ID_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
+          ./gradlew :composeApp:vlcSetup --no-configuration-cache
           ./gradlew :composeApp:packageReleaseDmg --no-configuration-cache \
             -Plmusic.desktop.version="$VERSION" -Plmusic.release.build="$BUILD_ID"
+          app="composeApp/build/compose/binaries/main-release/app/com.lalilu.lmusic.app/Contents/app"
+          java --class-path "$app/*" tools/release/CheckDesktop.java
+          test -s "$app/resources/vlc/libvlc.dylib" && test -d "$app/resources/vlc/plugins" || exit 1
           dmg="outgoing/LMusic-$VERSION-macOS-arm64.dmg"
           cp composeApp/build/compose/binaries/main-release/dmg/*.dmg "$dmg"
           xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_ID_PASSWORD" \
