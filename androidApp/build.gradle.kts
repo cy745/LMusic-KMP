@@ -17,6 +17,7 @@ val keystoreProps = rootProject.file("keystore.properties")
     ?.let { Properties().apply { load(it.inputStream()) } }
 
 android {
+    buildFeatures { buildConfig = true }
     namespace = "com.lalilu.lmusic"
     compileSdk {
         version = release(Constants.ANDROID_COMPILE_SDK) { minorApiLevel = Constants.ANDROID_COMPILE_SDK_MINOR }
@@ -42,6 +43,9 @@ android {
     }
 
     defaultConfig {
+        val origin = providers.environmentVariable("DOWNLOAD_ORIGIN").orElse("https://lmusic.lalilu.cn").get().trimEnd('/')
+        require(origin.isEmpty() || Regex("""https://(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}""").matches(origin))
+        buildConfigField("String", "DOWNLOAD_ORIGIN", "\"$origin\"")
         applicationId = "com.lalilu.lmusic.kmp"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()

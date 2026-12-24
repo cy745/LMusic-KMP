@@ -2,7 +2,9 @@ import { readFile } from 'node:fs/promises';
 
 // Only the reviewed website sources are sent; never upload .env or build artifacts.
 const sources = ['package.json', 'package-lock.json', 'next.config.js', 'vercel.json',
-  'pages/index.js', 'pages/api/snapshot.js'];
+  'pages/_app.js', 'pages/_document.js', 'pages/index.js', 'pages/snapshot.js',
+  'pages/release.js', 'pages/api/snapshot.js', 'lib/feed.mjs', 'lib/lake.mjs',
+  'styles/site.css', 'public/logo.png'];
 const { VERCEL_TOKEN: token, VERCEL_ORG_ID: team, VERCEL_PROJECT_ID: project } = process.env;
 if (!token || !team || !project) throw new Error('Missing Vercel configuration');
 

@@ -22,6 +22,22 @@ private fun manifest() = """
 
 class WindowsUpdateTest {
     @Test
+    fun androidRequiresItsOwnApkAndOnlyOffersRelevantChanges() {
+        val apk = "LMusic-1.0.2-Android.apk"
+        val json = manifest().replace("windows-x64-update", "android").replace(ZIP, apk)
+        fun parse(text: String) = parseManifest(text, "stable", CDN, UpdateTarget.Android)
+        val release = parse(json)
+        assertEquals("$CDN/releases/1.0.2/$apk", release.cloudflare)
+        assertEquals(UpdateStep.Offered, releaseStep(2026122402, release) { false })
+        val web = parse(json.replace("\"android\",\"web\"", "\"web\"")
+            .replace("\"android\":2026122403", "\"android\":2026122402"))
+        assertEquals(UpdateStep.OtherPlatforms, releaseStep(2026122402, web) { false })
+        assertEquals(UpdateStep.Offered, releaseStep(2026122401, web) { false })
+        assertFailsWith<IllegalArgumentException> { parse(json.replace(apk, ZIP)) }
+        assertFailsWith<IllegalArgumentException> { parse(manifest()) }
+    }
+
+    @Test
     fun oneStartupCheckAcrossRebindingsAndNoPolling() = runTest {
         val startup = StartupCheck()
         var checks = 0

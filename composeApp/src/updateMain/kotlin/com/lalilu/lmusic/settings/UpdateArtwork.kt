@@ -1,9 +1,6 @@
-@file:OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
-
 package com.lalilu.lmusic.settings
 
 import androidx.compose.animation.core.*
-import com.lalilu.lmusic.ANDROID_ICON
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -16,12 +13,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.unit.Dp
-import kotlin.io.encoding.Base64
-import org.jetbrains.compose.resources.decodeToImageBitmap
 
 @Composable
 internal fun UpdateArtwork(side: Dp, busy: Boolean, version: Int) {
-    val icon = remember { Base64.decode(ANDROID_ICON).decodeToImageBitmap() }
+    val icon = rememberUpdateIcon()
     val extension by animateFloatAsState(if (busy) .62f else .56f, tween(360))
     val nudge = remember { Animatable(0f) }
     var previous by remember { mutableIntStateOf(version) }

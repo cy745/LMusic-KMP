@@ -20,6 +20,10 @@ PACKAGES = {
 }
 
 
+def package_name(version, suffix):
+    return f"LMusic-{version}-{suffix}"
+
+
 def latest(text, tag):
     entries = parse(text)
     version = next(iter(entries))
@@ -62,7 +66,7 @@ def assemble(info, source, output, origin):
     assets = {}
     output.mkdir(parents=True, exist_ok=True)
     for key, (platform, suffix) in PACKAGES.items():
-        name = f"LMusic-{version}-{suffix}"
+        name = package_name(version, suffix)
         path = source / platform / name
         if not path.is_file() or path.is_symlink() or not 0 < path.stat().st_size < 2**31:
             raise ReleaseError(f"发行文件缺失或大小异常 {path}")

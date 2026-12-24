@@ -2,6 +2,20 @@
 
 所有平台共用根目录的 [CHANGELOG.md](../../CHANGELOG.md)。一个版本只有一个版本号、发布日期和构建号。[Release 工作流](../../.github/workflows/release.yml) 负责统一打包和分发，日常快照仍走原有流程。
 
+## 下载文件命名
+
+正式版、Beta 和 Snapshot 统一使用 `LMusic-<版本标识>-<平台>[-<架构>][-<用途>].<扩展名>`。正式版和 Beta 采用归档版本号，Snapshot 采用 `snapshot-<提交号前七位>`，与下载页和通知对应。示例如下。
+
+| 平台 | 正式版 | Snapshot |
+| --- | --- | --- |
+| Windows | `LMusic-1.0.0-Windows-x64-Setup.exe` | `LMusic-snapshot-da7a030-Windows-x64-Setup.msi` |
+| macOS | `LMusic-1.0.0-macOS-arm64.dmg` | `LMusic-snapshot-da7a030-macOS-arm64.dmg` |
+| Android | `LMusic-1.0.0-Android.apk` | `LMusic-snapshot-da7a030-Android.apk` |
+| Linux | `LMusic-1.0.0-Linux-x64.deb` | `LMusic-snapshot-da7a030-Linux-x64.deb` |
+| iOS | 暂不发布 | `LMusic-snapshot-da7a030-iOS.ipa` |
+
+Beta 示例为 `LMusic-1.1.0-beta.1-Android.apk`。Windows 应用内升级仍用 `LMusic-1.0.0-Windows-x64.zip`。CI 上传前整理文件名，保留原始包内容和签名。Snapshot 标签会滚动更新，分享时使用 [Snapshot 发布页](https://github.com/cy745/LMusic-KMP/releases/tag/snapshot)。
+
 ## 日常开发
 
 把用户看得见的变化写到文件顶部的待发布区。示例仅说明格式。

@@ -3,10 +3,13 @@
 ## [Unreleased]
 
 ### 新功能
-- [Windows] 启动后自动检查一次更新，也可在设置中手动检查。仅其他平台有变化时只显示版本信息。
+- [Web] 在发布页分别查看正式版和 Snapshot，按平台下载安装包并查看正式版更新日志。
+- [Android] 可在应用内下载并校验安装包，再通过系统安装界面确认更新。
+- [Windows, Android] 启动后自动检查一次更新，也可在设置中手动检查。仅其他平台有变化时只显示版本信息。
 
 ### 调整
-- [Windows] 优先通过 Cloudflare 获取更新，连接失败时可改用 GitHub 下载。
+- [Desktop, Mobile] 安装包文件名统一标明平台，正式版和 Beta 包含版本号，Snapshot 包含提交号。
+- [Windows, Android] 优先通过 Cloudflare 获取更新，连接失败时可改用 GitHub 下载。
 - [Android, macOS, Linux] 系统显示的应用版本号会随 LMusic 正式版本更新。
 - [Android] 最低支持版本调整为 Android 7.0，使用 Android 6.0 的设备可继续使用旧版。
 

@@ -80,13 +80,15 @@ jobs:
           upx --version
 
       - name: Build Release APK
-        run: ./gradlew androidApp:assembleRelease -Plalilu.disable.ios.targets=true
+        run: |
+          ./gradlew androidApp:assembleRelease -Plalilu.disable.ios.targets=true
+          python3 tools/release/snapshot.py android androidApp/build/outputs/apk/release
 
       # 上传 APK 产物
       - uses: actions/upload-artifact@v4
         with:
           name: LMusic-snapshot-android
-          path: ${{ github.workspace }}/androidApp/build/outputs/apk/release/*.apk
+          path: outgoing/*.apk
           if-no-files-found: error
 
       # mapping.txt 必须与生成它的 APK 一一对应；提交 SHA 放在 Artifact 名称中，
@@ -123,14 +125,17 @@ jobs:
 
       - name: Build Release MSI
         shell: bash
-        run: ./gradlew composeApp:packageReleaseMsi -Plalilu.disable.ios.targets=true
+        run: |
+          test "$RUNNER_ARCH" = X64
+          ./gradlew composeApp:packageReleaseMsi -Plalilu.disable.ios.targets=true
+          python tools/release/snapshot.py windows composeApp/build/compose/binaries/main-release/msi
 
       # 上传 MSI 产物
       - uses: actions/upload-artifact@v4
         with:
           name: LMusic-snapshot-windows
           if-no-files-found: error
-          path: ${{ github.workspace }}\composeApp\build\compose\binaries\main-release\msi\*.msi
+          path: outgoing/*.msi
 
   build-macos:
     if: ${{ !inputs.testflight_source_run }}
@@ -157,7 +162,10 @@ jobs:
           p12-password: ${{ secrets.MACOS_CERT_PASSWORD }}
 
       - name: Build, Sign and Notarize DMG
-        run: ./gradlew composeApp:notarizeReleaseDmg --no-configuration-cache
+        run: |
+          test "$(uname -m)" = arm64
+          ./gradlew composeApp:notarizeReleaseDmg --no-configuration-cache
+          python3 tools/release/snapshot.py macos composeApp/build/compose/binaries/main-release/dmg
         env:
           APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -169,7 +177,7 @@ jobs:
         with:
           name: LMusic-snapshot-macos
           if-no-files-found: error
-          path: ${{ github.workspace }}/composeApp/build/compose/binaries/main-release/dmg/*.dmg
+          path: outgoing/*.dmg
 
   build-linux:
     if: ${{ !inputs.testflight_source_run }}
@@ -190,14 +198,17 @@ jobs:
       - run: chmod +x gradlew
 
       - name: Build Release DEB
-        run: ./gradlew composeApp:packageReleaseDeb -Plalilu.disable.ios.targets=true
+        run: |
+          test "$(uname -m)" = x86_64
+          ./gradlew composeApp:packageReleaseDeb -Plalilu.disable.ios.targets=true
+          python3 tools/release/snapshot.py linux composeApp/build/compose/binaries/main-release/deb
 
       # 上传 DEB 产物
       - uses: actions/upload-artifact@v4
         with:
           name: LMusic-snapshot-linux
           if-no-files-found: error
-          path: ${{ github.workspace }}/composeApp/build/compose/binaries/main-release/deb/*.deb
+          path: outgoing/*.deb
 
   # ──────────────────────────────────────────────
   # iOS → TestFlight → Beta（Fastlane 自动上传、分组与送审）
@@ -302,6 +313,11 @@ jobs:
             | xcbeautify --renderer github-actions
         shell: /bin/bash -o pipefail {0}
 
+      - name: Stage Snapshot IPA
+        run: |
+          ipa=$(python3 tools/release/snapshot.py ios "$RUNNER_TEMP/ipa")
+          echo "TESTFLIGHT_IPA=$GITHUB_WORKSPACE/$ipa" >> "$GITHUB_ENV"
+
       # 6. 上传准确构建，关联现有 Beta 外部组并自动提交 Beta 审核。
       - name: Upload and distribute to TestFlight Beta
         working-directory: iosApp
@@ -311,7 +327,6 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          TESTFLIGHT_IPA: ${{ runner.temp }}/ipa/LMusic-KMP.ipa
           TESTFLIGHT_EXPECTED_BUILD: ${{ github.run_number }}
           TESTFLIGHT_CHANGELOG: "Snapshot ${{ github.run_number }} (${{ github.sha }}). Please test startup, library browsing and playback."
           FASTLANE_SKIP_UPDATE_CHECK: '1'
@@ -324,7 +339,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: LMusic-snapshot-ios
-          path: ${{ runner.temp }}/ipa/*.ipa
+          path: outgoing/*.ipa
+          if-no-files-found: error
 
   # ──────────────────────────────────────────────
   # 仅分发重试复用 IPA，不运行平台编译，也不取消正在进行的完整构建。
@@ -372,9 +388,14 @@ jobs:
           echo "EOF" >> $GITHUB_OUTPUT
 
       - name: Delete existing snapshot release
-        continue-on-error: true
         run: |
-          gh release delete ${{ env.SNAPSHOT_TAG }} --yes --repo ${{ env.SNAPSHOT_OWNER }}/${{ env.SNAPSHOT_REPO }}
+          # 新文件名含提交号，旧 Release 删除失败时不能混入两批安装包。
+          if result=$(gh api "repos/$SNAPSHOT_OWNER/$SNAPSHOT_REPO/releases/tags/$SNAPSHOT_TAG" --silent 2>&1); then
+            gh release delete "$SNAPSHOT_TAG" --yes --repo "$SNAPSHOT_OWNER/$SNAPSHOT_REPO"
+          elif [[ "$result" != *"HTTP 404"* ]]; then
+            echo "$result" >&2
+            exit 1
+          fi
           git push origin --delete ${{ env.SNAPSHOT_TAG }} 2>/dev/null || true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -389,7 +410,7 @@ jobs:
             ${{ steps.commit.outputs.msg }}
           prerelease: true
           files: snapshot-artifacts/*
-          fail_on_unmatched_files: false
+          fail_on_unmatched_files: true
           generate_release_notes: false
 
   # ──────────────────────────────────────────────

@@ -36,11 +36,13 @@ internal enum class UpdateStep(
 ) {
     Idle("检查更新", "获取最新发布版本", "检查更新"),
     Checking("正在检查更新", "正在获取最新发布信息", null),
-    Offered("发现新版本", "包含适用于 Windows 的更新", "下载更新"),
-    OtherPlatforms("其他平台有更新", "Windows 无需更新", "再次检查"),
+    Offered("发现新版本", "包含适用于此设备的更新", "下载更新"),
+    OtherPlatforms("其他平台有更新", "此设备无需更新", "再次检查"),
     Preparing("正在下载更新", "正在下载新版本", "取消下载"),
     Cancelled("已取消下载", "未安装新版本，可以继续使用当前版本", "重新下载"),
     Verified("更新已就绪", "下载完成，安装时将重启播放器，歌单会保留", "安装并重启"),
+    ApkReady("更新已就绪", "请在系统安装界面确认更新", "安装更新"),
+    InstallPermission("需要安装权限", "请允许 LMusic 安装应用，返回后点击安装更新", "安装更新"),
     Installing("正在安装更新", "播放器即将重启，完成后会显示新版本", null),
     Current("已是最新版本", "当前已是最新发布版本", "再次检查"),
     Done("已更新到新版本", "新版本已安装，可以继续使用播放器", "检查更新"),
@@ -55,7 +57,7 @@ internal enum class UpdateStep(
 
 internal enum class UpdateIntent { Primary, Recheck, GitHub }
 
-internal fun releaseStep(installed: Int, release: WindowsRelease, blocked: (Int) -> Boolean): UpdateStep = when {
+internal fun releaseStep(installed: Int, release: AppRelease, blocked: (Int) -> Boolean): UpdateStep = when {
     release.build <= installed -> UpdateStep.Current
     release.lastAffectedBuild <= installed -> UpdateStep.OtherPlatforms
     blocked(release.build) -> UpdateStep.Blocked
@@ -74,20 +76,20 @@ private fun formatDate(date: String): String {
     return "$year 年 $month 月 $day 日"
 }
 
-internal fun displayedRelease(step: UpdateStep, installed: WindowsRelease?, candidate: WindowsRelease?): WindowsRelease? =
+internal fun displayedRelease(step: UpdateStep, installed: AppRelease?, candidate: AppRelease?): AppRelease? =
     when (step) {
         UpdateStep.OtherPlatforms, UpdateStep.Offered, UpdateStep.Preparing, UpdateStep.Cancelled, UpdateStep.Verified,
-        UpdateStep.Installing, UpdateStep.Failed -> candidate?.takeIf { it.build > (installed?.build ?: 0) } ?: installed
+        UpdateStep.ApkReady, UpdateStep.InstallPermission, UpdateStep.Installing, UpdateStep.Failed -> candidate?.takeIf { it.build > (installed?.build ?: 0) } ?: installed
         else -> installed
     }
 
 // Animations are keyed by the release object itself, not only by its version number.
-private fun releaseKey(release: WindowsRelease?): Any? = release ?: "no-release"
+private fun releaseKey(release: AppRelease?): Any? = release ?: "no-release"
 
 // The window owns the operation. Navigating away must not discard a verified download.
 internal object UpdateUi {
-    var installed by mutableStateOf<WindowsRelease?>(null)
-    var candidate by mutableStateOf<WindowsRelease?>(null)
+    var installed by mutableStateOf<AppRelease?>(null)
+    var candidate by mutableStateOf<AppRelease?>(null)
     var step by mutableStateOf(UpdateStep.Idle)
     var percent by mutableIntStateOf(0)
     var next by mutableStateOf<((UpdateIntent) -> Unit)?>(null)
@@ -155,10 +157,10 @@ data object UpdateSettingsScreen : Screen, ScreenInfoFactory {
                         UpdateHeader(step)
                         Spacer(Modifier.height(if (short) 20.dp else 32.dp))
                         ReleaseCard(step, installed, shown, available, cancelling)
-                        if (step.canDownload && available) {
+                        if ((step.canDownload || step == UpdateStep.ApkReady || step == UpdateStep.InstallPermission) && available) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 TextButton(onClick = { UpdateUi.next?.invoke(UpdateIntent.Recheck) }) { Text("再次检查") }
-                                if (shown?.cloudflare != null) {
+                                if (step.canDownload && shown?.cloudflare != null) {
                                     TextButton(onClick = { UpdateUi.next?.invoke(UpdateIntent.GitHub) }) {
                                         Text("通过 GitHub 下载")
                                     }
@@ -203,7 +205,7 @@ private fun UpdateHeader(step: UpdateStep) {
         Text(when {
             showTime && lastUpdate != null -> "上次更新  $lastUpdate"
             it == UpdateStep.Offered && UpdateUi.candidate?.let { r -> r.lastAffectedBuild < r.build } == true ->
-                "包含此前未安装的 Windows 更新，下方仅列出本次发布的变化"
+                "包含此前未安装的更新，下方仅列出本次发布的变化"
             it == UpdateStep.Preparing -> "正在从 ${UpdateUi.source} 下载新版本"
             else -> it.detail
         },
@@ -217,8 +219,8 @@ private fun UpdateHeader(step: UpdateStep) {
 @Composable
 private fun ReleaseCard(
     step: UpdateStep,
-    installed: WindowsRelease?,
-    shown: WindowsRelease?,
+    installed: AppRelease?,
+    shown: AppRelease?,
     available: Boolean,
     cancelling: Boolean,
 ) {
@@ -275,9 +277,9 @@ private fun ReleaseCard(
 }
 
 @Composable
-private fun ReleaseTitle(release: WindowsRelease?, installed: WindowsRelease?, compact: Boolean) {
+private fun ReleaseTitle(release: AppRelease?, installed: AppRelease?, compact: Boolean) {
     val colors = MaterialTheme.colorScheme
-    val isCandidate = release != null && release.version != installed?.version
+    val isCandidate = release != null && release.build != installed?.build
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         AnimatedContent(release, contentKey = ::releaseKey, transitionSpec = {
             slideIntoContainer(if ((targetState?.build ?: 0) > (initialState?.build ?: 0)) AnimatedContentTransitionScope.SlideDirection.Up
@@ -299,9 +301,9 @@ private fun ReleaseTitle(release: WindowsRelease?, installed: WindowsRelease?, c
                     Text(current.version, fontSize = if (compact) 19.sp else 25.sp,
                         lineHeight = if (compact) 24.sp else 31.sp, fontWeight = FontWeight.Black,
                         color = colors.onBackground)
-                    val date = formatDate(current.date)
+                    val date = current.date.takeIf { it.isNotBlank() }?.let(::formatDate)
                     val size = current.size.takeIf { it > 0L }?.let { formatSize(it) }
-                    Text("$date 发布", fontSize = if (compact) 11.sp else 12.sp,
+                    if (date != null) Text("$date 发布", fontSize = if (compact) 11.sp else 12.sp,
                         lineHeight = 16.sp, color = colors.onBackground.copy(alpha = .78f))
                     if (size != null && applicable) {
                         Text("安装包 $size", fontSize = if (compact) 11.sp else 12.sp,
@@ -371,7 +373,7 @@ private fun PreparationProgress() {
 
 // Notes describe the actual candidate (when newer) or the installed release.
 @Composable
-private fun ReleaseNotes(release: WindowsRelease?, narrow: Boolean, short: Boolean) {
+private fun ReleaseNotes(release: AppRelease?, narrow: Boolean, short: Boolean) {
     val colors = MaterialTheme.colorScheme
     val dark = colors.background.luminance() < .45f
     val spacing = when {

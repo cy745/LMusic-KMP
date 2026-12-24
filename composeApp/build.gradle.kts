@@ -193,6 +193,9 @@ kotlin {
             implementation(libs.room3.paging)
         }
         getByName("androidMain").dependsOn(roomMain)
+        // Only these targets currently provide an in-app updater.
+        getByName("androidMain").kotlin.srcDir("src/updateMain/kotlin")
+        findByName("mingwX64Main")?.kotlin?.srcDir("src/updateMain/kotlin")
         getByName("jvmMain").dependsOn(roomMain)
         findByName("webMain")?.dependsOn(roomMain)
         findByName("iosMain")?.dependsOn(roomMain)
@@ -228,6 +231,8 @@ kotlin {
             implementation(libs.koin.test.junit4)
         }
         androidMain.dependencies {
+            implementation(libs.ktor.client.okhttp)
+            implementation(libs.kotlinx.serialization)
             implementation(compose.preview)
             implementation(libs.sqlite.bundled)
         }

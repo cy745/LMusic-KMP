@@ -59,12 +59,15 @@ jobs:
 
       - name: Retry Beta distribution without uploading
         working-directory: iosApp
-        run: bundle exec fastlane ios beta distribute_only:true
+        run: |
+          # 兼容旧构建的 LMusic-KMP.ipa 和带提交号的新文件名。
+          ipa=("$RUNNER_TEMP"/ipa/*.ipa)
+          [[ ${#ipa[@]} -eq 1 && -s "${ipa[0]}" ]] || exit 1
+          TESTFLIGHT_IPA="${ipa[0]}" bundle exec fastlane ios beta distribute_only:true
         env:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          TESTFLIGHT_IPA: ${{ runner.temp }}/ipa/LMusic-KMP.ipa
           TESTFLIGHT_EXPECTED_BUILD: ${{ steps.source.outputs.build }}
           TESTFLIGHT_CHANGELOG: "Snapshot ${{ steps.source.outputs.build }}. Please test startup, library browsing and playback."
           FASTLANE_SKIP_UPDATE_CHECK: '1'
