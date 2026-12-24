@@ -62,7 +62,7 @@ python -B -X utf8 tools/release/changelog.py --metadata 1.0.1
 | macOS arm64 | 签名并公证的 DMG，应用版本使用三段数字，构建号区分 beta |
 | Linux x64 | DEB，预发布包版本使用 `~beta.N` |
 | Web | 仅编译和链接生产版 Wasm。缺少 SQLite Worker，TagLib 的浏览器依赖也未解析，暂不分发站点包 |
-| iOS | 仅做无签名 Release 编译检查。TestFlight 和 App Store 仍走 Apple 发布流程 |
+| iOS | 暂不参与 GitHub Release 构建和分发，保留统一更新日志。IPA 和 TestFlight 仍走既有的 [Snapshot 工作流](../../.github/workflows/snapshot-test.yml) |
 
 ## 首次配置
 

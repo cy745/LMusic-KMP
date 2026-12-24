@@ -60,10 +60,8 @@ jobs:
           - { platform: linux, os: ubuntu-latest }
           - { platform: macos, os: macos-26 }
           - { platform: web, os: ubuntu-latest }
-          - { platform: ios, os: macos-26 }
     runs-on: ${{ matrix.os }}
-    # A cold iOS framework link alone took 58 minutes, before the Xcode build.
-    timeout-minutes: ${{ matrix.platform == 'ios' && 150 || 100 }}
+    timeout-minutes: 100
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       BUILD_ID: ${{ needs.plan.outputs.build }}
@@ -176,16 +174,8 @@ jobs:
         if: matrix.platform == 'web'
         run: ./gradlew :composeApp:compileProductionExecutableKotlinWasmJs -Plalilu.disable.ios.targets=true --no-configuration-cache
 
-      - name: iOS release build without App Store submission
-        if: matrix.platform == 'ios'
-        run: |
-          ./gradlew :composeApp:linkReleaseFrameworkIosArm64 --console=plain
-          xcodebuild build -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release \
-            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO \
-            MARKETING_VERSION="${VERSION%%-*}" CURRENT_PROJECT_VERSION="$BUILD_ID"
-
       - uses: actions/upload-artifact@v4
-        if: matrix.platform != 'ios' && matrix.platform != 'web'
+        if: matrix.platform != 'web'
         with:
           name: package-${{ matrix.platform }}
           path: outgoing/
