@@ -167,10 +167,18 @@ object AndroidUpdates {
             !archive.signatures.isNullOrEmpty() && archive.signatures.contentEquals(current.signatures)
     }
 
+    private fun canInstall() = Build.VERSION.SDK_INT < 26 || app.packageManager.canRequestPackageInstalls()
+
+    fun refreshInstallPermission() {
+        if (UpdateUi.step == UpdateStep.InstallPermission && canInstall()) {
+            UpdateUi.step = UpdateStep.ApkReady
+        }
+    }
+
     private fun install(release: AppRelease) {
         val file = apk(release)
         check(file.isFile && file.length() == release.size)
-        if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
+        if (!canInstall()) {
             UpdateUi.step = UpdateStep.InstallPermission
             check(open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))))
             return
