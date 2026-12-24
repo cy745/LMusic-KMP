@@ -163,8 +163,7 @@ jobs:
 
       - name: Build, Sign and Notarize DMG
         run: |
-          test "$(uname -m)" = arm64
-          ./gradlew composeApp:notarizeReleaseDmg --no-configuration-cache
+          bash tools/release/package-macos.sh :composeApp:notarizeReleaseDmg
           python3 tools/release/snapshot.py macos composeApp/build/compose/binaries/main-release/dmg
         env:
           APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
@@ -202,6 +201,7 @@ jobs:
           test "$(uname -m)" = x86_64
           ./gradlew composeApp:packageReleaseDeb -Plalilu.disable.ios.targets=true
           python3 tools/release/snapshot.py linux composeApp/build/compose/binaries/main-release/deb
+          bash tools/release/prepare-deb.sh outgoing/*.deb
 
       # 上传 DEB 产物
       - uses: actions/upload-artifact@v4

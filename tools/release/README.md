@@ -14,7 +14,7 @@
 | Linux | `LMusic-1.0.0-Linux-x64.deb` | `LMusic-snapshot-da7a030-Linux-x64.deb` |
 | iOS | 暂不发布 | `LMusic-snapshot-da7a030-iOS.ipa` |
 
-Beta 示例为 `LMusic-1.1.0-beta.1-Android.apk`。Windows 应用内升级仍用 `LMusic-1.0.0-Windows-x64.zip`。CI 上传前整理文件名，保留原始包内容和签名。Snapshot 标签会滚动更新，分享时使用 [Snapshot 发布页](https://github.com/cy745/LMusic-KMP/releases/tag/snapshot)。
+Beta 示例为 `LMusic-1.1.0-beta.1-Android.apk`。Windows 应用内升级仍用 `LMusic-1.0.0-Windows-x64.zip`。CI 上传前整理文件名，保留已签名包的内容和签名。Snapshot 标签会滚动更新，分享时使用 [Snapshot 发布页](https://github.com/cy745/LMusic-KMP/releases/tag/snapshot)。
 
 ## 日常开发
 
@@ -64,6 +64,8 @@ python -B -X utf8 tools/release/changelog.py --metadata 1.0.1
 当目标构建号更大时，如果本机构建号小于本平台的 `lastAffectedBuild`，应提示有适用的变化，否则只告知有新版。例如 1.0.1 修复 Windows，1.0.2 只调整 Android，那么 Windows 1.0.0 应看到更新提示，Windows 1.0.1 只看到版本信息。是否可安装还要看是否存在适用的包及本机回退状态。
 
 ## 构建和发布
+
+正式版和 Snapshot 共用桌面包检查。macOS 通过 [package-macos.sh](package-macos.sh) 准备 VLC，挂载 DMG 检查应用程序快捷入口、SQLite、菜单和系统播放控制回调。Linux 通过 [prepare-deb.sh](prepare-deb.sh) 检查 SQLite，补齐系统 VLC 依赖和桌面菜单目录。重打 DEB 后再计算文件大小和摘要。
 
 1. 先在 Actions 手动运行 Release。工作流采用最新归档版本，先检查 `NATIVE_DESKTOP_SSH_KEY` 能否读取 `NATIVE_DESKTOP_REF` 指定的私有仓库提交，通过后再启动各平台构建。Windows 打包时会运行版本判断和下载回退测试。构建、签名和 Apple 公证完成后，可在各平台产物及 `release-preview` 中核对文件、清单和说明。手动运行不会公开发行文件。
 2. 核对预览和安装体验。正式发布前确认客户端已能读取统一清单，且仓库允许匿名下载。保护 `v*` 标签，仅从审核过的提交发布。
