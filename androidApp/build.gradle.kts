@@ -17,7 +17,9 @@ val keystoreProps = rootProject.file("keystore.properties")
 
 android {
     namespace = "com.lalilu.lmusic"
-    compileSdk = libs.versions.android.targetSdk.get().toInt()
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
     // 显式指定 NDK 版本：未配置时 AGP 用默认版本解析 NDK handler，
     // 版本不匹配会导致 stripDebugSymbols 静默降级（.so 带 debug 符号进包）
     ndkVersion = libs.versions.android.ndk.get()

@@ -119,7 +119,12 @@ jobs:
           unset KEYSTORE_JKS_BASE64 KEYSTORE_PROPERTIES_BASE64
           ./gradlew :androidApp:assembleRelease -Plalilu.disable.ios.targets=true \
             -Plmusic.release.version="$VERSION" -Plmusic.release.build="$BUILD_ID" --no-configuration-cache
-          cp androidApp/build/outputs/apk/release/*.apk "outgoing/LMusic-$VERSION-Android.apk"
+          apk="outgoing/LMusic-$VERSION-Android.apk"
+          cp androidApp/build/outputs/apk/release/*.apk "$apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$tools" verify "$apk"
+          "${tools%/*}/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.lalilu.lmusic.kmp' versionCode='$BUILD_ID' versionName='$VERSION'" "$RUNNER_TEMP/badging.txt"
 
       - name: Linux DEB
         if: matrix.platform == 'linux'

@@ -64,6 +64,8 @@
 
 另用 Windows 客户端的 WinHTTP 下载代码，真实访问 [GitHub 快照 APK](https://github.com/cy745/LMusic-KMP/releases/tag/snapshot)，跟随重定向后取得 27,702,708 字节，与测试当时 GitHub 提供的 SHA-256 一致。快照会被替换。这项测试只验证 GitHub 下载路径，未执行安装或重启。
 
+北京时间 17:19，另用临时 Cloudflare HTTPS 地址仅提供 Windows 清单和本机打包的真实 1.0.0 ZIP。Windows 原生测试进程使用客户端的 WinHTTP、清单解析、版本判断和下载代码。首次检查未取得清单，重试后检查用时 877 ms。模拟旧构建 2026122301 提示更新，同构建 2026122401 显示已是最新。下载 48,568,639 字节用时 5.436 秒，约 8.94 MB/s，SHA-256 为 `020d12eb9570c471ef39b26c3cee0e5bafabb32a571d7792a5dac772b3fcefdb`，与清单一致。隔离解包后逐文件比对安装器通过。临时入口已关闭。此轮未经过正式域名或 GitHub 回源，不能据此推断大陆速度。另用测试程序和合成数据库验证了升级、连续崩溃回退及跳过故障版本再升级，未对日常安装执行更新。
+
 ## 上线前还需验证
 
 普通 R2 入口不能假定有大陆境内加速，见 [Cloudflare 中国网络产品说明](https://developers.cloudflare.com/china-network/reference/available-products/)。保留 GitHub Release 独立下载入口。用最终域名、真实清单和更新包，在大陆三网直连环境分别测试白天与晚高峰，记录失败阶段、缓存命中、总耗时和整包摘要。拟用清单成功率至少 99%、成功请求 P95 不超过 3 秒、50 MB 文件在 60 秒内完整下载的比例至少 98%、完成的文件摘要全部匹配作为上线判断依据。LMusic 正式清单和大陆三网整包指标待测。
