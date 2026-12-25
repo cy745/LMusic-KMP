@@ -1,0 +1,170 @@
+name: Build LMusic packages
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  DOWNLOAD_ORIGIN: ${{ vars.DOWNLOAD_ORIGIN || 'https://lmusic.lalilu.cn' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      build: ${{ steps.plan.outputs.build }}
+      channel: ${{ steps.plan.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: plan
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+              echo "::error::Release tags must point to a commit merged into main"
+              exit 1
+            }
+            python tools/release/distribution.py --tag "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            python tools/release/distribution.py >> "$GITHUB_OUTPUT"
+          fi
+      - run: |
+          python -B tools/release/changelog.py --check
+          node --test tools/release/worker/test.mjs
+          python -B -m unittest discover -s tools/release
+          python -B tools/windows-native-setup/test_release.py
+          python -B tools/windows-native-setup/check_player_reader.py
+
+  build:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: windows, os: windows-2025 }
+          - { platform: android, os: ubuntu-latest }
+          - { platform: linux, os: ubuntu-latest }
+          - { platform: macos, os: macos-15 }
+          - { platform: web, os: ubuntu-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 100
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      BUILD_ID: ${{ needs.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: mkdir outgoing
+
+      - if: matrix.platform == 'windows'
+        uses: actions/checkout@v4
+        with:
+          repository: bitsycore/compose-desktop-native
+          ref: v1.13.0-2
+          path: .compose-port
+          persist-credentials: false
+      - name: Windows updater tests, native EXE and update ZIP
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and !$env:DOWNLOAD_ORIGIN) { throw 'Missing DOWNLOAD_ORIGIN' }
+          ./tools/release/windows-deps.ps1
+          ./tools/windows-native-setup/build.ps1 -Version $env:VERSION `
+            -GradleOptions @(':composeApp:mingwX64Test', '--tests', 'com.lalilu.lmusic.settings.Windows*')
+          Copy-Item "build/release/$env:VERSION/*" -Destination outgoing -Include '*.exe','*.zip','*.json'
+
+      - name: Android signed APK
+        if: matrix.platform == 'android'
+        env:
+          KEYSTORE_JKS_BASE64: ${{ secrets.KEYSTORE_JKS_BASE64 }}
+          KEYSTORE_PROPERTIES_BASE64: ${{ secrets.KEYSTORE_PROPERTIES_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE_JKS_BASE64" | base64 --decode > keystore.jks
+          printf '%s' "$KEYSTORE_PROPERTIES_BASE64" | base64 --decode > keystore.properties
+          test -s keystore.jks && test -s keystore.properties || exit 1
+          printf '\nstoreFile=../keystore.jks\n' >> keystore.properties
+          unset KEYSTORE_JKS_BASE64 KEYSTORE_PROPERTIES_BASE64
+          ./gradlew :androidApp:assembleRelease -Plalilu.disable.ios.targets=true \
+            -Plmusic.release.version="$VERSION" -Plmusic.release.build="$BUILD_ID" --no-configuration-cache
+          apk="outgoing/LMusic-$VERSION-Android.apk"
+          cp androidApp/build/outputs/apk/release/*.apk "$apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$tools" verify "$apk"
+          "${tools%/*}/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.lalilu.lmusic.kmp' versionCode='$BUILD_ID' versionName='$VERSION'" "$RUNNER_TEMP/badging.txt"
+
+      - name: Linux DEB
+        if: matrix.platform == 'linux'
+        run: |
+          ./gradlew :composeApp:packageReleaseDeb -Plalilu.disable.ios.targets=true -Plmusic.desktop.version="$VERSION"
+          cp composeApp/build/compose/binaries/main-release/deb/*.deb "outgoing/LMusic-$VERSION-Linux-x64.deb"
+          bash tools/release/prepare-deb.sh "outgoing/LMusic-$VERSION-Linux-x64.deb"
+
+      - if: matrix.platform == 'macos'
+        uses: Apple-Actions/import-codesign-certs@v7
+        with:
+          p12-file-base64: ${{ secrets.MACOS_CERT_BASE64 }}
+          p12-password: ${{ secrets.MACOS_CERT_PASSWORD }}
+      - name: macOS signed and notarized DMG
+        if: matrix.platform == 'macos'
+        env:
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          : "${APPLE_SIGN_IDENTITY:?}" "${APPLE_ID:?}" "${APPLE_ID_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
+          bash tools/release/package-macos.sh :composeApp:packageReleaseDmg \
+            -Plmusic.desktop.version="$VERSION" -Plmusic.release.build="$BUILD_ID"
+          dmg="outgoing/LMusic-$VERSION-macOS-arm64.dmg"
+          cp composeApp/build/compose/binaries/main-release/dmg/*.dmg "$dmg"
+          identity=$(security find-identity -v -p codesigning | awk -v team="($APPLE_TEAM_ID)" '/Developer ID Application:/ && index($0, team) {print $2}')
+          test -n "$identity"
+          codesign --force --timestamp --sign "$identity" "$dmg"
+          xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_ID_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" --wait
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          codesign --verify --strict "$dmg"
+          spctl -a -t open --context context:primary-signature -vv "$dmg"
+
+      - name: Web production compile and link
+        if: matrix.platform == 'web'
+        run: ./gradlew :composeApp:compileProductionExecutableKotlinWasmJs -Plalilu.disable.ios.targets=true --no-configuration-cache
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform != 'web'
+        with:
+          name: package-${{ matrix.platform }}
+          path: outgoing/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Upload R8 mapping
+        if: matrix.platform == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: LMusic-android-mapping-${{ github.sha }}
+          path: ${{ github.workspace }}/androidApp/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 9

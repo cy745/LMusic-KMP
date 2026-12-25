@@ -8,9 +8,9 @@ import shutil
 from distribution import PACKAGES, ReleaseError, package_name
 
 
-# Snapshot still builds an MSI. TestFlight also provides an IPA.
+# Only installers go to Snapshot. The Windows update ZIP stays in CI.
 SUFFIXES = {
-    "windows": "Windows-x64-Setup.msi",
+    "windows": PACKAGES["windows-x64"][1],
     "macos": PACKAGES["macos-arm64"][1],
     "linux": PACKAGES["linux-x64"][1],
     "android": PACKAGES["android"][1],
@@ -27,8 +27,10 @@ def stage(platform, source, output, sha):
     if (len(files) != 1 or files[0].is_symlink() or not files[0].is_file()
             or not files[0].stat().st_size):
         raise ReleaseError(f"{source} 应包含唯一且非空的 {extension} 安装包")
-    output.mkdir(parents=True, exist_ok=False)
+    output.mkdir(parents=True, exist_ok=True)
     target = output / package_name(f"snapshot-{sha[:7]}", suffix)
+    if target.exists() or target.is_symlink():
+        raise ReleaseError(f"重复的 Snapshot 文件 {target}")
     shutil.copyfile(files[0], target)
     return target
 

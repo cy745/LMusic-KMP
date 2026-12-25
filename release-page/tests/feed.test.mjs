@@ -103,7 +103,7 @@ test("missing release and unavailable service have separate states", async () =>
 });
 test("Snapshot links keep the exact CI filenames for all five platforms", () => {
   const names = [
-    "Windows-x64-Setup.msi",
+    "Windows-x64-Setup.exe",
     "macOS-arm64.dmg",
     "Android.apk",
     "Linux-x64.deb",

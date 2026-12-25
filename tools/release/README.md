@@ -1,6 +1,6 @@
 # LMusic 发布规范
 
-所有平台共用根目录的 [CHANGELOG.md](../../CHANGELOG.md)。一个版本只有一个版本号、发布日期和构建号。[Release 工作流](../../.github/workflows/release.yml) 负责统一打包和分发，日常快照仍走原有流程。
+所有平台共用根目录的 [CHANGELOG.md](../../CHANGELOG.md)。一个版本只有一个版本号、发布日期和构建号。[Release](../../.github/workflows/release.yml) 和 [Snapshot](../../.github/workflows/snapshot-test.yml) 共用[打包工作流](../../.github/workflows/packages.yml)，分别分发。
 
 ## 下载文件命名
 
@@ -8,7 +8,7 @@
 
 | 平台 | 正式版 | Snapshot |
 | --- | --- | --- |
-| Windows | `LMusic-1.0.0-Windows-x64-Setup.exe` | `LMusic-snapshot-da7a030-Windows-x64-Setup.msi` |
+| Windows | `LMusic-1.0.0-Windows-x64-Setup.exe` | `LMusic-snapshot-da7a030-Windows-x64-Setup.exe` |
 | macOS | `LMusic-1.0.0-macOS-arm64.dmg` | `LMusic-snapshot-da7a030-macOS-arm64.dmg` |
 | Android | `LMusic-1.0.0-Android.apk` | `LMusic-snapshot-da7a030-Android.apk` |
 | Linux | `LMusic-1.0.0-Linux-x64.deb` | `LMusic-snapshot-da7a030-Linux-x64.deb` |
@@ -69,9 +69,11 @@ Windows 签名尚未启用。下载页的 [Code signing policy](../../CODE_SIGNI
 
 正式版和 Snapshot 共用桌面包检查。macOS 通过 [package-macos.sh](package-macos.sh) 准备 VLC，挂载 DMG 检查应用程序快捷入口、SQLite、菜单和系统播放控制回调。Linux 通过 [prepare-deb.sh](prepare-deb.sh) 检查 SQLite，补齐系统 VLC 依赖和桌面菜单目录。重打 DEB 后再计算文件大小和摘要。
 
-1. 先在 Actions 手动运行 Release。工作流采用最新归档版本并检查资源读取适配。Windows 构建从 Maven Central 获取版本目录中指定的 SetupKit 插件和运行库。Windows 打包时会运行版本判断和下载回退测试。构建、签名和 Apple 公证完成后，可在各平台产物及 `release-preview` 中核对文件、清单和说明。手动运行不会公开发行文件。
+日常改动合入 `dev`。推送代码后自动构建 Snapshot，手动运行默认只生成 `snapshot-preview`，不发布、不通知、不上传 TestFlight。单独指定 TestFlight 重试任务时仅重试分发。Snapshot 沿用最新归档版本和内部构建号，下载文件用提交号区分。相同构建号不支持 Windows 原地升级。只公开安装包，更新 ZIP 和清单仅用于校验，不进入正式更新渠道。
+
+1. 发布前将验收过的 `dev` 合入 `main`，在 `main` 手动运行 Release。工作流采用最新归档版本并检查资源读取适配。Windows 构建从 Maven Central 获取版本目录中指定的 SetupKit 插件和运行库。Windows 打包时会运行版本判断和下载回退测试。构建、签名和 Apple 公证完成后，可在各平台产物及 `release-preview` 中核对文件、清单和说明。手动运行不会公开发行文件。
 2. 核对预览和安装体验。正式发布前确认客户端已能读取统一清单，且仓库允许匿名下载。保护 `v*` 标签，仅从审核过的提交发布。
-3. 确认待发布区已归档并清空。推送与最新归档完全匹配的标签，例如 `v1.0.1` 或 `v1.1.0-beta.1`，触发重新构建并自动发布。预发布标记为 Prerelease，不占用 GitHub Latest。
+3. 确认待发布区已归档并清空。在已合入 `main` 的提交上推送与最新归档完全匹配的标签，例如 `v1.0.1` 或 `v1.1.0-beta.1`，触发重新构建并自动发布。预发布标记为 Prerelease，不占用 GitHub Latest。
 
 | 平台 | 发布产物和版本 |
 | --- | --- |

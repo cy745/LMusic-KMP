@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### 调整
+- [Windows] Snapshot 测试版改用与正式版相同的 EXE 安装器。
 - [Web] 可从正式版和 Snapshot 下载页查看 Windows 代码签名说明。
 
 ### 问题修复

@@ -1,5 +1,9 @@
 # LMusic 开发指引
 
+## 分支与发布
+
+日常改动合入 `dev` 并由 Snapshot 验证。正式发布前将已验收代码合入 `main`，仅在 `main` 已包含的提交上打版本标签。两种渠道共用 `.github/workflows/packages.yml`，不要单独维护平台打包命令。
+
 ## 每次修改必须检查更新日志
 
 1. 开工先看 [CHANGELOG.md](CHANGELOG.md) 和 [发布规范](tools/release/README.md)。凡是用户能感知的新增、调整或修复，必须在同一改动中更新 `## [Unreleased]`，按 `### 新功能`、`### 调整`、`### 问题修复` 归类。每条写清影响的平台和用户看到的变化，例如 `- [Windows, Android] 返回歌单时保留滚动位置。`。不要凭源码所在目录推断影响所有平台。
