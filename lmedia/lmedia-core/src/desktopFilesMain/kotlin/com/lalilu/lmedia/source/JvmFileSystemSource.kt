@@ -38,8 +38,14 @@ internal val FileSystemSourceConfig.displayPath: String
 
 internal suspend fun FileSystemSourceConfig.resolveDirectory(): PlatformFile {
     require(displayPath.isNotBlank()) { "目录授权信息已损坏，请重新选择音乐文件夹" }
-    val bytes = if (bookmarkBase64.isEmpty()) directoryBookmark.encodeToByteArray() else Base64.decode(bookmarkBase64)
-    return PlatformFile.fromBookmarkData(bytes)
+    try {
+        val bytes = if (bookmarkBase64.isEmpty()) directoryBookmark.encodeToByteArray() else Base64.decode(bookmarkBase64)
+        return PlatformFile.fromBookmarkData(bytes)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        throw IllegalStateException("无法打开音乐文件夹，请检查目录和访问权限或重新选择文件夹", error)
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -140,15 +146,17 @@ class JvmFileSystemSource(
                     val metadata = Taglib.readMetadata(path = path)
                         ?: return@async null
                     ensureActive()
+                    val title = metadata.title?.takeIf { it.isNotBlank() }
+                        ?: file.name.substringBeforeLast('.').ifBlank { file.name }
                     stateStore.updateLoading(
                         taskId = taskId,
-                        message = metadata.title.orEmpty(),
+                        message = title,
                         progress = (index + 1).toFloat() / files.size.coerceAtLeast(1),
                     )
                     LAudio(
                         id = "${LAudio.ID_PREFIX}${path.md5()}",
-                        title = metadata.title ?: "Unknown",
-                        subtitle = metadata.artist ?: "Unknown",
+                        title = title,
+                        subtitle = metadata.artist.orEmpty().ifBlank { "Unknown" },
                         mediaSourceName = name,
                         extra = metadata.toAudioExtra(mapOf("path" to path)),
                     )
