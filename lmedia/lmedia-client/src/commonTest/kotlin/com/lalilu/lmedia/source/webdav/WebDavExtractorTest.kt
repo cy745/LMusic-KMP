@@ -31,6 +31,23 @@ class WebDavExtractorTest {
     private val durationReads = mutableListOf<Boolean>()
 
     @Test
+    fun `coalesces pending notifications but allows a later extraction`() = runTest {
+        val extractor = buildExtractor { _, _, _ -> null }
+        repeat(500) { extractor.request("first") }
+        assertEquals(1, extractor.progress.value.pending)
+        extractor.request("second")
+        assertEquals(2, extractor.progress.value.pending)
+
+        extractor.start(this)
+        extractor.drain()
+        assertEquals(0, extractor.progress.value.pending)
+        extractor.request("first")
+        assertEquals(1, extractor.progress.value.pending)
+        extractor.stop()
+        assertEquals(0, extractor.progress.value.pending)
+    }
+
+    @Test
     fun `extracts the embedded cover at thirty percent then upgrades to a full record`() = runTest {
         val key = "song-partial"
         store.delete(key)
@@ -184,7 +201,7 @@ class WebDavExtractorTest {
             WebDavExtractedMetadata(title = "title")
         }
         extractor.start(this)
-        keys.forEach(extractor::request)
+        keys.forEach { extractor.request(it) }
         extractor.drain()
 
         assertEquals(2, flushes.size, "3 条成批 + 结束时收尾")
