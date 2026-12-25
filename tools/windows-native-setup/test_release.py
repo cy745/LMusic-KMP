@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from release import build_release, order, parse_changelog, ReleaseError
@@ -34,6 +35,14 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(beta["changes"], ["调整封面"])
         versions = ["1.0.0-beta.2", "1.0.0-beta.10", "1.0.0", "1.0.1", "1.1.0", "1.10.0"]
         self.assertEqual(sorted(reversed(versions), key=order), versions)
+
+    def test_snapshot_metadata(self):
+        with patch.dict("os.environ", LMUSIC_SNAPSHOT_BUILD="2026122501"):
+            data = parse_changelog(NOTES, "1.0.0")
+            self.assertEqual((data["build"], data["date"]), (2026122501, "2026-12-25"))
+        for invalid in ("2026122401", "2026122500", "2026123201"):
+            with patch.dict("os.environ", LMUSIC_SNAPSHOT_BUILD=invalid), self.assertRaises(ValueError):
+                parse_changelog(NOTES, "1.0.0")
 
     def test_invalid_names(self):
         for name in ("2026122401", "1.0", "01.0.0", "1.0.0-beta.0", "1.0.0-alpha.1", "1.0.0-beta.01"):

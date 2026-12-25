@@ -148,7 +148,8 @@ internal class WebDavExtractor(
     private val pendingMerges = mutableMapOf<String, WebDavMetadataRecord>()
     private val mergeMutex = Mutex()
     private val processMutex = Mutex()
-    private val pendingCount = MutableStateFlow(0)
+    private val queueMutex = Mutex()
+    private val queuedKeys = mutableSetOf<String>()
 
     /** 已经补发过补丁的键（同一个提取器实例内不再重复）。 */
     private val republishedKeys = mutableSetOf<String>()
@@ -170,11 +171,10 @@ internal class WebDavExtractor(
                 repeat(concurrency) {
                     launch {
                         for (key in queue) {
-                            // 先占住 running 再减 pending：两个计数器不会同时归零，
-                            // drain() 因此不可能在任务在途时误判为"已排空"
-                            progressState.update { it.copy(running = it.running + 1) }
-                            pendingCount.update { (it - 1).coerceAtLeast(0) }
-                            progressState.update { it.copy(pending = pendingCount.value) }
+                            queueMutex.withLock {
+                                queuedKeys.remove(key)
+                                progressState.update { it.copy(running = it.running + 1, pending = queuedKeys.size) }
+                            }
                             try {
                                 process(key)
                             } finally {
@@ -191,15 +191,18 @@ internal class WebDavExtractor(
         queue.close()
         worker?.cancel()
         worker = null
-        pendingCount.value = 0
+        queueMutex.withLock {
+            queuedKeys.clear()
+            progressState.update { it.copy(pending = 0) }
+        }
         mergeMutex.withLock { pendingMerges.clear() }
     }
 
-    /** 请求提取（非阻塞）：缓存刚增长、或开启了后台主动下载时按 key 入队。 */
-    fun request(key: String) {
-        if (queue.trySend(key).isSuccess) {
-            pendingCount.update { it + 1 }
-            progressState.update { it.copy(pending = pendingCount.value) }
+    /** 只合并尚未开始的请求。读取期间缓存可能继续增长，需要允许再排队一次。 */
+    suspend fun request(key: String) = queueMutex.withLock {
+        if (key !in queuedKeys && queue.trySend(key).isSuccess) {
+            queuedKeys.add(key)
+            progressState.update { it.copy(pending = queuedKeys.size) }
         }
     }
 
@@ -211,12 +214,10 @@ internal class WebDavExtractor(
     /**
      * 等队列排空后做最后一次合并；返回是否发生过合并。
      *
-     * 判据用的是 [pendingCount] 与 `running` 这两个自有计数器，**不能用 `Channel.isEmpty`**：
-     * `BufferedChannel` 的 `isEmpty` 反映的是内部状态机而非缓冲区内容，刚 `trySend` 之后
-     * 仍会返回 true，会让收尾合并被整个跳过。
+     * 入队和开始处理时同步更新进度，读取同一份快照，避免交接时误判为空。
      */
     suspend fun drain(): Boolean {
-        while (pendingCount.value > 0 || progressState.value.running > 0) {
+        while (progressState.value.let { it.pending > 0 || it.running > 0 }) {
             delay(DRAIN_POLL_MILLIS)
         }
         return flush()

@@ -13,7 +13,8 @@
 -keep class androidx.sqlite.driver.bundled.** { *; }
 -keep interface androidx.sqlite.SQLiteConnection { *; }
 -keep class com.lalilu.lmedia.TaglibWrapper { *; }
--keep class com.lalilu.lmedia.entity.* { *; }
+# Taglib JNI 按完整类名和构造器签名创建元数据。
+-keep class com.lalilu.lmedia.domain.model.Metadata { *; }
 
 -keep class org.koin.** { *; }
 -keep class org.koin.core.annotation.** { *; }

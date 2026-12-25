@@ -50,14 +50,14 @@ node --test tools/release/worker/test.mjs
 
 修复递增末位，新增功能递增中间位，不兼容变更递增首位。预发布使用 `1.1.0-beta.1`，同版 beta 按数字递增，正式版排在其后。正式版必须重新汇总自上个正式版以来仍然有效的变化，包括仅在 beta 日志中记录过的内容。
 
-在发布当天核对本机日期后，单独执行归档。以下示例会改写日志，不能在日常检查中执行。
+发布当天先将验收过的 `dev` 合入 `main`，保留合并历史，在 `main` 的完整克隆中单独执行归档。以下示例会改写日志，不能在日常检查中执行。
 
 ```powershell
 ./tools/release/prepare.ps1 -Version 1.0.1
 python -B -X utf8 tools/release/changelog.py --metadata 1.0.1
 ```
 
-第一条命令将待发布内容移入新版本，顶部保留空的待发布区。也可直接运行 `python -B -X utf8 tools/release/changelog.py --prepare 1.0.1`。十位构建号按本地日期 YYYYMMDD 加两位序号生成，01 起步，同日顺增，99 后拒绝继续。构建号前八位与发布日期一致，版本和构建号均严格递增。校验失败不写入。不自动提交、打标签或上传。
+第一条命令将待发布内容移入新版本，顶部保留空的待发布区。也可直接运行 `python -B -X utf8 tools/release/changelog.py --prepare 1.0.1`。十位构建号使用北京时间 YYYYMMDD 加两位序号，01 起步。归档会跳过已合入的 Snapshot 构建号，99 后拒绝继续。发布后将 `main` 合回 `dev`，再开始下一轮 Snapshot。构建号前八位与发布日期一致，版本和构建号均严格递增。校验失败不写入。不自动提交、打标签或上传。
 
 第二条命令向标准输出写入统一 JSON。只包含已归档的目标版本，未发布和未来条目不会混入。每条日志携带展开后的小写平台名。`affectedPlatforms` 表示本版影响的平台，`lastAffectedBuild` 记录截至本版每个平台最后受影响的构建号，未出现为 0。正式版只统计正式历史，beta 也统计此前预发布。
 
@@ -69,9 +69,9 @@ Windows 签名尚未启用。下载页的 [Code signing policy](../../CODE_SIGNI
 
 正式版和 Snapshot 共用桌面包检查。macOS 通过 [package-macos.sh](package-macos.sh) 准备 VLC，挂载 DMG 检查应用程序快捷入口、SQLite、菜单和系统播放控制回调。Linux 通过 [prepare-deb.sh](prepare-deb.sh) 检查 SQLite，补齐系统 VLC 依赖和桌面菜单目录。重打 DEB 后再计算文件大小和摘要。
 
-日常改动合入 `dev`。推送代码后自动构建 Snapshot，手动运行默认只生成 `snapshot-preview`，不发布、不通知、不上传 TestFlight。单独指定 TestFlight 重试任务时仅重试分发。Snapshot 沿用最新归档版本和内部构建号，下载文件用提交号区分。相同构建号不支持 Windows 原地升级。只公开安装包，更新 ZIP 和清单仅用于校验，不进入正式更新渠道。
+日常改动合入 `dev`。推送代码后自动构建 Snapshot，手动运行默认只生成 `snapshot-preview`，不发布、不通知、不上传 TestFlight。单独指定 TestFlight 重试任务时仅重试分发。Snapshot 沿用最新归档版本名，下载文件用提交号区分。内部构建号从最新归档提交起，按提交日期和父提交中的最大编号顺增，跨日从 01 开始，同一提交重跑不变。请勿改写 `dev` 历史。Windows、Android、macOS 和 Linux 共用该编号，Linux 包版本附加 `+构建号`。用户可下载后覆盖安装，随后升级到下一正式版。只公开安装包，更新 ZIP 和清单仅用于校验，不进入正式更新渠道。
 
-1. 发布前将验收过的 `dev` 合入 `main`，在 `main` 手动运行 Release。工作流采用最新归档版本并检查资源读取适配。Windows 构建从 Maven Central 获取版本目录中指定的 SetupKit 插件和运行库。Windows 打包时会运行版本判断和下载回退测试。构建、签名和 Apple 公证完成后，可在各平台产物及 `release-preview` 中核对文件、清单和说明。手动运行不会公开发行文件。
+1. 归档后在 `main` 手动运行 Release。工作流采用最新归档版本并检查资源读取适配。Windows 构建从 Maven Central 获取版本目录中指定的 SetupKit 插件和运行库。Windows 打包时会运行版本判断和下载回退测试。构建、签名和 Apple 公证完成后，可在各平台产物及 `release-preview` 中核对文件、清单和说明。手动运行不会公开发行文件。
 2. 核对预览和安装体验。正式发布前确认客户端已能读取统一清单，且仓库允许匿名下载。保护 `v*` 标签，仅从审核过的提交发布。
 3. 确认待发布区已归档并清空。在已合入 `main` 的提交上推送与最新归档完全匹配的标签，例如 `v1.0.1` 或 `v1.1.0-beta.1`，触发重新构建并自动发布。预发布标记为 Prerelease，不占用 GitHub Latest。
 

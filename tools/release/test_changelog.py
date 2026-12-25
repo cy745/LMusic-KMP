@@ -1,11 +1,13 @@
 from datetime import date
 from pathlib import Path
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from changelog import ReleaseError, check_changes, metadata, parse, platforms, prepare
+from changelog import ReleaseError, check_changes, metadata, parse, platforms, prepare, snapshot_build
 
 
 BASE = """# 更新日志
@@ -69,6 +71,35 @@ class ChangelogTest(unittest.TestCase):
         self.assertEqual(stable["channel"], "stable")
         self.assertEqual(stable["lastAffectedBuild"]["linux"], 2026122401)
         self.assertEqual(metadata(parse(BASE.replace("All", "Windows")), "1.0.0")["lastAffectedBuild"]["ios"], 0)
+
+    def test_snapshot_upgrade_chain(self):
+        with tempfile.TemporaryDirectory() as temp, patch("changelog.ROOT", Path(temp)):
+            def git(*args, day="2026-12-24"):
+                subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                                "-c", "commit.gpgsign=false", *args], cwd=temp, check=True,
+                               capture_output=True, env=dict(os.environ, GIT_COMMITTER_DATE=day + "T10:00:00+08:00"))
+
+            git("init", "-b", "main")
+            Path(temp, "CHANGELOG.md").write_bytes(BASE.encode())
+            git("add", "CHANGELOG.md")
+            git("commit", "-m", "archive")
+            release = parse(BASE)["1.0.0"]
+            git("switch", "-c", "dev")
+            git("commit", "--allow-empty", "-m", "first")
+            self.assertEqual(snapshot_build(release), 2026122402)
+            self.assertEqual(snapshot_build(release), 2026122402)
+            git("commit", "--allow-empty", "-m", "second")
+            self.assertEqual(snapshot_build(release), 2026122403)
+            git("switch", "main")
+            git("merge", "--no-ff", "dev", "-m", "merge")
+            floor = snapshot_build(release)
+            self.assertGreater(floor, 2026122403)
+            stable = prepare(pending(BASE), "1.0.1", DAY, floor)
+            self.assertGreater(parse(stable)["1.0.1"]["build"], floor)
+            with self.assertRaises(ReleaseError):
+                snapshot_build(dict(release, build=2026122499))
+            git("commit", "--allow-empty", "-m", "tomorrow", day="2026-12-25")
+            self.assertEqual(snapshot_build(release), 2026122501)
 
     def test_prepare_boundaries(self):
         for text, version in ((BASE, "1.0.1"), (pending(BASE), "1.0.0"), (pending(BASE), "1.0"),

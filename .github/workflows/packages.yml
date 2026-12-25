@@ -33,6 +33,8 @@ jobs:
               exit 1
             }
             python tools/release/distribution.py --tag "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/heads/dev ]]; then
+            python tools/release/distribution.py --snapshot >> "$GITHUB_OUTPUT"
           else
             python tools/release/distribution.py >> "$GITHUB_OUTPUT"
           fi
@@ -82,6 +84,8 @@ jobs:
       - name: Windows updater tests, native EXE and update ZIP
         if: matrix.platform == 'windows'
         shell: pwsh
+        env:
+          LMUSIC_SNAPSHOT_BUILD: ${{ github.ref == 'refs/heads/dev' && needs.plan.outputs.build || '' }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and !$env:DOWNLOAD_ORIGIN) { throw 'Missing DOWNLOAD_ORIGIN' }

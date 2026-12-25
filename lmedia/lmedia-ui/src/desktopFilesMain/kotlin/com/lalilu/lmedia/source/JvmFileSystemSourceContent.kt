@@ -9,7 +9,6 @@ import com.lalilu.lmedia.component.SourceActionButton
 import com.lalilu.lmedia.component.SourceActionStyle
 import com.lalilu.lmedia.component.SourceInfoPanel
 import com.lalilu.lmedia.component.SourcePipelineCard
-import io.github.vinceglb.filekit.bookmarkData
 import io.github.vinceglb.filekit.dialogs.compose.rememberDirectoryPickerLauncher
 import kotlinx.coroutines.launch
 
@@ -18,13 +17,13 @@ fun JvmFileSystemSource.jvmFileSystemSourceContent(modifier: Modifier) = LazySta
     val launcher = rememberDirectoryPickerLauncher { directory ->
         directory ?: return@rememberDirectoryPickerLauncher
         scope.launch {
-            selectDirectory(directory.bookmarkData().bytes.decodeToString())
+            selectDirectory(directory)
         }
     }
 
     return@LazyStaggeredGridContent {
         item(key = this@jvmFileSystemSourceContent.name) {
-            val directory = config.value.directoryBookmark
+            val directory = directoryPath
             SourcePipelineCard(
                 modifier = modifier,
                 title = "本地音乐文件夹",

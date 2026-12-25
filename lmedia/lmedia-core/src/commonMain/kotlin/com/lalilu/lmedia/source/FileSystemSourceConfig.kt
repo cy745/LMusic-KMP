@@ -6,4 +6,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class FileSystemSourceConfig(
     val directoryBookmark: String = "",
+    // 桌面端保留可读路径，另存 macOS 等平台的二进制访问凭据。
+    val bookmarkBase64: String = "",
 )
