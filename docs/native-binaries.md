@@ -71,6 +71,21 @@ cmake --build build
 Windows 桌面会缺少 HTTP/HTTPS 与 callback-memory(imem) 插件，导致网络音源与内存字节流无法播放。
 判定方法：`plugins/access/` 下是否存在 `libhttp_plugin.dll` 与 `libimem_plugin.dll`。
 
+### Windows Native 音频运行库
+
+`mingwX64` 使用 `lplayer/src/nativeInterop/mingwX64/vlc/` 内的 libVLC 3.0.21 x64 音频包。Gradle 在链接 Windows 应用和测试时将它解压到 exe 同级的 `vlc/`。移动或分发 exe 时应带上整个目录。解压后共 18.43 MiB，包含插件索引及上游许可文件。原生播放器按 exe 的绝对路径加载 DLL，通过 C API 使用 Windows 音频输出。
+
+使用同版本的完整 Windows 资源和 VideoLAN 的 Windows x64 发行包可以重新生成归档：
+
+```powershell
+python lplayer/src/nativeInterop/mingwX64/vlc/package-audio-vlc.py `
+  --vlc lplayer/src/jvmMain/assets/windows/vlc `
+  --sdk 'C:\SDK\vlc-3.0.21' `
+  --output lplayer/src/nativeInterop/mingwX64/vlc/libvlc-3.0.21-windows-x64-audio.tar.gz
+```
+
+`--vlc` 提供压缩后的 DLL，`--sdk` 提供对应版本的 `vlc-cache-gen.exe` 和许可文件。插件白名单在脚本中，打包和解包都保留插件时间戳，以便 VLC 识别 `plugins.dat`。
+
 ## 3. Rococoa
 
 位置：`lplayer/src/jvmMain/assets/macos/`（入库）

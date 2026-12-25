@@ -2,17 +2,20 @@ package com.lalilu.lhome.screen
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.lalilu.component.scrollbar.ScrollbarLazyVerticalGrid
 import com.lalilu.RemixIcon
 import com.lalilu.common.ext.requestFor
 import com.lalilu.component.LazyGridContent
 import com.lalilu.extensions.PassThroughHelper
 import com.lalilu.extensions.retrieve
 import com.lalilu.krouter.annotation.Destination
+import com.lalilu.component.centeredPagePadding
 import com.lalilu.lhome.extensions.DailyRecommend
 import com.lalilu.lhome.extensions.EntryPanel
 import com.lalilu.lhome.extensions.LatestPanel
@@ -58,18 +61,31 @@ fun HomeScreenContent(modifier: Modifier = Modifier) {
         default = { navigationBar.calculateBottomPadding() }
     )
 
-    LazyVerticalGrid(
-        modifier = modifier.fillMaxSize(),
-        columns = GridCells.Fixed(12),
-        contentPadding = PaddingValues(
-            top = statusBar.calculateTopPadding() + 16.dp,
-            bottom = smartBarHeight() + 16.dp
-        ),
-        content = {
-            dailyRecommend.invoke(this)
-            latestPanel.invoke(this)
-            historyPanel?.invoke(this)
-            entryPanel.invoke(this)
-        }
-    )
+    HomeGrid(
+        modifier = modifier,
+        top = statusBar.calculateTopPadding() + 16.dp,
+        bottom = smartBarHeight() + 16.dp
+    ) {
+        dailyRecommend.invoke(this)
+        latestPanel.invoke(this)
+        historyPanel?.invoke(this)
+        entryPanel.invoke(this)
+    }
+}
+
+@Composable
+internal fun HomeGrid(
+    modifier: Modifier = Modifier,
+    top: Dp = 0.dp,
+    bottom: Dp = 0.dp,
+    content: LazyGridScope.() -> Unit,
+) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        ScrollbarLazyVerticalGrid(
+            modifier = Modifier.fillMaxSize(),
+            columns = GridCells.Fixed(12),
+            contentPadding = centeredPagePadding(top, bottom),
+            content = content
+        )
+    }
 }

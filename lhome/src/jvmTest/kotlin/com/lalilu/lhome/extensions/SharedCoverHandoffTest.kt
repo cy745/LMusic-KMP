@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
@@ -57,6 +58,13 @@ class SharedCoverHandoffTest {
         SingletonImageLoader.setUnsafe(loader)
         var navigation by mutableStateOf<SharedMap?>(null)
         var revision by mutableIntStateOf(0)
+        // Coil can populate the cache before the UI has received and drawn the image.
+        fun awaitDisplayed(key: String, expected: Color) {
+            waitUntil(timeoutMillis = 5_000) {
+                loader.memoryCache!!.keys.any { it.key == key } &&
+                    onNodeWithTag("cover").captureToImage().toPixelMap()[20, 20] == expected
+            }
+        }
         try {
             setContent {
                 SharedTransitionLayout {
@@ -81,8 +89,7 @@ class SharedCoverHandoffTest {
                     }
                 }
             }
-            waitUntil(timeoutMillis = 5_000) { loader.memoryCache!!.keys.any { it.key == "small" } }
-            waitForIdle()
+            awaitDisplayed("small", Color.Red)
             mainClock.autoAdvance = false
             onNodeWithTag("cover").performClick()
             repeat(5) { frame ->
@@ -98,8 +105,7 @@ class SharedCoverHandoffTest {
             val color = onNodeWithTag("cover").captureToImage().toPixelMap()[80, 80]
             assertTrue(color.red > .9f && color.green < .1f, "Source cover must remain visible during cold detail load: $color")
             releaseLarge.complete(Unit)
-            waitUntil(timeoutMillis = 5_000) { loader.memoryCache!!.keys.any { it.key == "large-0" } }
-            waitForIdle()
+            awaitDisplayed("large-0", Color.Blue)
             runOnIdle { revision = 1 }
             waitUntil(timeoutMillis = 5_000) { refreshStarted.isCompleted }
             waitForIdle()
@@ -107,8 +113,7 @@ class SharedCoverHandoffTest {
             assertTrue(retained.blue > .9f && retained.red < .1f,
                 "Refreshing metadata must retain the current large cover, not revert to the source thumbnail: $retained")
             releaseRefresh.complete(Unit)
-            waitUntil(timeoutMillis = 5_000) { loader.memoryCache!!.keys.any { it.key == "large-1" } }
-            waitForIdle()
+            awaitDisplayed("large-1", Color.Green)
             assertTrue(onNodeWithTag("cover").captureToImage().toPixelMap()[80, 80].green > .9f)
         } finally {
             releaseLarge.complete(Unit)

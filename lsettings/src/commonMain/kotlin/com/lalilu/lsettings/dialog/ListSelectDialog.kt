@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -43,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.lalilu.component.scrollbar.ScrollbarLazyColumn
 
 
 /**
@@ -126,7 +126,7 @@ private fun <T : Any> SingleSelectListDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = title) },
         text = {
-            LazyColumn(
+            ScrollbarLazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 360.dp)
@@ -193,7 +193,7 @@ private fun <T : Any> MultiSelectListSelectDialog(
                     .heightIn(max = 360.dp)
                     .testTag("list_select_dialog_multi")
             ) {
-                LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                ScrollbarLazyColumn(modifier = Modifier.fillMaxWidth()) {
                     items(options, key = { optionLabel(it) }) { option ->
                         val checked = option in state
                         Row(

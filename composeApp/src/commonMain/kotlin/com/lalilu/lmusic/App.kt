@@ -49,13 +49,29 @@ import com.lalilu.lmedia.domain.repository.MediaSourceBindingRepository
 import com.lalilu.lmusic.component.SourceRecoveryPresenter
 import com.lalilu.extensions.ProvideLocalToaster
 import com.lalilu.lfont.manager.FontManager
+import com.lalilu.lhome.screen.HomeScreen
 import com.lalilu.lmusic.screen.BottomBarApplier
 import com.lalilu.lmusic.screen.ExceptionScreen
 import com.lalilu.lmusic.screen.NavSideApplier
-import com.lalilu.lmusic.screen.NavSidebarItem
 import com.lalilu.lmusic.util.handleMouseBackPress
 import com.lalilu.navigation.*
 import org.koin.compose.koinInject
+
+@Composable
+fun App() = ScreenModeHandler {
+    AppTheme { AppContent(Modifier.background(MaterialTheme.colorScheme.background)) }
+}
+
+@Composable
+internal fun AppTheme(content: @Composable () -> Unit) {
+    val fontManager = koinInject<FontManager>()
+    val fontState by fontManager.state.collectAsState()
+    LMusicTheme(
+        globalFontFamily = fontState.globalFont,
+        lyricFontFamily = fontState.lyricFont,
+        content = content,
+    )
+}
 
 @Suppress("UNCHECKED_CAST")
 @OptIn(
@@ -66,31 +82,9 @@ import org.koin.compose.koinInject
     ExperimentalLookaheadAnimationVisualDebugApi::class
 )
 @Composable
-fun App() = ScreenModeHandler {
+internal fun AppContent(background: Modifier) {
     // 构建导航栈
     val backStack = backStackHandler()
-    val sidebarItems = remember {
-        listOf(
-            NavSidebarItem.NavSection(
-                title = "Discover",
-                screens = listOfNotNull(
-                    AppRouter.route("/home").get() ?: ExceptionScreen.SCREEN_NOT_FOUND,
-                    AppRouter.route("/pages/albums").get() ?: ExceptionScreen.SCREEN_NOT_FOUND,
-                    AppRouter.route("/pages/artists").get() ?: ExceptionScreen.SCREEN_NOT_FOUND
-                )
-            ),
-            NavSidebarItem.NavSection(
-                title = "Library",
-                screens = listOfNotNull(
-                    AppRouter.route("/pages/history").get() ?: ExceptionScreen.SCREEN_NOT_FOUND,
-                    AppRouter.route("/log").get() ?: ExceptionScreen.SCREEN_NOT_FOUND,
-                    AppRouter.route("/media_source").get() ?: ExceptionScreen.SCREEN_NOT_FOUND,
-                    AppRouter.route("/settings").get() ?: ExceptionScreen.SCREEN_NOT_FOUND,
-                )
-            ),
-            NavSidebarItem.Divider
-        )
-    }
     val tabsScreen = remember {
         listOfNotNull(
             AppRouter.route("/home").get() ?: ExceptionScreen.SCREEN_NOT_FOUND,
@@ -99,8 +93,6 @@ fun App() = ScreenModeHandler {
         )
     }
 
-    val fontManager = koinInject<FontManager>()
-    val fontState by fontManager.state.collectAsState()
     val sourceRepository = koinInject<MediaSourceBindingRepository>()
     val sourceStatuses by sourceRepository.states.collectAsState()
     val failureRepository = koinInject<PlaybackFailureRepository>()
@@ -108,59 +100,52 @@ fun App() = ScreenModeHandler {
     val recoveryPresenter = koinInject<SourceRecoveryPresenter>()
     val recoveryNotice by recoveryPresenter.state.collectAsState()
 
-    LMusicTheme(
-        globalFontFamily = fontState.globalFont,
-        lyricFontFamily = fontState.lyricFont,
-    ) {
-        LookaheadAnimationVisualDebugging(isEnabled = false) {
-            SharedTransitionLayout shareScope@{
-                val animationSpec = spring(
-                    stiffness = Spring.StiffnessMediumLow,
-                    visibilityThreshold = IntOffset.VisibilityThreshold
-                )
+    LookaheadAnimationVisualDebugging(isEnabled = false) {
+        SharedTransitionLayout shareScope@{
+            val animationSpec = spring(
+                stiffness = Spring.StiffnessMediumLow,
+                visibilityThreshold = IntOffset.VisibilityThreshold
+            )
 
-                CompositionLocalProvider(
-                    LocalMediaSourceStatuses provides sourceStatuses,
-                    LocalPlaybackFailures provides playbackFailures,
-                    LocalSharedTransitionScope provides this,
-                    LocalBackStack provides backStack,
-                    LocalOverscrollFactory provides rememberCupertinoOverscrollEffectFactory()
+            CompositionLocalProvider(
+                LocalMediaSourceStatuses provides sourceStatuses,
+                LocalPlaybackFailures provides playbackFailures,
+                LocalSharedTransitionScope provides this,
+                LocalBackStack provides backStack,
+                LocalOverscrollFactory provides rememberCupertinoOverscrollEffectFactory()
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize()
+                        .handleMouseBackPress()
+                        .then(background)
                 ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize()
-                            .handleMouseBackPress()
-                            .background(MaterialTheme.colorScheme.background)
-                    ) {
-                        ProvideLocalToaster {
-                            BottomBarApplier(
+                    ProvideLocalToaster {
+                        BottomBarApplier(
+                            modifier = Modifier.fillMaxSize(),
+                            bottomBarModifier = Modifier.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 20f),
+                            tabsScreen = { tabsScreen }
+                        ) { isBottomSheetVisible ->
+                            NavSideApplier(
                                 modifier = Modifier.fillMaxSize(),
-                                bottomBarModifier = Modifier.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 20f),
-                                tabsScreen = { tabsScreen }
-                            ) { isBottomSheetVisible ->
-                                NavSideApplier(
-                                    modifier = Modifier.fillMaxSize(),
-                                    sidebarModifier = Modifier.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 10f),
-                                    items = sidebarItems,
-                                    isSelected = { it.key == backStack.lastOrNull()?.key },
-                                    onSelectScreen = { it?.let { element -> backStack.add(element) } }
-                                ) {
-                                    AppNavHost(
-                                        backStack = backStack,
-                                        sharedTransitionScope = this@shareScope,
-                                        animationSpec = animationSpec,
-                                        isBackPressEnabled = isBottomSheetVisible,
-                                    )
-                                }
+                                sidebarModifier = Modifier.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 10f),
+                                backStack = backStack,
+                            ) {
+                                AppNavHost(
+                                    backStack = backStack,
+                                    sharedTransitionScope = this@shareScope,
+                                    animationSpec = animationSpec,
+                                    isBackPressEnabled = isBottomSheetVisible,
+                                )
                             }
-
-                            DialogWrapper.Content()
-                            DynamicTipsHost(
-                                visible = recoveryNotice.visible,
-                                title = "正在恢复数据源 · ${recoveryNotice.remainingSeconds} 秒",
-                                subtitle = "还有 ${recoveryNotice.pendingSources.size} 个来源正在恢复，灰色歌曲暂不可用。关闭后仍会继续恢复。",
-                                onDismiss = recoveryPresenter::dismiss,
-                            )
                         }
+
+                        DialogWrapper.Content()
+                        DynamicTipsHost(
+                            visible = recoveryNotice.visible,
+                            title = "正在恢复数据源 · ${recoveryNotice.remainingSeconds} 秒",
+                            subtitle = "还有 ${recoveryNotice.pendingSources.size} 个来源正在恢复，灰色歌曲暂不可用。关闭后仍会继续恢复。",
+                            onDismiss = recoveryPresenter::dismiss,
+                        )
                     }
                 }
             }
@@ -183,7 +168,7 @@ private fun AppNavHost(
     isBackPressEnabled: () -> Boolean,
 ) {
     val onBack: () -> Unit = remember(backStack) {
-        { backStack.removeLastOrNull() }
+        { DefaultHandler.handle(backStack, NavIntent.Pop) }
     }
 
     val entryDecorators: List<NavEntryDecorator<Screen>> = listOf(
@@ -271,7 +256,7 @@ private fun AppNavHost(
 @Composable
 fun backStackHandler(): NavBackStack<Screen> {
     val backStack = retain {
-        val homeScreen = AppRouter.route("/home").get() ?: ExceptionScreen.SCREEN_NOT_FOUND
+        val homeScreen = HomeScreen.wrapWith(emptyMap(), route = "/home")
         NavBackStack(homeScreen)
     }
 

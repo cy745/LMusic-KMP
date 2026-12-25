@@ -9,14 +9,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
@@ -25,6 +27,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import co.touchlab.kermit.Severity
+import com.lalilu.component.scrollbar.ScrollbarLazyColumn
 import com.lalilu.RemixIcon
 import com.lalilu.extensions.PassThroughHelper
 import com.lalilu.krouter.annotation.Destination
@@ -67,11 +70,17 @@ fun LoggerScreenContent() {
         default = { navigationBar.calculateBottomPadding() }
     )
 
-    LaunchedEffect(MemoryLogWriter.logs.size) {
-        state.requestScrollToItem(MemoryLogWriter.logs.size - 1)
+    val lastLogIndex = MemoryLogWriter.logs.lastIndex
+    var previousTail by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(lastLogIndex) {
+        val lastVisible = state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+        if (lastLogIndex >= 0 && lastVisible >= previousTail) {
+            state.requestScrollToItem(lastLogIndex)
+        }
+        previousTail = lastLogIndex
     }
 
-    LazyColumn(
+    ScrollbarLazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = state,
         contentPadding = PaddingValues(

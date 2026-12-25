@@ -19,7 +19,6 @@ interface Playback {
     val isPlaying: StateFlow<Boolean>
     /** Transport button state: remains true while waiting for playback to become audible. */
     val wantsToPlay: StateFlow<Boolean> get() = isPlaying
-    val errors: SharedFlow<Throwable>
     val playbackMode: StateFlow<PlaybackMode>
 
     // Playback Information

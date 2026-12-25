@@ -39,6 +39,11 @@ data class QueryLArtistWithAudios(
     val audios: List<LAudioEntity>
 )
 
+data class QueryLAlbumSummary(
+    @Embedded val album: LAlbumEntity,
+    val trackCount: Int
+)
+
 /**
  * LAlbum 的完整关联查询结果
  * 包含 LAlbum 本身及其关联的 Audio

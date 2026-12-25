@@ -3,7 +3,6 @@ package com.lalilu.lmedia.screen
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -16,6 +15,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lalilu.component.scrollbar.ScrollbarLazyColumn
 import com.lalilu.RemixIcon
 import com.lalilu.extensions.LocalToaster
 import com.lalilu.extensions.PassThroughHelper
@@ -102,7 +102,7 @@ private fun SandboxMediaSourceContent(
     }
     val loading = state is SnapshotState.Loading
 
-    LazyColumn(
+    ScrollbarLazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(
@@ -342,7 +342,7 @@ private fun SandboxMediaSourceUnavailableContent(
         key = "SmartBarHeight",
         default = { navigationBar.calculateBottomPadding() },
     )
-    LazyColumn(
+    ScrollbarLazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             top = statusBar.calculateTopPadding() + 16.dp,

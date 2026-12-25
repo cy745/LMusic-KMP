@@ -13,6 +13,7 @@ import com.lalilu.lalbum.viewmodel.AlbumDetailVM
 import com.lalilu.lmedia.dialog.GroupIdJumperDialog
 import com.lalilu.lmedia.dialog.SortPanelDialog
 import com.lalilu.lmedia.domain.model.LAlbum
+import com.lalilu.lmedia.domain.repository.AlbumRepository
 import com.lalilu.lplayer.action.PlayerAction
 import com.lalilu.navigation.*
 import com.lalilu.navigation.smartbar.CancellableInputerBarPanel
@@ -31,10 +32,13 @@ data class AlbumDetailScreen(
 ) : Screen, ScreenInfoFactory, ScreenActionFactory, ScreenBarFactory {
     override val key: String = "${super.key}:$albumId"
 
+    override fun provideScreenCover() = screenCoverFrom<AlbumRepository>(album) { it.getAlbum(albumId) }
+
     @Composable
     override fun provideScreenInfo(): ScreenInfo = remember {
         ScreenInfo(
-            title = { stringResource(Res.string.album_detail_screen_title) }
+            title = { stringResource(Res.string.album_detail_screen_title) },
+            icon = RemixIcon.Media.discLine
         )
     }
 
@@ -100,8 +104,7 @@ data class AlbumDetailScreen(
 
         val state by vm.state
         val songs by vm.songs
-        val sortAction = vm.sorter.selectedAction.collectAsState()
-        val sortConfig = vm.sorter.sortConfig.collectAsState()
+        val sortSelection = vm.sorter.selection.collectAsState()
 
         val album = vm.albumFlow.value ?: album
 
@@ -109,8 +112,8 @@ data class AlbumDetailScreen(
             isVisible = { state.showSortPanel },
             onDismiss = { vm.intent(AlbumDetailAction.HideSortPanel) },
             supportSortActions = vm.sorter.supportedActions,
-            selectedSortAction = { sortAction.value },
-            sortConfig = { sortConfig.value },
+            selectedSortAction = { sortSelection.value.action },
+            sortConfig = { sortSelection.value.config },
             onUpdateSortConfig = { vm.intent(AlbumDetailAction.UpdateSortConfig(it)) },
             onSelectSortAction = { vm.intent(AlbumDetailAction.SelectSortAction(it)) }
         )
@@ -160,14 +163,13 @@ data class AlbumDetailScreen(
         com.lalilu.component.LibraryQueryContent(vm.songs, searching = state.searchKeyWord.isNotBlank()) {
             AlbumDetailScreenContent(
                 songs = songs,
+                sorter = vm.sorter,
                 searchKeyword = state.searchKeyWord,
                 onClearSearch = { vm.intent(AlbumDetailAction.SearchFor("")) },
                 album = album,
                 sharedMap = sharedMap,
-                keys = { vm.recorder.list().filterNotNull() },
-                recorder = { vm.recorder },
                 eventFlow = vm.eventFlow(),
-                selector = { vm.selector },
+                selector = vm.selector,
                 onClickGroup = { vm.intent(AlbumDetailAction.ToggleJumperDialog) },
                 onClickAddToPlaylist = {
                     album?.let { a ->

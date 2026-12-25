@@ -29,12 +29,36 @@ class MediaLibraryAssemblerTest {
         )
 
         assertEquals(setOf("artist_Artist A", "artist_Artist B"), batch.artists.map { it.id }.toSet())
+        assertEquals(" Artist A / Artist B ", batch.artists.single { it.title == "Artist B" }.subtitle)
+        assertEquals("Artist A", batch.artists.single { it.title == "Artist A" }.subtitle)
         assertEquals(listOf("album_Album|Artist A"), batch.albums.map { it.id })
         assertEquals(listOf("genre_Pop"), batch.genres.map { it.id })
         assertEquals(3, batch.artistRelations.size)
         assertEquals(2, batch.albumRelations.size)
         assertEquals(2, batch.genreRelations.size)
         assertTrue(batch.audios.all { it.available })
+    }
+
+    @Test
+    fun keepsTheLastDistinctCreditAndCountsEachSongOncePerArtist() {
+        val first = audio("one", "A / B", "Album", "A")
+        val second = audio("two", "C、A; A", "Album", "A")
+        val batch = MediaLibraryAssembler.assemble(listOf(first, second, first.copy(id = "three"), second))
+
+        assertEquals("C、A; A", batch.artists.single { it.title == "A" }.subtitle)
+        assertEquals("A / B", batch.artists.single { it.title == "B" }.subtitle)
+        assertEquals(3, batch.artistRelations.count { it.artistId == "artist_A" })
+    }
+
+    @Test
+    fun fallsBackToSongSubtitleWithoutInventingAnUnknownCredit() {
+        val batch = MediaLibraryAssembler.assemble(
+            listOf(LAudio(id = "one", subtitle = "A，B"), LAudio(id = "two"))
+        )
+        assertEquals(
+            mapOf("A" to "A，B", "B" to "A，B", "Unknown" to ""),
+            batch.artists.associate { it.title to it.subtitle },
+        )
     }
 
     @Test

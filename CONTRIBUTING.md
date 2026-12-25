@@ -33,6 +33,10 @@ cd LMusic-KMP
 ./gradlew :composeApp:run
 ```
 
+### 第三方 KMP 依赖缺少 Native 变体
+
+需要让 `commonMain` 中的第三方库支持 Windows 时，可复用仓库的 Gradle 插件。新增适配、IDE 同步和验证命令见 [Target Overrides 使用指南](target-overrides/README.md)。
+
 ## 分支规范
 
 | 类型 | 命名规范 | 示例 |

@@ -1,8 +1,6 @@
 package com.lalilu.lplaylist.screen
 
-
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActionScope
@@ -27,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lalilu.component.scrollbar.ScrollbarLazyColumn
 import com.lalilu.navigation.smartbar.NavigatorHeader
 
 @Composable
@@ -44,7 +43,7 @@ internal fun PlaylistEditScreenContent(
     val keyboard = LocalSoftwareKeyboardController.current
 
 
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
+    ScrollbarLazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
             NavigatorHeader(
                 modifier = Modifier

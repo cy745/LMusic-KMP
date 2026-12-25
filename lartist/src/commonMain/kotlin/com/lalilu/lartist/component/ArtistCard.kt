@@ -1,6 +1,5 @@
 package com.lalilu.lartist.component
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -14,16 +13,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lalilu.extensions.SharedCoverImage
@@ -33,14 +29,33 @@ import coil3.request.crossfade
 import com.lalilu.extensions.SharedContext
 import com.lalilu.extensions.SharedMap
 import com.lalilu.extensions.rememberSharedMap
+import com.lalilu.lartist.lartist.generated.resources.Res
+import com.lalilu.lartist.lartist.generated.resources.artist_detail_count
 import com.lalilu.lmedia.domain.model.LArtist
-import com.lalilu.lmedia.domain.model.LAudio
+import com.lalilu.lmedia.domain.model.nameRangeInCredit
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+internal fun artistSubtitle(artist: LArtist): androidx.compose.ui.text.AnnotatedString? {
+    val subtitle = artist.subtitle.takeIf { it.isNotBlank() } ?: return null
+    val title = artist.title
+    val color = MaterialTheme.colorScheme.primary
+    return remember(subtitle, title, color) {
+        buildAnnotatedString {
+            append(subtitle)
+            artist.nameRangeInCredit()?.let { range ->
+                addStyle(SpanStyle(color = color), range.first, range.last + 1)
+            }
+        }
+    }
+}
 
 @Composable
 fun ArtistCard(
     modifier: Modifier = Modifier,
     artist: LArtist,
     sharedMapPrefix: String = "",
+    contentPadding: PaddingValues = PaddingValues(start = 20.dp, end = 10.dp),
     onClick: (SharedMap) -> Unit = {}
 ) = SharedContext(
     sharedMap = rememberSharedMap(
@@ -51,25 +66,19 @@ fun ArtistCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val title = artist.title
-    val subTitle = artist.subtitle
     val context = LocalPlatformContext.current
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val bgColor = animateColorAsState(
-        targetValue = if (false) MaterialTheme.colorScheme.onBackground.copy(0.3f)
-        else Color.Transparent, label = ""
-    )
 
     Row(
         modifier = modifier
             .clickable(
                 interactionSource = interactionSource,
+                role = Role.Button,
                 onClick = { onClick(sharedMap) }
             )
-            .drawBehind { drawRect(bgColor.value) }
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .wrapContentHeight()
-            .padding(start = 20.dp, end = 10.dp),
+            .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(20.dp)
     ) {
@@ -96,15 +105,7 @@ fun ArtistCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            subTitle.takeIf { it.isNotBlank() }?.let { subtitle ->
-                val annotatedSubtitle = remember(subtitle, title, primaryColor) {
-                    buildAnnotatedString {
-                        append(subtitle.substringBefore(title))
-                        withStyle(SpanStyle(color = primaryColor)) { append(title) }
-                        append(subtitle.substringAfter(title))
-                    }
-                }
-
+            artistSubtitle(artist)?.let { annotatedSubtitle ->
                 Text(
                     modifier = Modifier.sharedBoundsV2("SUBTITLE"),
                     maxLines = 1,
@@ -137,11 +138,6 @@ fun ArtistCard(
                         color = borderColor,
                         shape = RoundedCornerShape(8.dp)
                     )
-                    .clickable(
-                        interactionSource = interactionSource,
-                        role = Role.Button,
-                        onClick = { onClick(sharedMap) }
-                    )
             ) {
                 val textColor = MaterialTheme.colorScheme.background
 
@@ -169,7 +165,7 @@ fun ArtistCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = remember(artist) { "歌曲" },
+                    text = stringResource(Res.string.artist_detail_count, artist.trackCount),
                     maxLines = 1,
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onBackground,

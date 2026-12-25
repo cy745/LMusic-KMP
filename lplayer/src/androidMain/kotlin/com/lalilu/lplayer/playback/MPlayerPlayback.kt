@@ -99,7 +99,6 @@ class MPlayerPlayback(
     override val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
     private val _isPlaying = MutableStateFlow(false)
     private val _wantsToPlay = MutableStateFlow(false)
-    private val _errors = MutableSharedFlow<Throwable>()
     private val _currentDuration = MutableStateFlow(0L)
     private val _currentEngineItemKey = MutableStateFlow<String?>(null)
     private val recordedPosition = MutableStateFlow(0L)
@@ -121,7 +120,6 @@ class MPlayerPlayback(
 
     override val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
     override val wantsToPlay: StateFlow<Boolean> = _wantsToPlay.asStateFlow()
-    override val errors: SharedFlow<Throwable> = _errors.asSharedFlow()
     override val currentDuration: StateFlow<Long> = _currentDuration.asStateFlow()
     override val currentEngineItemKey: StateFlow<String?> = _currentEngineItemKey.asStateFlow()
     override val playbackMode: StateFlow<PlaybackMode> = _playbackMode.asStateFlow()
@@ -415,12 +413,11 @@ class MPlayerPlayback(
     }
 
     override fun onPlayerError(error: PlaybackException) {
-        // Failure traversal belongs to the service core. The client only exposes/persists the terminal error.
-        val mediaId = browserInstance?.currentMediaItem?.mediaId
-        val ticket = mediaId?.let { failureWrites.register(it) }
+        // The service core handles failure traversal. Persist the terminal error for this track.
+        val mediaId = browserInstance?.currentMediaItem?.mediaId ?: return
+        val ticket = failureWrites.register(mediaId)
         launch {
-            _errors.emit(error)
-            if(ticket != null) failureWrites.apply(ticket, PlaybackFailure(
+            failureWrites.apply(ticket, PlaybackFailure(
                 reason = classifyPlaybackFailure(error), occurredAtMillis = System.currentTimeMillis(),
             ))
         }

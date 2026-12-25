@@ -14,11 +14,13 @@ import com.lalilu.lmedia.dialog.SortPanelDialog
 import com.lalilu.lmedia.sortable.SortRuleNormal
 import com.lalilu.lplaylist.lplaylist.generated.resources.Res
 import com.lalilu.lplaylist.lplaylist.generated.resources.playlist_screen_detail
+import com.lalilu.lplaylist.repository.PlaylistRepository
 import com.lalilu.lplaylist.viewmodel.PlaylistDetailAction
 import com.lalilu.lplaylist.viewmodel.PlaylistDetailVM
 import com.lalilu.navigation.*
 import com.lalilu.navigation.smartbar.CancellableInputerBarPanel
 import com.lalilu.navigation.smartbar.CancellableScreenBarPanel
+import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -30,10 +32,17 @@ data class PlaylistDetailScreen(
 ) : Screen, ScreenInfoFactory, ScreenActionFactory, ScreenBarFactory {
     override val key: String = "${super.key}:$playlistId"
 
+    override fun provideScreenCover() = screenCoverFrom<PlaylistRepository> { repository ->
+        repository.getPlaylistsFlow().map { lists ->
+            lists.find { it.id == playlistId }?.coverUri?.takeIf { it.isNotBlank() }
+        }
+    }
+
     @Composable
     override fun provideScreenInfo(): ScreenInfo = remember {
         ScreenInfo(
-            title = { stringResource(Res.string.playlist_screen_detail) }
+            title = { stringResource(Res.string.playlist_screen_detail) },
+            icon = RemixIcon.Media.playListLine
         )
     }
 
@@ -102,15 +111,14 @@ data class PlaylistDetailScreen(
         val state by vm.state
         val songs by vm.songs
         val playlist by vm.playlist
-        val sortAction = vm.sorter.selectedAction.collectAsState()
-        val sortConfig = vm.sorter.sortConfig.collectAsState()
+        val sortSelection = vm.sorter.selection.collectAsState()
 
         SortPanelDialog(
             isVisible = { state.showSortPanel },
             onDismiss = { vm.intent(PlaylistDetailAction.HideSortPanel) },
             supportSortActions = vm.sorter.supportedActions,
-            selectedSortAction = { sortAction.value },
-            sortConfig = { sortConfig.value },
+            selectedSortAction = { sortSelection.value.action },
+            sortConfig = { sortSelection.value.config },
             onUpdateSortConfig = { vm.intent(PlaylistDetailAction.UpdateSortConfig(it)) },
             onSelectSortAction = { vm.intent(PlaylistDetailAction.SelectSortAction(it)) }
         )
@@ -172,7 +180,7 @@ data class PlaylistDetailScreen(
                 onClearSearch = { vm.intent(PlaylistDetailAction.SearchFor("")) },
                 songs = songs,
                 playlist = playlist,
-                enableDraggable = sortAction.value is SortRuleNormal,
+                enableDraggable = sortSelection.value.action is SortRuleNormal,
                 keys = { vm.recorder.list().filterNotNull() },
                 recorder = { vm.recorder },
                 eventFlow = vm.eventFlow(),

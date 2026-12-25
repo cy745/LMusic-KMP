@@ -1,10 +1,12 @@
 @file:OptIn(ExperimentalWasmDsl::class)
 
 import com.lalilu.gradle.setupKoin
+import com.lalilu.gradle.stageWindowsTaglibRuntime
 import com.lalilu.gradle.setupMultiplatform
 import com.lalilu.gradle.setupPublish
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeCompilation
+import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -56,6 +58,20 @@ kotlin {
     )
     setupKoin()
 
+    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
+        .matching { it.name == "mingwX64" }.configureEach {
+            stageWindowsTaglibRuntime(this)
+            compilations.getByName("main").cinterops.create("taglib") {
+                val root = file("src/nativeInterop/taglib")
+                definitionFile.set(root.resolve("mingwX64/Taglib.def"))
+                includeDirs(root.resolve("include/taglib"), root.resolve("mingwX64/include"))
+                dependencyFiles = files()
+                tasks.named(interopProcessingTaskName) {
+                    inputs.files(root.resolve("include/taglib/tag_c.h"), root.resolve("mingwX64/include/lmusic_taglib_windows.h"), root.resolve("mingwX64/lib/tag_c.lib"))
+                }
+            }
+        }
+
     sourceSets {
         val nonWebMain by creating {
             dependsOn(commonMain.get())
@@ -64,17 +80,17 @@ kotlin {
             dependsOn(nonWebMain)
         }
         nativeMain.get().dependsOn(nonWebMain)
-
-        // 网络门控：konnection 只有 android / ios / jvm 变体，因此依赖与实现都放在非 Web 源集，
-        // 避免把"没有 wasm 变体"的依赖带进 commonMain 打挂 Web 编译。
-        nonWebMain.dependencies {
-            implementation(libs.konnection)
-        }
+        jvmMain.get().kotlin.srcDir("src/desktopFilesMain/kotlin")
+        findByName("mingwX64Main")?.kotlin?.srcDir("src/desktopFilesMain/kotlin")
 
         commonMain.dependencies {
+            implementation(libs.konnection)
             api(project(":lmedia:lmedia-domain"))
             api(project(":common"))
             api(libs.compose.ui)
+            // 显式声明 ui-graphics：native 目标的 compose.ui klib 不带这个传递依赖，
+            // 会导致 common metadata 编译时访问不到 androidx.compose.ui.graphics.painter
+            api(libs.compose.ui.graphics)
             api(libs.compose.resources)
             api(libs.koin.core)
             api(libs.koin.annotations)
@@ -105,6 +121,10 @@ kotlin {
                 api(libs.native.lib.loader)
             }
         }
+        // Konnection has no Wasm variant. The Web gate supplies its own implementation.
+        configurations.named(wasmJsMain.get().implementationConfigurationName) {
+            exclude(group = "dev.tmapps", module = "konnection")
+        }
         wasmJsMain.dependencies {
             implementation(npm("taglib-wasm", "0.5.4"))
         }
@@ -118,3 +138,13 @@ compose {
 }
 
 setupPublish()
+
+// Keep generated music fixtures in Gradle's writable per-task temporary directory.
+tasks.withType<KotlinNativeTest>().matching { it.name == "mingwX64Test" }.configureEach {
+    environment("TMP", temporaryDir.absolutePath)
+}
+
+// KGP's metadata jar visits the shared cinterop output when both tasks are scheduled.
+tasks.matching { it.name == "mingwX64MetadataElements" }.configureEach {
+    mustRunAfter(tasks.matching { it.name == "commonizeCInterop" })
+}

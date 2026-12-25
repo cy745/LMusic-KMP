@@ -37,8 +37,6 @@ fun interface NetworkObservation {
 /**
  * 平台网络类型流（订阅后应立即给出当前值）。
  *
- * konnection 只发布 android / ios / jvm 变体，因此 Web 侧在 `wasmJsMain` 给出退化实现；
- * 这个 `expect` 放在 `lmedia-core` 是为了让依赖 konnection 的代码只存在于共享的非 Web 源集里，
- * 不把无 wasm 变体的依赖带进 commonMain。
+ * 非 Web 平台通过 Konnection 观测连接类型，Web 保留 UNKNOWN 回退。
  */
 expect fun observePlatformNetworkType(): Flow<NetworkType>

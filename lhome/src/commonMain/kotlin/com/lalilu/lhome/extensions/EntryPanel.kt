@@ -1,5 +1,6 @@
 package com.lalilu.lhome.extensions
 
+import androidx.compose.animation.animateBounds
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,7 +10,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,39 +23,21 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lalilu.RemixIcon
+import com.lalilu.component.AdaptiveLookaheadScope
 import com.lalilu.component.LazyGridContent
-import com.lalilu.component.rememberGridItemPadding
+import com.lalilu.component.adaptiveGridPadding
+import com.lalilu.lhome.component.homeLayout
 import com.lalilu.navigation.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.vectorResource
 
 
-/**
- * 极简主义 + Swiss Style 风格的 EntryPanel
- *
- * 设计原则：
- *  - 无 Surface 边框/阴影，仅在按下时显示极淡背景色
- *  - 图标 + 文字竖排，24dp 图标 + 14sp labelMedium
- *  - 44dp 最小 touch target (满足 mobile 触摸标准)
- *  - press 状态用 alpha 0.6 实现 200ms 过渡
- *  - 4dp 圆角，2 列网格，gapVertical = 16dp（Swiss 风格）
- *  - 文字 onBackground.copy(0.6f) 静态 + onBackground 激活/按下
- *  - 图标颜色与文字一致，按下时 primary 高亮
- */
 object EntryPanel : LazyGridContent {
 
     val screenEntry = mutableStateOf<List<Screen>>(emptyList())
 
     @Composable
     override fun register(): LazyGridScope.() -> Unit {
-        // Swiss 风格：8dp gap（而不是 8dp）
-        val gridItemPaddings = rememberGridItemPadding(
-            count = 2,
-            gapVertical = 8.dp,
-            gapHorizontal = 8.dp,
-            paddingValues = PaddingValues(horizontal = 16.dp)
-        )
-
         LaunchedEffect(Unit) {
             if (screenEntry.value.isEmpty()) {
                 screenEntry.value = listOf(
@@ -63,6 +45,8 @@ object EntryPanel : LazyGridContent {
                     "/pages/artists",
                     "/pages/albums",
                     "/pages/history",
+                    "/pages/playlist",
+                    "/pages/search",
                     "/media_source",
                     "/log",
                     "/settings"
@@ -72,35 +56,42 @@ object EntryPanel : LazyGridContent {
         }
 
         return fun LazyGridScope.() {
-            itemsIndexed(
-                items = screenEntry.value,
-                key = { index, item -> item.key },
-                contentType = { index, item -> this@EntryPanel::class.qualifiedName },
-                span = { index, item -> GridItemSpan(maxLineSpan / 2) }
-            ) { index, item ->
-                val info = (item.actualScreen() as? ScreenInfoFactory)?.provideScreenInfo()
-                val title = info?.title?.invoke() ?: item.key
-                val icon = info?.icon ?: RemixIcon.System.errorWarningLine
+            val entries = screenEntry.value
+            if (entries.isEmpty()) return
 
-                EntryItem(
-                    modifier = Modifier.padding(gridItemPaddings(index)),
-                    title = title,
-                    icon = icon,
-                    onClick = { AppRouter.intent(NavIntent.Jump(item)) }
-                )
+            // 入口跨行时保留同一组合节点，让位置和宽度从当前值过渡到新网格。
+            item(key = "home_entries", span = { GridItemSpan(maxLineSpan) }) {
+                val columns = homeLayout().entryColumns
+                AdaptiveLookaheadScope lookahead@{
+                    Grid(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = adaptiveGridPadding())
+                            .animateBounds(this@lookahead),
+                        config = {
+                            // 不同语言的入口文案共用相同的列宽。
+                            repeat(columns) { column(minmax(0.dp, 1.fr)) }
+                            columnGap(8.dp)
+                            rowGap(8.dp)
+                        }
+                    ) {
+                        entries.forEach { item ->
+                            key(item.key) {
+                                val info = (item.actualScreen() as? ScreenInfoFactory)?.provideScreenInfo()
+                                EntryItem(
+                                    modifier = Modifier.animateBounds(this@lookahead),
+                                    title = info?.title?.invoke() ?: item.key,
+                                    icon = info?.icon ?: RemixIcon.System.errorWarningLine,
+                                    onClick = { AppRouter.intent(NavIntent.Jump(item)) }
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-/**
- * Swiss Style + Visible Shape 的 Entry item：
- *  - 1dp 极淡边框 + 浅色底，显示按钮形状 + 填充空白
- *  - 按下时背景色加深、边框变成 primary
- *  - 8dp 圆角，88dp 高度满足最小 touch target
- *  - 图标 + 标题 左对齐垂直堆叠
- *  - alpha 0.85f 的 border + alpha 0.5f 的 background
- */
 @Composable
 private fun EntryItem(
     modifier: Modifier = Modifier,

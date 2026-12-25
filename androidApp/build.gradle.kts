@@ -1,3 +1,4 @@
+import com.lalilu.Constants
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
@@ -10,13 +11,17 @@ plugins {
     id("com.lalilu.cmpshrink")
 }
 
+val releaseVersion = providers.gradleProperty("lmusic.release.version").orNull
 val keystoreProps = rootProject.file("keystore.properties")
     .takeIf { it.exists() }
     ?.let { Properties().apply { load(it.inputStream()) } }
 
 android {
+    buildFeatures { buildConfig = true }
     namespace = "com.lalilu.lmusic"
-    compileSdk = libs.versions.android.targetSdk.get().toInt()
+    compileSdk {
+        version = release(Constants.ANDROID_COMPILE_SDK) { minorApiLevel = Constants.ANDROID_COMPILE_SDK_MINOR }
+    }
     // 显式指定 NDK 版本：未配置时 AGP 用默认版本解析 NDK handler，
     // 版本不匹配会导致 stripDebugSymbols 静默降级（.so 带 debug 符号进包）
     ndkVersion = libs.versions.android.ndk.get()
@@ -38,11 +43,14 @@ android {
     }
 
     defaultConfig {
+        val origin = providers.environmentVariable("DOWNLOAD_ORIGIN").orElse("https://lmusic.lalilu.cn").get().trimEnd('/')
+        require(origin.isEmpty() || Regex("""https://(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}""").matches(origin))
+        buildConfigField("String", "DOWNLOAD_ORIGIN", "\"$origin\"")
         applicationId = "com.lalilu.lmusic.kmp"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = if (releaseVersion == null) 1 else providers.gradleProperty("lmusic.release.build").get().toInt()
+        versionName = releaseVersion ?: "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -65,8 +73,10 @@ android {
                 "proguard-android.pro"
             )
 
-            signingConfig = runCatching { signingConfigs["release"] }.getOrNull()
-                ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: run {
+                check(releaseVersion == null) { "A release build requires the Android release keystore" }
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

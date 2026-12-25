@@ -1,0 +1,4 @@
+package = dev.tmapps.konnection.win32
+linkerOpts = -liphlpapi -lws2_32
+headerFilter = konnection_network.h
+headers = konnection_network.h

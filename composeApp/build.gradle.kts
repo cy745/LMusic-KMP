@@ -1,5 +1,8 @@
+import java.util.Base64
 import com.lalilu.gradle.kspDependenciesForAllTargets
 import com.lalilu.gradle.setupKoin
+import com.lalilu.gradle.stageWindowsTaglibRuntime
+import com.lalilu.gradle.stageWindowsVlcRuntime
 import com.lalilu.gradle.setupMultiplatform
 import org.gradle.jvm.toolchain.JavaToolchainService
 import org.gradle.jvm.toolchain.JavaLanguageVersion
@@ -10,6 +13,8 @@ plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
+    // 把 official 坐标在 native desktop 目标上换成端口发布的 klib，并产出 mingwX64 可执行文件
+    id("com.bitsycore.compose-desktop-native.bridge")
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.ksp)
@@ -78,6 +83,75 @@ kotlin {
     jvmToolchain(21)
     setupKoin()
 
+    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
+        .matching { it.konanTarget == org.jetbrains.kotlin.konan.target.KonanTarget.MINGW_X64 }
+        .configureEach {
+            // Release composeApp.exe is a GUI program, including when launched directly.
+            // Keep the Kotlin/Native CRT entry point; changing only the subsystem can select WinMain.
+            binaries.withType<org.jetbrains.kotlin.gradle.plugin.mpp.Executable>()
+                .matching { it.buildType == org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE }
+                .configureEach {
+                    linkerOpts("-Wl,--subsystem,windows", "-Wl,--entry,mainCRTStartup")
+                }
+            val distribution = providers.gradleProperty("lmusic.windows.version").orElse("")
+            val downloadOrigin = providers.environmentVariable("DOWNLOAD_ORIGIN").orElse("").map {
+                val origin = it.trimEnd('/')
+                require(origin.isEmpty() || Regex("""https://(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}""").matches(origin)) {
+                    "DOWNLOAD_ORIGIN must be an HTTPS origin without a path"
+                }
+                origin
+            }
+            val notes = rootProject.layout.projectDirectory.file("CHANGELOG.md")
+            val generator = rootProject.layout.projectDirectory.file("tools/windows-native-setup/release.py")
+            val release = if (distribution.get().isEmpty()) providers.provider { "" } else providers.exec {
+                commandLine("python", "-X", "utf8", generator.asFile, distribution.get(), "--metadata", notes.asFile)
+            }.standardOutput.asBytes.map { Base64.getEncoder().encodeToString(it) }
+            val icon = rootProject.layout.projectDirectory.file("androidApp/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
+            val generated = layout.buildDirectory.dir("generated/windowsPackage")
+            val metadata = tasks.register("generateWindowsPackage") {
+                inputs.property("version", distribution)
+                inputs.property("notes", release)
+                inputs.property("downloadOrigin", downloadOrigin)
+                inputs.file(icon)
+                outputs.dir(generated)
+                doLast {
+                    val build = if (distribution.get().isEmpty()) 0 else {
+                        val json = Base64.getDecoder().decode(release.get()).decodeToString()
+                        (groovy.json.JsonSlurper().parseText(json) as Map<*, *>)["build"].toString().toInt()
+                    }
+                    val png = Base64.getEncoder().encodeToString(icon.asFile.readBytes())
+                    generated.get().file("WindowsPackage.kt").asFile.writeText(
+                        """
+                        package com.lalilu.lmusic
+                        internal const val WINDOWS_PACKAGE_BUILD = $build
+                        internal const val WINDOWS_DOWNLOAD_ORIGIN = "${downloadOrigin.get()}"
+                        internal val WINDOWS_NOTES = listOf("${release.get().chunked(30000).joinToString("\",\"")}").joinToString("")
+                        internal const val ANDROID_ICON = "$png"
+                        """.trimIndent()
+                    )
+                }
+            }
+            compilations.getByName("main").defaultSourceSet.kotlin.srcDir(metadata)
+            stageWindowsTaglibRuntime(this)
+            stageWindowsVlcRuntime(this)
+            // The bridge provisions Skia for the desktop executable. Native tests import the same DLL.
+            val debugRuntime = layout.buildDirectory.dir("bin/mingwX64/debugExecutable")
+            tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>()
+                .matching { it.name == "mingwX64Test" }.configureEach {
+                    val audioFixture = providers.environmentVariable("LMUSIC_NATIVE_AUDIO_FIXTURE")
+                    inputs.property("nativeAudioFixture", audioFixture.orElse(""))
+                    outputs.upToDateWhen { !audioFixture.isPresent }
+                    outputs.doNotCacheIf("Uses an external audio fixture") { audioFixture.isPresent }
+                    dependsOn("provisionSkikoDllDebugMingwX64")
+                    environment("PATH", debugRuntime.get().asFile.absolutePath + ";" + System.getenv("PATH"))
+                }
+            compilations.getByName("main").cinterops.create("layered") {
+                definitionFile.set(file("src/nativeInterop/mingwX64/layered.def"))
+                // Only Win32 headers are needed. Passing the entire app classpath exceeds CreateProcess limits.
+                dependencyFiles = files()
+            }
+        }
+
     sourceSets {
         commonMain.dependencies {
             implementation(project(":common"))
@@ -100,17 +174,45 @@ kotlin {
             implementation(project(":lfont"))
 
             implementation(libs.compose.ui.backhandler)
-            implementation(libs.compose.material)
             implementation(libs.compose.resources)
             implementation(libs.compose.preview)
-            implementation(libs.room3.paging)
 
             implementation(libs.filekit.dialogs)
-            implementation(libs.filekit.dialogs.compose)
+        }
+        val roomMain by creating {
+            dependsOn(getByName("commonMain"))
+        }
+        roomMain.dependencies {
+            implementation(libs.room3.runtime)
+            implementation(libs.room3.paging)
+        }
+        getByName("androidMain").dependsOn(roomMain)
+        // Only these targets currently provide an in-app updater.
+        getByName("androidMain").kotlin.srcDir("src/updateMain/kotlin")
+        findByName("mingwX64Main")?.kotlin?.srcDir("src/updateMain/kotlin")
+        getByName("jvmMain").dependsOn(roomMain)
+        findByName("webMain")?.dependsOn(roomMain)
+        findByName("iosMain")?.dependsOn(roomMain)
+
+        findByName("mingwX64Main")?.dependsOn(roomMain)
+        findByName("mingwX64Test")?.dependencies { implementation(libs.ktor.client.mock) }
+        mingwX64Main.dependencies {
+            implementation(libs.setupkit.runtime)
+            implementation(libs.kotlinx.serialization)
+            implementation("androidx.sqlite:sqlite-framework:2.7.0-alpha02")
+            // Ktor 在 Windows 原生的 HTTP 引擎（基于 WinHTTP）
+            implementation(libs.ktor.client.winhttp)
+            // 端口的原生窗口壳（SDL3 + Skia）
+            val windowPort = "${composeDesktopNative.version}.12-lmusic"
+            implementation("com.bitsycore.compose:desktop-native-window:$windowPort")
+            implementation("com.bitsycore.compose.ui:ui:$windowPort") { version { strictly(windowPort) } }
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
+        }
+        jvmTest.dependencies {
+            implementation(libs.compose.ui.test)
         }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
@@ -123,6 +225,8 @@ kotlin {
             implementation(libs.koin.test.junit4)
         }
         androidMain.dependencies {
+            implementation(libs.ktor.client.okhttp)
+            implementation(libs.kotlinx.serialization)
             implementation(compose.preview)
             implementation(libs.sqlite.bundled)
         }
@@ -162,12 +266,15 @@ compose.desktop {
             appResourcesRootDir.set(appResourcesPath)
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "com.lalilu.lmusic"
-            packageVersion = "1.0.0"
+            val desktopVersion = providers.gradleProperty("lmusic.desktop.version").getOrElse("1.0.0")
+            packageVersion = desktopVersion.substringBefore('-')
             linux {
+                debPackageVersion = desktopVersion.replace("-beta.", "~beta.")
                 modules("jdk.security.auth")
                 iconFile.set(project.layout.projectDirectory.file("src/main/resources/icons/icon-linux-512.png"))
             }
             macOS {
+                packageBuildVersion = providers.gradleProperty("lmusic.release.build").orNull
                 iconFile.set(project.layout.projectDirectory.file("src/main/resources/icons/icon-mac.icns"))
                 bundleID = "com.lalilu.lmusic"
                 appCategory = "public.app-category.music"
@@ -195,5 +302,12 @@ compose.desktop {
                 iconFile.set(project.layout.projectDirectory.file("src/main/resources/icons/icon-windows.ico"))
             }
         }
+    }
+}
+// Windows 原生桌面端（mingwX64）：SDL3 + Skia，无 JVM。
+// 由 com.bitsycore.compose-desktop-native.bridge 插件提供，产出可执行文件。
+compose.desktop {
+    native {
+        entryPoint = "com.lalilu.lmusic.main"
     }
 }

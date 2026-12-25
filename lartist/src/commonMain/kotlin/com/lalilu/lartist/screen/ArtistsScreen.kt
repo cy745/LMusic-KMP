@@ -36,7 +36,7 @@ data class ArtistsScreen(
     override fun provideScreenInfo(): ScreenInfo = remember {
         ScreenInfo(
             title = { stringResource(Res.string.artist_screen_title) },
-            icon = RemixIcon.Media.albumFill
+            icon = RemixIcon.UserAndFaces.groupLine
         )
     }
 
@@ -80,15 +80,14 @@ data class ArtistsScreen(
 
         val state by vm.state
         val artists by vm.artists
-        val sortAction = vm.sorter.selectedAction.collectAsState()
-        val sortConfig = vm.sorter.sortConfig.collectAsState()
+        val sortSelection = vm.sorter.selection.collectAsState()
 
         SortPanelDialog(
             isVisible = { state.showSortPanel },
             onDismiss = { vm.intent(ArtistsAction.HideSortPanel) },
             supportSortActions = vm.sorter.supportedActions,
-            selectedSortAction = { sortAction.value },
-            sortConfig = { sortConfig.value },
+            selectedSortAction = { sortSelection.value.action },
+            sortConfig = { sortSelection.value.config },
             onUpdateSortConfig = { vm.intent(ArtistsAction.UpdateSortConfig(it)) },
             onSelectSortAction = { vm.intent(ArtistsAction.SelectSortAction(it)) }
         )

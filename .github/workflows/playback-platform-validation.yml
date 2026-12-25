@@ -1,14 +1,6 @@
 name: Playback platform validation
 
 on:
-  push:
-    branches: [codex/playback-core-prototype]
-    paths:
-      - '.github/workflows/playback-platform-validation.yml'
-      - 'scripts/create-native-audio-fixture.py'
-      - 'lplayer/**'
-      - 'composeApp/**'
-      - 'lmedia/**'
   workflow_dispatch:
 
 permissions:

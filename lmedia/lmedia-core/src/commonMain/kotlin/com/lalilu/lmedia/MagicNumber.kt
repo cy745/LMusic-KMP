@@ -72,45 +72,18 @@ enum class MagicNumber(
     );
 
     companion object {
-        private val extMap = mutableMapOf<String, MagicNumber>()
-        private var maxHeaderLengthWithOffset = 0
+        private val extMap = entries.flatMap { type -> type.ext.map { it.uppercase() to type } }.toMap()
+        internal val headerSize = entries.maxOf { it.header.size + it.offset }
 
-        fun match(ext: String?, source: Source): MagicNumber? {
-            if (extMap.isEmpty()) {
-                entries.forEach { it.ext.forEach { ext -> extMap[ext.uppercase()] = it } }
-                maxHeaderLengthWithOffset = entries.maxOf { it.header.size + it.offset }
-            }
+        fun match(ext: String?, source: Source): MagicNumber? = source.use {
+            if (it.request(headerSize.toLong())) match(ext, it.readByteArray(headerSize)) else null
+        }
 
-            return source.use {
-                val readByteArray = source.readByteArray(maxHeaderLengthWithOffset)
+        internal fun match(ext: String?, bytes: ByteArray): MagicNumber? {
+            fun matches(type: MagicNumber) = bytes.size >= type.offset + type.header.size &&
+                type.header.indices.all { bytes[type.offset + it] == type.header[it] }
 
-                // 尝试匹配扩展名，获取到扩展名以后还要校验其header是否匹配
-                val magicNumber = extMap[ext?.uppercase()]
-                if (magicNumber != null) {
-                    for (i in magicNumber.header.indices) {
-                        if (readByteArray.isEmpty() || readByteArray[magicNumber.offset + i] != magicNumber.header[i]) {
-                            break
-                        }
-                        if (i == magicNumber.header.lastIndex) {
-                            return magicNumber
-                        }
-                    }
-                }
-
-                // 尝试匹配header
-                for (magicNumber in entries) {
-                    for (i in magicNumber.header.indices) {
-                        if (readByteArray.isEmpty() || readByteArray[magicNumber.offset + i] != magicNumber.header[i]) {
-                            break
-                        }
-                        if (i == magicNumber.header.lastIndex) {
-                            return magicNumber
-                        }
-                    }
-                }
-
-                null
-            }
+            return extMap[ext?.uppercase()]?.takeIf(::matches) ?: entries.firstOrNull(::matches)
         }
     }
 }

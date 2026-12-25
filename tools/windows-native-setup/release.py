@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""LMusic Windows 发行资产打包/校验（仅标准库，不联网、不发布）。"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import shutil
+import sys
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "release"))
+from changelog import FIELDS, ReleaseError, dump_json, metadata, order, parse
+
+
+def parse_changelog(text: str, target_version: str) -> dict:
+    release = metadata(parse(text), target_version)
+    # Keep the Windows client's existing schema and unlabelled string lists.
+    data = {key: release[key] for key in ("version", "build", "date")}
+    data.update(size=0, sha256="")
+    for field, items in release["changelog"].items():
+        data[field] = [item["text"] for item in items if "windows" in item["platforms"]]
+    return data
+
+
+def render_notes(metadata: dict) -> str:
+    lines = [f"# LMusic {metadata['version']} ({metadata['date']})", ""]
+    for category, field in FIELDS.items():
+        items = metadata[field]
+        if not items:
+            continue
+        lines.append(f"### {category}")
+        lines.extend(f"- {item}" for item in items)
+        lines.append("")
+    return "\n".join(lines) + "\n"
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def build_release(version: str, input_dir: Path, output_dir: Path, changelog: Path | None = None) -> dict:
+    changelog_path = changelog or input_dir / "CHANGELOG.md"
+    metadata = parse_changelog(changelog_path.read_text(encoding="utf-8"), version)
+
+    installer = input_dir / "LMusic-Setup-x64.exe"
+    update = input_dir / "update.zip"
+    for required in (installer, update):
+        if not required.is_file():
+            raise ReleaseError(f"缺少输入文件: {required}")
+
+    if not 0 < update.stat().st_size <= 512*1024*1024:
+        raise ReleaseError("更新包超过 512 MiB")
+    with zipfile.ZipFile(update) as bundle:
+        with bundle.open("nd-manifest") as manifest:
+            expected = f"com.lalilu.lmusic|{metadata['build']}|{version}\n"
+            if manifest.readline(256) != expected.encode("ascii"):
+                raise ReleaseError("更新包与应用、版本号或构建号不匹配")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    exe_target = output_dir / f"LMusic-{version}-Windows-x64-Setup.exe"
+    zip_target = output_dir / f"LMusic-{version}-Windows-x64.zip"
+    for source, target in ((installer, exe_target), (update, zip_target)):
+        if source.resolve() != target.resolve():
+            if target.is_dir():
+                raise ReleaseError(f"输出路径是目录: {target}")
+            shutil.copyfile(source, target)
+
+    metadata["size"] = zip_target.stat().st_size
+    metadata["sha256"] = _sha256(zip_target)
+    (output_dir / "lmusic-windows-x64.json").write_text(
+        dump_json(metadata) + "\n", encoding="utf-8", newline="\n"
+    )
+    (output_dir / "notes.md").write_text(render_notes(metadata), encoding="utf-8", newline="\n")
+    return metadata
+
+
+def _utf8_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    _utf8_stdio()
+    parser = argparse.ArgumentParser(description="LMusic Windows 发行资产打包/校验（离线，不发布）")
+    parser.add_argument("version", help="例如 1.0.0 或 1.1.0-beta.1")
+    parser.add_argument("--input", help="输入目录（含 LMusic-Setup-x64.exe、update.zip、CHANGELOG.md）")
+    parser.add_argument("--output", help="输出目录")
+    parser.add_argument("--metadata", help="CHANGELOG.md 路径；仅输出本版内嵌信息 JSON 到标准输出")
+    parser.add_argument("--changelog", type=Path)
+    args = parser.parse_args(argv)
+
+    try:
+        version = args.version
+        if args.metadata:
+            text = Path(args.metadata).read_text(encoding="utf-8")
+            sys.stdout.write(dump_json(parse_changelog(text, version)) + "\n")
+            return 0
+        if not args.input or not args.output:
+            raise ReleaseError("打包需要 --input 和 --output（或使用 --metadata）")
+        build_release(version, Path(args.input), Path(args.output), args.changelog)
+        return 0
+    except (ValueError, KeyError, zipfile.BadZipFile, ReleaseError, OSError) as exc:
+        sys.stderr.write(f"release.py: {exc}\n")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

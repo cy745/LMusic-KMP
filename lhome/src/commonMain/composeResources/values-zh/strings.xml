@@ -17,4 +17,25 @@
   -->
 <resources>
     <string name="home_screen_title">首页</string>
+    <string name="song_detail_screen_title">歌曲详情</string>
+    <string name="song_artist">歌手</string>
+    <string name="song_album">专辑</string>
+    <string name="song_album_artist">专辑歌手</string>
+    <string name="song_composer">作曲</string>
+    <string name="song_genre">流派</string>
+    <string name="song_duration">时长</string>
+    <string name="song_lyricist">作词</string>
+    <string name="song_track">音轨</string>
+    <string name="song_disc">碟号</string>
+    <string name="song_date">发行日期</string>
+    <string name="song_comment">备注</string>
+    <string name="song_source">数据源</string>
+    <string name="song_added">添加时间</string>
+    <string name="song_modified">修改时间</string>
+    <string name="song_path">文件路径</string>
+    <string name="song_copy_hint">长按复制元素内容</string>
+    <string name="song_copied">复制成功</string>
+    <plurals name="album_track_count">
+        <item quantity="other">%1$d 首</item>
+    </plurals>
 </resources>

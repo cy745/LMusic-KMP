@@ -5,5 +5,6 @@ object Constants {
     const val DOKKA_DOCS_PLUGIN = "org.jetbrains.dokka"
     const val KSP_PLUGIN = "com.google.devtools.ksp"
     const val KOIN_COMPILER_ALIAS = "koin-compiler"
-    const val FALLBACK_TARGET_SDK = 36
+    const val ANDROID_COMPILE_SDK = 37
+    const val ANDROID_COMPILE_SDK_MINOR = 2
 }

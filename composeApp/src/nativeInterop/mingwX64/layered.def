@@ -1,0 +1,633 @@
+package = com.lalilu.lmusic.win32
+linkerOpts = -lgdi32 -luser32 -lopengl32 -ldwmapi -lcomctl32 -ld3d11 -ldxguid
+
+---
+
+#define COBJMACROS
+#include <windows.h>
+#include <d3d11.h>
+#include <dxgi.h>
+#include <string.h>
+#include <GL/gl.h>
+#include <dwmapi.h>
+#include <commctrl.h>
+#include <stdbool.h>
+#include <stdlib.h>
+
+#ifndef WM_GETDPISCALEDSIZE
+#define WM_GETDPISCALEDSIZE 0x02E4
+#endif
+
+// SDL_main.h is deliberately separate from SDL.h in the SDL3 cinterop.
+extern bool SDL_RegisterApp(const char *, unsigned int, void *);
+extern void SDL_UnregisterApp(void);
+static inline bool lm_register_class(void) {
+    // Select per-monitor coordinates before SDL creates its first HWND.
+    typedef BOOL (WINAPI *SetAwareness)(HANDLE);
+    SetAwareness setAware = (SetAwareness)GetProcAddress(GetModuleHandleW(L"user32"), "SetProcessDpiAwarenessContext");
+    if (setAware) setAware((HANDLE)(INT_PTR)-4); // PER_MONITOR_AWARE_V2
+    // WS_EX_LAYERED requires a window class without CS_OWNDC or CS_CLASSDC.
+    return SDL_RegisterApp("LMusicSDLWindow", CS_BYTEALIGNCLIENT | CS_DBLCLKS, NULL);
+}
+static inline void lm_unregister_class(void) { SDL_UnregisterApp(); }
+
+// SDL window coordinates on Windows are physical pixels. Compose sizes are DIPs.
+static inline int lm_window_dpi(HWND hwnd) {
+    typedef UINT (WINAPI *GetWindowDpi)(HWND);
+    GetWindowDpi getDpi = (GetWindowDpi)GetProcAddress(GetModuleHandleW(L"user32"), "GetDpiForWindow");
+    UINT dpi = getDpi && hwnd ? getDpi(hwnd) : 0;
+    if (!dpi) {
+        HDC dc = GetDC(NULL);
+        dpi = dc ? GetDeviceCaps(dc, LOGPIXELSX) : 96;
+        if (dc) ReleaseDC(NULL, dc);
+    }
+    return dpi ? (int)dpi : 96;
+}
+
+static inline int lm_initial_extent(int dp, bool horizontal) {
+    RECT work;
+    int px = MulDiv(dp, lm_window_dpi(GetShellWindow()), 96);
+    if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) {
+        int available = horizontal ? work.right - work.left : work.bottom - work.top;
+        if (available > 0 && px > available) px = available;
+    }
+    return px;
+}
+
+static inline void lm_dwm_frame(HWND hwnd) {
+    // Reserve a DWM frame under the topmost client pixel for the native shadow.
+    MARGINS frame = {0, 0, 1, 0};
+    DwmExtendFrameIntoClientArea(hwnd, &frame);
+    DWORD corners = 2; // DWMWCP_ROUND; Windows manages snapped/maximized states.
+    DwmSetWindowAttribute(hwnd, 33, &corners, sizeof(corners));
+}
+
+// Windows needs WS_CAPTION to animate system commands. During an atomic resize
+// its cached caption region can clip the newly committed bitmap to the old size.
+static inline void lm_caption_style(HWND hwnd, bool enabled) {
+    LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    LONG_PTR next = enabled ? (style | WS_CAPTION | WS_SYSMENU) : (style & ~WS_CAPTION);
+    if (style == next) return;
+    SetWindowLongPtrW(hwnd, GWL_STYLE, next);
+    SetWindowPos(hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE |
+                 SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOREDRAW);
+    if (!enabled) SetWindowRgn(hwnd, NULL, FALSE);
+}
+
+typedef struct {
+    HWND hwnd;
+    int button, height, edge, corner;
+    bool hover, pressed, supportsSnapLayouts;
+    void (*onHover)(void *, bool);
+    void (*onDpi)(void *, int);
+    void *context;
+} LmChrome;
+
+static inline bool lm_over_maximize(LmChrome *c, POINT p, RECT r) {
+    return p.y >= 0 && p.y < c->height && p.x >= r.right - 2 * c->button &&
+           p.x < r.right - c->button;
+}
+
+static inline void lm_end_caption_press(LmChrome *c) {
+    if (!c->pressed) return;
+    c->pressed = false;
+    KillTimer(c->hwnd, (UINT_PTR)c);
+    if (GetCapture() == c->hwnd) ReleaseCapture();
+}
+
+// Windows exposes the Snap Layouts flyout through hover and Win+Z. A held
+// mouse button cancels the shell hover timer. Invoke its keyboard entry point
+// only for a deliberate hold on the foreground window's maximize button.
+static inline void lm_open_snap_layouts(void) {
+    const WORD modifiers[] = {VK_LWIN, VK_RWIN, VK_MENU, VK_CONTROL, VK_SHIFT, 'Z'};
+    for (unsigned i = 0; i < sizeof(modifiers) / sizeof(modifiers[0]); ++i)
+        if (GetAsyncKeyState(modifiers[i]) & 0x8000) return;
+    INPUT keys[4] = {0};
+    for (int i = 0; i < 4; ++i) {
+        keys[i].type = INPUT_KEYBOARD;
+        keys[i].ki.wVk = i == 0 || i == 3 ? VK_LWIN : 'Z';
+        keys[i].ki.dwFlags = (i >= 2 ? KEYEVENTF_KEYUP : 0) |
+                             (keys[i].ki.wVk == VK_LWIN ? KEYEVENTF_EXTENDEDKEY : 0);
+    }
+    SendInput(4, keys, sizeof(INPUT));
+}
+
+static inline LPCWSTR lm_edge_cursor(LmChrome *c, POINT p, RECT r) {
+    if (IsZoomed(c->hwnd) || !PtInRect(&r, p)) return NULL;
+    bool left = p.x < c->corner, right = p.x >= r.right - c->corner;
+    bool top = p.y < c->corner, bottom = p.y >= r.bottom - c->corner;
+    if ((left && top) || (right && bottom)) return MAKEINTRESOURCEW(32642); // NWSE
+    if ((right && top) || (left && bottom)) return MAKEINTRESOURCEW(32643); // NESW
+    if (p.x < c->edge || p.x >= r.right - c->edge) return MAKEINTRESOURCEW(32644); // WE
+    if (p.y < c->edge || p.y >= r.bottom - c->edge) return MAKEINTRESOURCEW(32645); // NS
+    return NULL;
+}
+
+static inline bool lm_show_edge_cursor(LmChrome *c, POINT p) {
+    RECT r;
+    LPCWSTR cursor = GetClientRect(c->hwnd, &r) ? lm_edge_cursor(c, p, r) : NULL;
+    if (cursor) SetCursor(LoadCursorW(NULL, cursor));
+    return cursor != NULL;
+}
+
+static inline void lm_refresh_hover_cursor(LmChrome *c) {
+    POINT p;
+    if (GetCursorPos(&p) && WindowFromPoint(p) == c->hwnd && ScreenToClient(c->hwnd, &p))
+        lm_show_edge_cursor(c, p);
+}
+
+static LRESULT CALLBACK lm_chrome_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
+                                       UINT_PTR id, DWORD_PTR data) {
+    LmChrome *c = (LmChrome *)data;
+    RECT r;
+    POINT p;
+    if (msg == WM_NCCALCSIZE) {
+        // The first RECT has the same address for both forms of WM_NCCALCSIZE.
+        // A maximized overlapped window can extend beyond its monitor's work area.
+        RECT *client = (RECT *)lp;
+        if (IsZoomed(hwnd)) {
+            MONITORINFO mi = {sizeof(mi)};
+            RECT clipped;
+            if (GetMonitorInfoW(MonitorFromRect(client, MONITOR_DEFAULTTONEAREST), &mi) &&
+                IntersectRect(&clipped, client, &mi.rcWork)) *client = clipped;
+        }
+        return 0;
+    } else if (msg == WM_GETDPISCALEDSIZE) {
+        // Our client already occupies the frame. Use the system's linear scale
+        // instead of SDL adding the normal caption and borders at the new DPI.
+        return FALSE;
+    } else if (msg == WM_DPICHANGED) {
+        c->onDpi(c->context, (int)HIWORD(wp));
+        // SDL applies the suggested rectangle and updates its input geometry.
+    } else if (msg == WM_DWMCOMPOSITIONCHANGED) {
+        lm_dwm_frame(hwnd);
+    } else if (msg == WM_NCHITTEST && GetClientRect(hwnd, &r)) {
+        p.x = (short)LOWORD(lp);
+        p.y = (short)HIWORD(lp);
+        ScreenToClient(hwnd, &p);
+        if (lm_edge_cursor(c, p, r)) return HTCLIENT; // Compose owns live edge resizing.
+        if (lm_over_maximize(c, p, r)) return HTMAXBUTTON;
+        if (PtInRect(&r, p)) {
+            if (p.y < c->height && p.x < r.right - 3 * c->button) return HTCAPTION;
+            return HTCLIENT;
+        }
+    } else if (msg == WM_SETCURSOR && LOWORD(lp) == HTCLIENT &&
+               GetCursorPos(&p) && ScreenToClient(hwnd, &p) && lm_show_edge_cursor(c, p)) {
+        return TRUE;
+    } else if (msg == WM_NCLBUTTONDOWN && wp == HTMAXBUTTON) {
+        SetForegroundWindow(hwnd);
+        SetCapture(hwnd);
+        c->pressed = true;
+        if (c->supportsSnapLayouts) SetTimer(hwnd, (UINT_PTR)c, GetDoubleClickTime(), NULL);
+        return 0;
+    } else if (c->pressed && (msg == WM_LBUTTONUP || msg == WM_NCLBUTTONUP ||
+                             (msg == WM_TIMER && wp == (UINT_PTR)c))) {
+        bool hold = msg == WM_TIMER;
+        bool over = GetCursorPos(&p) && ScreenToClient(hwnd, &p) && GetClientRect(hwnd, &r) &&
+                    lm_over_maximize(c, p, r);
+        if (hold && !over) {
+            KillTimer(hwnd, (UINT_PTR)c);
+            return 0;
+        }
+        lm_end_caption_press(c);
+        if (over && GetForegroundWindow() == hwnd) {
+            if (!hold) PostMessageW(hwnd, WM_SYSCOMMAND, IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0);
+            else if (GetAsyncKeyState(VK_LBUTTON) & 0x8000) lm_open_snap_layouts();
+        }
+        return 0;
+    } else if (msg == WM_CAPTURECHANGED || msg == WM_CANCELMODE) {
+        lm_end_caption_press(c);
+    } else if (msg == WM_NCMOUSEMOVE && wp == HTMAXBUTTON) {
+        if (!c->hover) {
+            TRACKMOUSEEVENT track = {sizeof(track), TME_LEAVE | TME_NONCLIENT, hwnd, 0};
+            TrackMouseEvent(&track);
+            c->hover = true;
+            c->onHover(c->context, true);
+        }
+    } else if ((msg == WM_NCMOUSELEAVE || msg == WM_MOUSEMOVE) && c->hover) {
+        c->hover = false;
+        c->onHover(c->context, false);
+    } else if (msg == WM_SYSCOMMAND) {
+        UINT command = (UINT)(wp & 0xfff0);
+        if (command == SC_MINIMIZE || command == SC_MAXIMIZE || command == SC_RESTORE)
+            lm_caption_style(hwnd, true);
+    }
+    LRESULT result = DefSubclassProc(hwnd, msg, wp, lp);
+    if (msg == WM_MOUSEMOVE && !(wp & MK_LBUTTON)) {
+        // SDL resets its cursor when the pointer first enters the HWND, after
+        // WM_SETCURSOR. Apply the edge cursor after SDL has handled that move.
+        p.x = (short)LOWORD(lp);
+        p.y = (short)HIWORD(lp);
+        lm_show_edge_cursor(c, p);
+    }
+    return result;
+}
+
+static inline LmChrome *lm_chrome_open(void *handle, void (*onHover)(void *, bool),
+                                       void (*onDpi)(void *, int), void *context) {
+    LmChrome *c = (LmChrome *)calloc(1, sizeof(LmChrome));
+    if (!c) return NULL;
+    c->hwnd = (HWND)handle;
+    c->onHover = onHover;
+    c->onDpi = onDpi;
+    c->context = context;
+    DWORD preference;
+    // DWMWA_WINDOW_CORNER_PREFERENCE (33) is supported starting with Windows 11.
+    c->supportsSnapLayouts = SUCCEEDED(DwmGetWindowAttribute(c->hwnd, 33, &preference, sizeof(preference)));
+    if (!SetWindowSubclass(c->hwnd, lm_chrome_proc, (UINT_PTR)c, (DWORD_PTR)c)) {
+        free(c);
+        return NULL;
+    }
+    RECT client, outer;
+    bool floating = !IsIconic(c->hwnd) && !IsZoomed(c->hwnd) &&
+                    GetClientRect(c->hwnd, &client) && GetWindowRect(c->hwnd, &outer);
+    lm_dwm_frame(c->hwnd);
+    if (floating) {
+        // SDL created a decorated window sized for this client. Keep that size
+        // and center when reclaiming the space initially reserved for its caption.
+        int w = client.right, h = client.bottom;
+        SetWindowPos(c->hwnd, NULL, outer.left + (outer.right - outer.left - w) / 2,
+                     outer.top + (outer.bottom - outer.top - h) / 2, w, h,
+                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    } else SetWindowPos(c->hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                 SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    return c;
+}
+
+static inline void lm_chrome_close(LmChrome *c) {
+    lm_end_caption_press(c);
+    RemoveWindowSubclass(c->hwnd, lm_chrome_proc, (UINT_PTR)c);
+    free(c);
+}
+
+static inline void lm_chrome_command(LmChrome *c, bool minimize) {
+    PostMessageW(c->hwnd, WM_SYSCOMMAND,
+                 minimize ? SC_MINIMIZE : (IsZoomed(c->hwnd) ? SC_RESTORE : SC_MAXIMIZE), 0);
+}
+
+typedef struct {
+    HDC dc;
+    HBITMAP bitmap;
+    HGDIOBJ original;
+    int width, height;
+} LmBitmap;
+
+typedef struct {
+    ID3D11Device *device;
+    IDXGISurface1 *surface;
+    HANDLE interopDevice, registered;
+    GLuint framebuffer, renderbuffer;
+    int width, height;
+    bool failed;
+    HANDLE (WINAPI *openDevice)(void *);
+    BOOL (WINAPI *closeDevice)(HANDLE);
+    HANDLE (WINAPI *registerObject)(HANDLE, void *, GLuint, GLenum, GLenum);
+    BOOL (WINAPI *unregisterObject)(HANDLE, HANDLE);
+    BOOL (WINAPI *lock)(HANDLE, GLint, HANDLE *);
+    BOOL (WINAPI *unlock)(HANDLE, GLint, HANDLE *);
+    void (APIENTRY *genBuffers)(GLsizei, GLuint *);
+    void (APIENTRY *deleteBuffers)(GLsizei, const GLuint *);
+    void (APIENTRY *genFrames)(GLsizei, GLuint *);
+    void (APIENTRY *deleteFrames)(GLsizei, const GLuint *);
+    void (APIENTRY *bindFrame)(GLenum, GLuint);
+    void (APIENTRY *attach)(GLenum, GLenum, GLenum, GLuint);
+    GLenum (APIENTRY *status)(GLenum);
+} LmDxFrame;
+
+typedef struct {
+    HWND hwnd;
+    LmDxFrame dx;
+    LmBitmap client;
+    LmBitmap framed;
+    HWND child;
+    HDC glDC;
+    HGLRC gl;
+    bool glShown, swapVsync;
+    int (WINAPI *getSwapInterval)(void);
+    int glWidth, glHeight;
+} LmLayer;
+
+static inline LmLayer *lm_layer_create(void *handle) {
+    HWND hwnd = (HWND)handle;
+    if (!hwnd || (GetClassLongPtrW(hwnd, GCL_STYLE) & (CS_OWNDC | CS_CLASSDC))) return NULL;
+    LmLayer *layer = (LmLayer *)calloc(1, sizeof(LmLayer));
+    if (!layer) return NULL;
+    layer->hwnd = hwnd;
+    layer->client.dc = CreateCompatibleDC(NULL);
+    LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    if (layer->client.dc) SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED);
+    if (!layer->client.dc || !(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_LAYERED)) {
+        if (layer->client.dc) DeleteDC(layer->client.dc);
+        free(layer);
+        return NULL;
+    }
+    return layer;
+}
+
+// Only the input HWND is layered. OpenGL gets a private DC on a child of
+// that HWND. Hit tests fall through to SDL on the same UI thread.
+static LRESULT CALLBACK lm_gl_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_NCHITTEST) return HTTRANSPARENT;
+    if (msg == WM_ERASEBKGND) return 1;
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static inline void lm_gl_close(LmLayer *layer) {
+    if (layer->gl) {
+        if (wglGetCurrentContext() == layer->gl) wglMakeCurrent(NULL, NULL);
+        wglDeleteContext(layer->gl);
+        layer->gl = NULL;
+    }
+    if (layer->glDC) ReleaseDC(layer->child, layer->glDC);
+    if (layer->child) DestroyWindow(layer->child);
+    layer->glDC = NULL;
+    layer->child = NULL;
+}
+
+static inline bool lm_wgl_proc_valid(PROC address) {
+    UINT_PTR value = (UINT_PTR)address;
+    return value > 3 && value != (UINT_PTR)-1;
+}
+
+static inline bool lm_gl_open(LmLayer *layer) {
+    HINSTANCE instance = GetModuleHandleW(NULL);
+    WNDCLASSW cls = {0};
+    cls.style = CS_OWNDC;
+    cls.lpfnWndProc = lm_gl_proc;
+    cls.hInstance = instance;
+    cls.lpszClassName = L"LMusicGLCanvas";
+    if (!RegisterClassW(&cls) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return false;
+    layer->child = CreateWindowExW(WS_EX_NOPARENTNOTIFY, cls.lpszClassName, L"",
+            WS_CHILD | WS_DISABLED | WS_CLIPSIBLINGS, 0, 0, 1, 1, layer->hwnd, NULL, instance, NULL);
+    if (!layer->child) return false;
+    layer->glDC = GetDC(layer->child);
+    PIXELFORMATDESCRIPTOR format = {0};
+    format.nSize = sizeof(format);
+    format.nVersion = 1;
+    format.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+    format.iPixelType = PFD_TYPE_RGBA;
+    format.cColorBits = 32;
+    format.cStencilBits = 8;
+    int index = layer->glDC ? ChoosePixelFormat(layer->glDC, &format) : 0;
+    PIXELFORMATDESCRIPTOR actual;
+    if (!index || !DescribePixelFormat(layer->glDC, index, sizeof(actual), &actual) ||
+        (actual.dwFlags & PFD_GENERIC_FORMAT) || actual.cStencilBits != 8 ||
+        !SetPixelFormat(layer->glDC, index, &actual)) goto failed;
+    layer->gl = wglCreateContext(layer->glDC);
+    if (!layer->gl || !wglMakeCurrent(layer->glDC, layer->gl)) goto failed;
+    // SDL normally sets interval 1 on its own GL drawable. Here the child owns that drawable.
+    PROC setInterval = wglGetProcAddress("wglSwapIntervalEXT");
+    PROC getInterval = wglGetProcAddress("wglGetSwapIntervalEXT");
+    if (lm_wgl_proc_valid(setInterval) && lm_wgl_proc_valid(getInterval) &&
+        ((BOOL (WINAPI *)(int))setInterval)(1))
+        layer->getSwapInterval = (int (WINAPI *)(void))getInterval;
+    return true;
+failed:
+    lm_gl_close(layer);
+    return false;
+}
+
+static inline const char *lm_gl_renderer(void) { return (const char *)glGetString(GL_RENDERER); }
+
+static inline bool lm_gl_current(LmLayer *layer) {
+    return layer->gl && (wglGetCurrentContext() == layer->gl || wglMakeCurrent(layer->glDC, layer->gl));
+}
+
+static inline bool lm_gl_size(LmLayer *layer, int width, int height) {
+    if (width == layer->glWidth && height == layer->glHeight) return true;
+    if (!SetWindowPos(layer->child, NULL, 0, 0, width, height,
+                      SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS)) return false;
+    // The hidden child can still have a redirected surface at the previous size.
+    // Let the compositor consume its new geometry before filling framebuffer zero.
+    if (!layer->glShown) DwmFlush();
+    layer->glWidth = width;
+    layer->glHeight = height;
+    return true;
+}
+
+static inline bool lm_gl_swap(LmLayer *layer) {
+    if (!SwapBuffers(layer->glDC)) return false;
+    if (!layer->glShown) {
+        // The requested interval takes effect on a successful swap.
+        layer->swapVsync = layer->getSwapInterval && layer->getSwapInterval() == 1;
+        // The parent owns the complete final frame while this first swap retires.
+        // The additional DWM wait is needed only for the handoff.
+        DwmFlush();
+        ShowWindow(layer->child, SW_SHOWNOACTIVATE);
+        layer->glShown = true;
+        lm_caption_style(layer->hwnd, true);
+    }
+    return true;
+}
+
+static inline bool lm_layer_bounds(LmLayer *layer, int *bounds) {
+    RECT rect;
+    POINT origin = {0, 0};
+    if (IsIconic(layer->hwnd) || !GetClientRect(layer->hwnd, &rect) ||
+        !ClientToScreen(layer->hwnd, &origin)) return false;
+    bounds[0] = origin.x;
+    bounds[1] = origin.y;
+    bounds[2] = rect.right - rect.left;
+    bounds[3] = rect.bottom - rect.top;
+    return true;
+}
+
+static inline void *lm_bitmap_allocate(LmBitmap *buffer, int width, int height) {
+    BITMAPINFO info = {0};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = width;
+    info.bmiHeader.biHeight = -height;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    void *pixels = NULL;
+    HBITMAP bitmap = CreateDIBSection(buffer->dc, &info, DIB_RGB_COLORS, &pixels, NULL, 0);
+    if (!bitmap) return NULL;
+    HGDIOBJ previous = SelectObject(buffer->dc, bitmap);
+    if (!previous || previous == HGDI_ERROR) {
+        DeleteObject(bitmap);
+        return NULL;
+    }
+    if (buffer->bitmap) DeleteObject(buffer->bitmap);
+    else buffer->original = previous;
+    buffer->bitmap = bitmap;
+    buffer->width = width;
+    buffer->height = height;
+    return pixels;
+}
+
+static inline void *lm_layer_pixels(LmLayer *layer, int width, int height) {
+    return lm_bitmap_allocate(&layer->client, width, height);
+}
+
+static inline unsigned long lm_layer_present_dc(LmLayer *layer, HDC sourceDC, int width, int height,
+                                            bool resizing, int x, int y) {
+    if (IsIconic(layer->hwnd) || (resizing && IsZoomed(layer->hwnd))) return ERROR_SUCCESS;
+    POINT pos = {x, y}, source = {0, 0};
+    SIZE size = {width, height};
+    if (!resizing) {
+        // SDL can give a maximized borderless HWND a non-client frame outside
+        // the work area. Compose and pointer events both use client coordinates.
+        RECT outer;
+        int client[4];
+        if (!GetWindowRect(layer->hwnd, &outer) || !lm_layer_bounds(layer, client)) return ERROR_SUCCESS;
+        if (width != client[2] || height != client[3]) return ERROR_SUCCESS;
+        size.cx = outer.right - outer.left;
+        size.cy = outer.bottom - outer.top;
+        if (size.cx != width || size.cy != height) {
+            LmBitmap *framed = &layer->framed;
+            if (!framed->dc) framed->dc = CreateCompatibleDC(NULL);
+            if (!framed->dc) return ERROR_OUTOFMEMORY;
+            if ((framed->width != size.cx || framed->height != size.cy) &&
+                !lm_bitmap_allocate(framed, size.cx, size.cy)) return ERROR_OUTOFMEMORY;
+            if (!BitBlt(framed->dc, client[0] - outer.left, client[1] - outer.top,
+                        width, height, sourceDC, 0, 0, SRCCOPY)) return GetLastError();
+            sourceDC = framed->dc;
+        }
+    }
+    if (resizing) lm_caption_style(layer->hwnd, false);
+    if (!UpdateLayeredWindow(layer->hwnd, NULL, resizing ? &pos : NULL, &size,
+                             sourceDC, &source, 0, NULL, ULW_OPAQUE)) return GetLastError();
+    if (layer->glShown) {
+        ShowWindow(layer->child, SW_HIDE);
+        layer->glShown = false;
+    }
+    if (resizing) {
+        // ULW can change HWND geometry without WM_WINDOWPOSCHANGED. SDL uses this
+        // notification to refresh its input bounds and floating window geometry.
+        WINDOWPOS changed = {layer->hwnd, NULL, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE};
+        SendMessageW(layer->hwnd, WM_WINDOWPOSCHANGED, 0, (LPARAM)&changed);
+    }
+    return ERROR_SUCCESS;
+}
+
+static inline unsigned long lm_layer_present(LmLayer *layer, int width, int height,
+                                            bool resizing, int x, int y) {
+    return lm_layer_present_dc(layer, layer->client.dc, width, height, resizing, x, y);
+}
+
+static inline bool lm_dx_open(LmDxFrame *dx) {
+    // Look up the extension in this HWND's hardware context. On unsupported GPUs
+    // the existing Skia GPU readback and atomic DIB presentation stay available.
+    typedef const char *(WINAPI *Extensions)(HDC);
+    Extensions extensions = (Extensions)wglGetProcAddress("wglGetExtensionsStringARB");
+    const char *list = extensions ? extensions(wglGetCurrentDC()) : NULL;
+    if (!list || !strstr(list, "WGL_NV_DX_interop2")) return false;
+#define LM_DX_PROC(field, name) if (!(dx->field = (void *)wglGetProcAddress(name))) return false
+    LM_DX_PROC(openDevice, "wglDXOpenDeviceNV");
+    LM_DX_PROC(closeDevice, "wglDXCloseDeviceNV");
+    LM_DX_PROC(registerObject, "wglDXRegisterObjectNV");
+    LM_DX_PROC(unregisterObject, "wglDXUnregisterObjectNV");
+    LM_DX_PROC(lock, "wglDXLockObjectsNV");
+    LM_DX_PROC(unlock, "wglDXUnlockObjectsNV");
+    LM_DX_PROC(genBuffers, "glGenRenderbuffers");
+    LM_DX_PROC(deleteBuffers, "glDeleteRenderbuffers");
+    LM_DX_PROC(genFrames, "glGenFramebuffers");
+    LM_DX_PROC(deleteFrames, "glDeleteFramebuffers");
+    LM_DX_PROC(bindFrame, "glBindFramebuffer");
+    LM_DX_PROC(attach, "glFramebufferRenderbuffer");
+    LM_DX_PROC(status, "glCheckFramebufferStatus");
+#undef LM_DX_PROC
+    if (FAILED(D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                                 NULL, 0, D3D11_SDK_VERSION, &dx->device, NULL, NULL))) return false;
+    dx->interopDevice = dx->openDevice(dx->device);
+    return dx->interopDevice != NULL;
+}
+
+static inline void lm_dx_drop_surface(LmDxFrame *dx) {
+    if (dx->registered) dx->unregisterObject(dx->interopDevice, dx->registered);
+    if (dx->framebuffer) dx->deleteFrames(1, &dx->framebuffer);
+    if (dx->renderbuffer) dx->deleteBuffers(1, &dx->renderbuffer);
+    if (dx->surface) IDXGISurface1_Release(dx->surface);
+    dx->registered = NULL;
+    dx->surface = NULL;
+    dx->framebuffer = dx->renderbuffer = 0;
+    dx->width = dx->height = 0;
+}
+
+static inline bool lm_dx_allocate(LmDxFrame *dx, int width, int height) {
+    D3D11_TEXTURE2D_DESC desc = {0};
+    desc.Width = width;
+    desc.Height = height;
+    desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+    desc.MiscFlags = D3D11_RESOURCE_MISC_GDI_COMPATIBLE;
+    ID3D11Texture2D *texture = NULL;
+    if (FAILED(ID3D11Device_CreateTexture2D(dx->device, &desc, NULL, &texture))) return false;
+    dx->genFrames(1, &dx->framebuffer);
+    dx->genBuffers(1, &dx->renderbuffer);
+    if (SUCCEEDED(ID3D11Texture2D_QueryInterface(texture, &IID_IDXGISurface1, (void **)&dx->surface)))
+        dx->registered = dx->registerObject(dx->interopDevice, texture, dx->renderbuffer,
+                                            0x8D41 /* GL_RENDERBUFFER */, 2 /* WRITE_DISCARD_NV */);
+    ID3D11Texture2D_Release(texture);
+    return dx->registered != NULL;
+}
+
+static inline int lm_dx_acquire(LmLayer *layer, int width, int height) {
+    LmDxFrame *dx = &layer->dx;
+    if (dx->failed) return 0;
+    if (!dx->interopDevice && !lm_dx_open(dx)) goto failed;
+    bool allocate = dx->width != width || dx->height != height;
+    if (allocate) {
+        lm_dx_drop_surface(dx);
+        if (!lm_dx_allocate(dx, width, height)) goto failed;
+    }
+    if (!dx->lock(dx->interopDevice, 1, &dx->registered)) goto failed;
+    if (allocate) {
+        GLint read = 0, draw = 0;
+        glGetIntegerv(0x8CAA /* GL_READ_FRAMEBUFFER_BINDING */, &read);
+        glGetIntegerv(0x8CA6 /* GL_DRAW_FRAMEBUFFER_BINDING */, &draw);
+        dx->bindFrame(0x8D40, dx->framebuffer);
+        dx->attach(0x8D40, 0x8CE0 /* GL_COLOR_ATTACHMENT0 */, 0x8D41, dx->renderbuffer);
+        bool complete = dx->status(0x8D40) == 0x8CD5 /* GL_FRAMEBUFFER_COMPLETE */;
+        dx->bindFrame(0x8CA8, read);
+        dx->bindFrame(0x8CA9, draw);
+        if (!complete) {
+            dx->unlock(dx->interopDevice, 1, &dx->registered);
+            goto failed;
+        }
+        dx->width = width;
+        dx->height = height;
+    }
+    return (int)dx->framebuffer;
+failed:
+    dx->failed = true;
+    return 0;
+}
+
+static inline bool lm_dx_present(LmLayer *layer, int width, int height, int x, int y, bool drawn) {
+    LmDxFrame *dx = &layer->dx;
+    HDC dc = NULL;
+    if (!dx->unlock(dx->interopDevice, 1, &dx->registered) || !drawn ||
+        FAILED(IDXGISurface1_GetDC(dx->surface, FALSE, &dc))) {
+        dx->failed = true;
+        return false;
+    }
+    // Present the same source rect and bounds in the same call as the DIB path.
+    unsigned long error = lm_layer_present_dc(layer, dc, width, height, true, x, y);
+    RECT untouched = {0};
+    if (FAILED(IDXGISurface1_ReleaseDC(dx->surface, &untouched)) || error) dx->failed = true;
+    return !error;
+}
+
+static inline void lm_bitmap_close(LmBitmap *buffer) {
+    if (buffer->bitmap) {
+        SelectObject(buffer->dc, buffer->original);
+        DeleteObject(buffer->bitmap);
+    }
+    if (buffer->dc) DeleteDC(buffer->dc);
+}
+
+static inline void lm_layer_close(LmLayer *layer) {
+    if (layer->dx.device) {
+        lm_gl_current(layer);
+        lm_dx_drop_surface(&layer->dx);
+        if (layer->dx.interopDevice) layer->dx.closeDevice(layer->dx.interopDevice);
+        ID3D11Device_Release(layer->dx.device);
+    }
+    lm_gl_close(layer);
+    lm_bitmap_close(&layer->client);
+    lm_bitmap_close(&layer->framed);
+    free(layer);
+}

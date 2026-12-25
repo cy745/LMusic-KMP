@@ -1,0 +1,636 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index 7334edc..d6ccb3d 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -284,3 +284,17 @@ allprojects {
+ val vHostSupportsMingw = System.getProperty("os.name").startsWith("Windows") ||
+     (findProperty("forceMingw") as? String)?.toBoolean() == true
+ extra["vHostSupportsMingw"] = vHostSupportsMingw
++
++// Build only the two Windows variants changed by LMusic. Keep their upstream dependencies pinned.
++val layeredModules = setOf(":compose:ui:ui", ":compose:desktop:native:desktop-native-window")
++configure(layeredModules.map(::project)) {
++    version = "$vPublishVersion.12-lmusic"
++    configurations.configureEach {
++        resolutionStrategy.dependencySubstitution {
++            substitute(module("com.bitsycore.compose.ui:ui")).using(project(":compose:ui:ui"))
++            listOf(":sdl:sdl-core", ":compose:foundation:foundation", ":compose:animation:animation-core").forEach { path ->
++                substitute(project(path)).using(module("${groupFor(path)}:${artifactIdFor(path)}:$vPublishVersion"))
++            }
++        }
++    }
++}
+diff --git a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt
+index 020f214..fffde57 100644
+--- a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt
++++ b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt
+@@ -31,6 +31,8 @@ import kotlinx.coroutines.*
+ import kotlinx.coroutines.test.resetMain
+ import kotlinx.coroutines.test.setMain
+ import sdl3.SDL_Delay
++import sdl3.SDL_DelayPrecise
++import sdl3.SDL_GetTicksNS
+ import sdl3.SDL_GetTicks
+ import sdl3.SDL_Quit
+ import sdl3.SDL_WaitEventTimeout
+@@ -256,6 +258,7 @@ fun nativeComposeApp(content: @Composable ApplicationScope.() -> Unit) {
+ 		var vGcLastTicks = SDL_GetTicks()
+ 		var vRenderedSinceGc = false
+ 		while (!runtime.exitRequested) {
++			val frameStartNs = SDL_GetTicksNS()
+ 			FrameProfiler.mark()
+ 			// One virtual 16.6ms tick per loop iteration (no-op unless useVirtualFrameTime) -
+ 			// all windows' clocks share the same timestamp this iteration.
+@@ -318,18 +321,15 @@ fun nativeComposeApp(content: @Composable ApplicationScope.() -> Unit) {
+ 			// ============
+ 			//  Per-window pump + render.
+ 			var vAnyRendered = false
+-			var vAllVsync = true
+-			// Non-vsync fallback cap: the shortest frame interval among the
+-			// rendered non-vsync windows' displays (60Hz default). Only used when
+-			// no window is vsync-paced (Software renderer / vsync unavailable).
+-			var vFallbackDelayMs = 16u
++			var resizeIntervalNs: ULong? = null
++			var windowIntervalNs: ULong? = null
+ 			val vAppPending = appRecomposer.hasPendingWork
+ 			for (vW in runtime.windows.toList()) {
+ 				// A hidden window (Window(visible = false) / hide()) gets no frame at all - no
+ 				// animation tick, no frame clock, no render - like Compose Desktop, whose skiko
+ 				// redrawers only draw while the layer isShowing. SDL's SHOWN event marks it for a
+ 				// frame, so its composition catches up as soon as it is visible again.
+-				if (!vW.facade.isVisible) continue
++				if (!vW.facade.isVisible || !vW.hasDrawableWindow) continue
+ 				vW.installGlobals()
+ 				vW.host.sendAnimationFrame(animationClockNanos())
+ 				mainDispatcher.drainPending()
+@@ -341,8 +341,12 @@ fun nativeComposeApp(content: @Composable ApplicationScope.() -> Unit) {
+ 					vW.renderFrame()
+ 					vAnyRendered = true
+ 					if (!vW.backend.vsyncEnabled) {
+-						vAllVsync = false
+-						vFallbackDelayMs = minOf(vFallbackDelayMs, displayFrameDelayMs(vW.backend.window))
++						val period = displayFrameIntervalNs(vW.backend.window)
++						if (vW.backend.rasterTarget?.resizing == true) {
++							resizeIntervalNs = minOf(resizeIntervalNs ?: period, period)
++						} else {
++							windowIntervalNs = minOf(windowIntervalNs ?: period, period)
++						}
+ 					}
+ 				}
+ 				FrameProfiler.phase("render")
+@@ -361,7 +365,15 @@ fun nativeComposeApp(content: @Composable ApplicationScope.() -> Unit) {
+ 			// ============
+ 			//  Pace / idle-skip.
+ 			if (vAnyRendered) {
+-				SDL_Delay(if (vAllVsync) 1u else vFallbackDelayMs)
++				// A window being resized keeps its existing pacing priority.
++				val period = resizeIntervalNs ?: windowIntervalNs
++				if (period != null) {
++					// Rendering and presentation already consumed part of this refresh.
++					val elapsed = SDL_GetTicksNS() - frameStartNs
++					if (elapsed < period) SDL_DelayPrecise(period - elapsed)
++				} else {
++					SDL_Delay(1u)
++				}
+ 			} else if (!vAppPending) {
+ 				// Nothing invalidated anywhere: block for events instead of
+ 				// spinning. A real input/redraw event wakes this immediately; the
+diff --git a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/FrameTiming.kt b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/FrameTiming.kt
+index d426738..5294374 100644
+--- a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/FrameTiming.kt
++++ b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/FrameTiming.kt
+@@ -70,14 +70,12 @@ fun windowHasInvalidations(): Boolean = renderingWindow?.hasInvalidations() ?: f
+ @OptIn(kotlin.native.runtime.NativeRuntimeApi::class)
+ internal fun collectNativeGarbage() = kotlin.native.runtime.GC.collect()
+ 
+-/** Frame interval (ms) of the window's current display, for the non-vsync
+-   fallback pacing (SDL_Delay). Falls back to 16ms (~60Hz) when the mode can't
+-   be read, so a 144Hz panel on a non-vsync path isn't capped to 60. */
++/** Refresh period for software frame pacing, with a 60 Hz fallback. */
+ @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+-internal fun displayFrameDelayMs(window: COpaquePointer?): UInt {
+-	val vWindow = window ?: return 16u
++internal fun displayFrameIntervalNs(window: COpaquePointer?): ULong {
++	val vWindow = window ?: return 16_666_667uL
+ 	val vDisplay = SDL_GetDisplayForWindow(vWindow.reinterpret())
+-	val vMode = SDL_GetCurrentDisplayMode(vDisplay) ?: return 16u
++	val vMode = SDL_GetCurrentDisplayMode(vDisplay) ?: return 16_666_667uL
+ 	val vHz = vMode.pointed.refresh_rate
+-	return if (vHz > 0f) (1000f / vHz).toUInt().coerceAtLeast(1u) else 16u
++	return if (vHz > 0f) (1_000_000_000.0 / vHz).toULong() else 16_666_667uL
+ }
+diff --git a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt
+index e51cb61..fb6d2a2 100644
+--- a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt
++++ b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt
+@@ -51,6 +51,9 @@ import kotlinx.coroutines.launch
+ import sdl3.SDL_GetTicks
+ import sdl3.SDL_GetDisplayForWindow
+ import sdl3.SDL_GetDisplayUsableBounds
++import sdl3.SDL_GetWindowFlags
++import sdl3.SDL_WINDOW_HIDDEN
++import sdl3.SDL_WINDOW_MINIMIZED
+ import sdl3.SDL_GetWindowBordersSize
+ import sdl3.SDL_GetWindowPosition
+ import sdl3.SDL_Rect
+@@ -552,7 +555,16 @@ internal class WindowInstance(
+ 		}
+ 	}
+ 
++	// SDL can deliver geometry events in the same batch as minimize/restore.
++	// Read the live flags before accepting geometry or starting a frame.
++	val hasDrawableWindow: Boolean
++		get() {
++			val window = backend.window ?: return false
++			return (SDL_GetWindowFlags(window.reinterpret()) and (SDL_WINDOW_HIDDEN or SDL_WINDOW_MINIMIZED)) == 0uL
++		}
++
+ 	fun onResizedEvent() {
++		if (!hasDrawableWindow) return
+ 		needsFrame = true
+ 		backend.updateWindowSize()
+ 		facade.onResized()
+@@ -569,7 +581,9 @@ internal class WindowInstance(
+ 	}
+ 
+ 	fun onMovedEvent(x: Int, y: Int) {
+-		windowState.position = WindowPosition(x.dp, y.dp)
++		if (!hasDrawableWindow) return
++		val actual = backend.rasterTarget?.currentBounds()
++		windowState.position = WindowPosition((actual?.x ?: x).dp, (actual?.y ?: y).dp)
+ 	}
+ 
+ 	private fun applyPlacementToSdl(window: CPointer<SDL_Window>, placement: WindowPlacement, isMinimized: Boolean) {
+@@ -612,6 +626,8 @@ internal class WindowInstance(
+ 			is WindowPosition.Absolute -> {
+ 				val targetX = position.x.value.roundToInt()
+ 				val targetY = position.y.value.roundToInt()
++				val actual = backend.rasterTarget?.currentBounds()
++				if (actual != null && actual.x == targetX && actual.y == targetY) return
+ 				memScoped {
+ 					val curX = alloc<IntVar>()
+ 					val curY = alloc<IntVar>()
+@@ -683,7 +699,7 @@ internal class WindowInstance(
+ 	//  Frame pump
+ 
+ 	fun shouldRender(): Boolean =
+-		needsFrame || (recomposer?.hasPendingWork == true) || onFrame != null || kForceRender
++		needsFrame || backend.rasterTarget?.needsFrame == true || backend.rasterTarget?.pending != null || (recomposer?.hasPendingWork == true) || onFrame != null || kForceRender
+ 
+ 	/** True while this window still has pending work: a state/layout/draw invalidation
+ 	   (needsFrame), recomposer work, or a composition/node animation awaiting the next
+@@ -699,13 +715,18 @@ internal class WindowInstance(
+ 		if (recomposer?.hasPendingWork == true) needsFrame = true
+ 
+ 		backend.updateWindowSize()
+-		vRender.ensureSize(backend.pixelWidth, backend.pixelHeight)
++		val target = backend.rasterTarget
++		target?.beginFrame()
++		val bounds = target?.frameBounds
++		val width = bounds?.width ?: backend.pixelWidth
++		val height = bounds?.height ?: backend.pixelHeight
++		if (!vRender.ensureSize(width, height)) return
+ 		// Charge the GPU back-buffer acquire to its own phase. On Metal this is
+ 		// where nextDrawable() blocks on vsync (the natural frame pacing), so
+ 		// folding it into "layout" made the profiler read the vsync wait as
+ 		// layout cost - a ~6-7ms phantom that hid the real (tiny) layout time.
+ 		FrameProfiler.phase("  acquire")
+-		host.setConstraints(backend.pixelWidth, backend.pixelHeight)
++		host.setConstraints(width, height)
+ 		// Deliver any state written by this iteration's frame-clock continuations
+ 		// (withFrameNanos animations - notably smooth wheel scrolling) BEFORE we lay
+ 		// out. Those writes happen in the per-window pump's sendFrame()/yield(), which
+@@ -733,6 +754,12 @@ internal class WindowInstance(
+ 		}
+ 		FrameProfiler.phase("  draw")
+ 		vRender.endFrame()
++		if (bounds != null) {
++			backend.updateWindowSize()
++			facade.onResized()
++			windowState.size = DpSize(backend.windowWidth.dp, backend.windowHeight.dp)
++			target.currentBounds()?.let { windowState.position = WindowPosition(it.x.dp, it.y.dp) }
++		}
+ 		FrameProfiler.phase("  present")
+ 		frameIndex++
+ 
+diff --git a/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/ComposeNativeWindow.kt b/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/ComposeNativeWindow.kt
+index 664db4a..c3d32a0 100644
+--- a/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/ComposeNativeWindow.kt
++++ b/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/ComposeNativeWindow.kt
+@@ -41,6 +41,17 @@ class ComposeNativeWindow constructor(
+     initialTitle: String,
+     initialState: WindowState,
+ ) {
++    fun setResizeGesture(active: Boolean) { backend.rasterTarget?.setResizeGesture(active) }
++
++    fun rasterBounds(): RasterWindowTarget.Bounds? = backend.rasterTarget?.currentBounds()
++
++    /** Schedule one desktop bounds update with the next rendered frame, if supported. */
++    fun requestRasterBounds(x: Int, y: Int, width: Int, height: Int): Boolean {
++        val target = backend.rasterTarget ?: return false
++        target.request(RasterWindowTarget.Bounds(x, y, width, height))
++        return true
++    }
++
+     private var mState by mutableStateOf(initialState)
+     private var mPixelWidth by mutableStateOf(backend.pixelWidth)
+     private var mPixelHeight by mutableStateOf(backend.pixelHeight)
+diff --git a/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/RasterWindowTarget.kt b/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/RasterWindowTarget.kt
+new file mode 100644
+index 0000000..59f6539
+--- /dev/null
++++ b/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/RasterWindowTarget.kt
+@@ -0,0 +1,82 @@
++package com.compose.sdl
++
++import kotlinx.cinterop.COpaquePointer
++
++/** A borderless window whose backing pixels and desktop bounds are presented together.
++ * All callbacks and requests run on the SDL window thread. Pixels are top-down BGRA8888. */
++abstract class RasterWindowTarget {
++    data class Bounds(val x: Int, val y: Int, val width: Int, val height: Int)
++
++    var pending: Bounds? = null
++        private set
++    var frameBounds: Bounds? = null
++        private set
++
++    fun request(bounds: Bounds) {
++        if (bounds.width > 0 && bounds.height > 0) pending = bounds
++    }
++
++    var resizing = false
++        private set
++    var needsFrame = false
++        private set
++
++    fun setResizeGesture(active: Boolean) {
++        if (resizing != active) {
++            resizing = active
++            needsFrame = true
++        }
++    }
++
++    fun requestFrame() { needsFrame = true }
++
++    fun retryFrame() {
++        if (pending == null) pending = frameBounds
++        requestFrame()
++    }
++
++    /** Set by a presenter only after this frame successfully swapped with vertical sync. */
++    var frameSwappedWithVsync = false
++        protected set
++
++    fun beginFrame() {
++        frameSwappedWithVsync = false
++        needsFrame = false
++        // The very first motion and button-up can arrive in the same pump.
++        // Cover the GPU child at the current geometry before moving any edge.
++        frameBounds = if (glWindowVisible) null else pending
++        if (frameBounds != null) pending = null
++    }
++
++    /** Actual physical bounds of the borderless window, including changes made outside SDL. */
++    abstract fun currentBounds(): Bounds?
++
++    /** Opt into padded pixel storage. present() must copy only the requested client rectangle. */
++    open val resizeBufferAlignment: Int get() = 1
++
++    /** The address stays valid until the next allocation or close. Rows occupy width * 4 bytes. */
++    abstract fun pixels(width: Int, height: Int): COpaquePointer?
++    /** Optional hardware context. The window stays visible while a new surface is prepared. */
++    open fun makeGlCurrent(): Boolean = false
++    open val glWindowVisible: Boolean get() = false
++    val frameUsesLayer: Boolean get() = resizing || frameBounds != null || pending != null
++    open val rasterizeDuringResize: Boolean get() = false
++    open fun prepareGlWindow(width: Int, height: Int): Boolean = false
++    open fun swapGlWindow(): Boolean = false
++
++    /** Optional platform-owned GL framebuffer for an atomic GPU resize. A successful
++     * acquire must be paired with releaseResizeFramebuffer, even if drawing fails. */
++    open fun acquireResizeFramebuffer(storageWidth: Int, storageHeight: Int): Int = 0
++    open fun releaseResizeFramebuffer(bounds: Bounds, drawn: Boolean): Boolean = false
++
++    abstract fun present(width: Int, height: Int, bounds: Bounds?)
++    abstract fun close()
++
++    companion object {
++        /** Opt in when the platform presenter also handles the native non-client frame. */
++        var supportsDecoratedWindows = false
++
++        /** Called for eligible opaque OpenGL or CPU windows before renderer creation. */
++        var create: ((COpaquePointer, GpuMode) -> RasterWindowTarget?)? = null
++    }
++}
+diff --git a/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/Sdl3Backend.kt b/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/Sdl3Backend.kt
+index 42fd92e..93aacd3 100644
+--- a/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/Sdl3Backend.kt
++++ b/compose/ui/ui/src/nativeMain/kotlin/com/compose/sdl/Sdl3Backend.kt
+@@ -63,6 +63,7 @@ class Sdl3Backend(
+     private var appliedIconKey: String? = null
+ 
+     var window: COpaquePointer? = null; private set
++    var rasterTarget: RasterWindowTarget? = null; private set
+     var renderer: COpaquePointer? = null; private set
+     var glContext: COpaquePointer? = null; private set
+     var metalView: COpaquePointer? = null; private set
+@@ -77,7 +78,9 @@ class Sdl3Backend(
+     // main loop can skip its manual frame delay. Set per GPU mode in init():
+     // GL from SDL_GL_SetSwapInterval, Metal always (CAMetalLayer blocks on the
+     // vertical blank), Software from SDL_SetRenderVSync.
+-    var vsyncEnabled: Boolean = false; private set
++    var vsyncEnabled: Boolean = false
++        get() = field || rasterTarget?.frameSwappedWithVsync == true
++        private set
+ 
+     /** Requests a GL core context of the given version. Must run BEFORE
+        SDL_CreateWindow - SDL latches these when the window is created, which is
+@@ -124,8 +127,11 @@ class Sdl3Backend(
+         if (alwaysOnTop) attrFlags = attrFlags or SDL_WINDOW_ALWAYS_ON_TOP
+         if (!focusable) attrFlags = attrFlags or SDL_WINDOW_NOT_FOCUSABLE
+         if (!visible) attrFlags = attrFlags or SDL_WINDOW_HIDDEN
++        val factory = RasterWindowTarget.create?.takeIf {
++            (undecorated || RasterWindowTarget.supportsDecoratedWindows) && !transparent && (gpuMode is GpuMode.OpenGL || gpuMode is GpuMode.CpuRaster)
++        }
+         val flags = attrFlags or when (gpuMode) {
+-            is GpuMode.OpenGL -> SDL_WINDOW_OPENGL
++            is GpuMode.OpenGL -> if (factory == null) SDL_WINDOW_OPENGL else 0UL
+             is GpuMode.Metal  -> SDL_WINDOW_METAL
+             is GpuMode.CpuRaster        -> 0UL
+             is GpuMode.Auto        -> error("unreachable")
+@@ -136,7 +142,11 @@ class Sdl3Backend(
+             return false
+         }
+ 
+-        when (gpuMode) {
++        rasterTarget = window?.let { factory?.invoke(it, gpuMode) }
++        // The platform target owns its GPU context or raster backing. If a
++        // requested GL target failed, the caller retries with a fresh CPU window.
++        if (factory != null && rasterTarget == null && gpuMode is GpuMode.OpenGL) return false
++        if (rasterTarget == null) when (gpuMode) {
+             is GpuMode.OpenGL -> {
+                 glContext = SDL_GL_CreateContext(window?.reinterpret())
+                 if (glContext == null) {
+@@ -250,6 +260,8 @@ class Sdl3Backend(
+     fun destroy(inQuitSdl: Boolean = true) {
+         glContext?.let { SDL_GL_DestroyContext(it.reinterpret()) }
+         metalView?.let { SDL_Metal_DestroyView(it.reinterpret()) }
++        rasterTarget?.close()
++        rasterTarget = null
+         renderer?.let { SDL_DestroyRenderer(it.reinterpret()) }
+         window?.let { SDL_DestroyWindow(it.reinterpret()) }
+         if (inQuitSdl) SDL_Quit()
+@@ -260,6 +272,15 @@ class Sdl3Backend(
+     }
+ 
+     fun updateWindowSize() {
++        // A layered HWND can change size without SDL updating its cached logical dimensions.
++        // This target uses desktop pixels for both client coordinates and its drawing surface.
++        rasterTarget?.currentBounds()?.let {
++            windowWidth = it.width
++            windowHeight = it.height
++            pixelWidth = it.width
++            pixelHeight = it.height
++            return
++        }
+         val w = window ?: return
+         memScoped {
+             val ww = alloc<IntVar>()
+diff --git a/compose/ui/ui/src/skikoRendererMain/kotlin/com/compose/sdl/renderer/skia/SkiaRasterWindowBridge.kt b/compose/ui/ui/src/skikoRendererMain/kotlin/com/compose/sdl/renderer/skia/SkiaRasterWindowBridge.kt
+new file mode 100644
+index 0000000..3259e2d
+--- /dev/null
++++ b/compose/ui/ui/src/skikoRendererMain/kotlin/com/compose/sdl/renderer/skia/SkiaRasterWindowBridge.kt
+@@ -0,0 +1,201 @@
++package com.compose.sdl.renderer.skia
++
++import com.compose.sdl.RasterWindowTarget
++import kotlinx.cinterop.*
++import org.jetbrains.skia.*
++
++/** Render at the requested client size. During an interactive resize the parent
++ * presents a single bitmap/geometry update. At rest its child displays GPU swaps. */
++internal class SkiaRasterWindowBridge(private val target: RasterWindowTarget) : SkiaBridge {
++    private var context: DirectContext? = null
++    private var triedGl = false
++    private var surface: Surface? = null
++    private var gpu = false
++    private var width = 0
++    private var height = 0
++    private var backing: Pixmap? = null
++    private var bits: COpaquePointer? = null
++    private var storageWidth = 0
++    private var storageHeight = 0
++    private var windowTarget: BackendRenderTarget? = null
++    private var windowSurface: Surface? = null
++    private var seedWindow = true
++    private var directFailed = false
++    private var copyPaint: Paint? = null
++
++    override val canvas: Canvas get() = requireNotNull(surface).canvas
++
++    private fun makeCurrent(): Boolean {
++        if (context != null) {
++            if (target.makeGlCurrent()) return true
++            context?.abandon()
++            discardGpu()
++            return false
++        }
++        if (triedGl) return false
++        triedGl = true
++        if (!target.makeGlCurrent()) return false
++        context = runCatching { DirectContext.makeGL() }.getOrNull()
++        return context != null
++    }
++
++    override fun ensureSize(inWidth: Int, inHeight: Int): Boolean {
++        if (inWidth <= 0 || inHeight <= 0) return false
++        val current = makeCurrent()
++        val useGpu = current && !(target.frameUsesLayer && target.rasterizeDuringResize)
++        if (surface != null && width == inWidth && height == inHeight && gpu == useGpu) return true
++
++        val alignment = if (target.frameUsesLayer) target.resizeBufferAlignment else 1
++        fun capacity(size: Int, previous: Int): Int {
++            if (alignment <= 1) return size
++            if (size <= previous && previous - size < alignment * 2) return previous
++            return ((size - 1) / alignment + 1) * alignment
++        }
++        val nextWidth = capacity(inWidth, storageWidth)
++        val nextHeight = capacity(inHeight, storageHeight)
++        val reallocate = bits == null || nextWidth != storageWidth || nextHeight != storageHeight
++        // A raster surface borrows the DIB. Release all borrowers before replacing its storage.
++        if (!gpu || !useGpu || reallocate) {
++            surface?.close()
++            surface = null
++        }
++        val resized = width != inWidth || height != inHeight
++        if (resized || reallocate || backing == null) {
++            closeWindowSurface()
++            backing?.close()
++            backing = null
++            if (reallocate) {
++                bits = target.pixels(nextWidth, nextHeight) ?: return false
++                storageWidth = nextWidth
++                storageHeight = nextHeight
++            }
++            width = inWidth
++            height = inHeight
++            val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
++            backing = Pixmap.make(info, requireNotNull(bits).rawValue, storageWidth * 4)
++            seedWindow = true
++        }
++        if (useGpu && surface == null) {
++            val info = ImageInfo(storageWidth, storageHeight, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
++            // The DIB is top-down. Match its row order so readPixels can use a direct transfer.
++            surface = runCatching {
++                Surface.makeRenderTarget(requireNotNull(context), false, info, 0, SurfaceOrigin.TOP_LEFT, null)
++            }.getOrNull()
++        }
++        gpu = useGpu && surface != null
++        if (gpu) {
++            val canvas = requireNotNull(surface).canvas
++            canvas.restoreToCount(1)
++            canvas.save()
++            canvas.clipRect(Rect.makeWH(width.toFloat(), height.toFloat()))
++        } else {
++            if (useGpu) discardGpu()
++            surface = Surface.makeRasterDirect(requireNotNull(backing))
++        }
++        return surface != null
++    }
++
++    private fun closeWindowSurface() {
++        windowSurface?.close()
++        windowSurface = null
++        windowTarget?.close()
++        windowTarget = null
++    }
++
++    private fun discardGpu() {
++        closeWindowSurface()
++        surface?.close()
++        surface = null
++        context?.close()
++        context = null
++    }
++
++    private fun swap(source: Surface): Boolean {
++        if (!target.prepareGlWindow(width, height)) return false
++        if (windowSurface == null) {
++            windowTarget = BackendRenderTarget.makeGL(width, height, 0, 8, 0, 0x8058)
++            windowSurface = Surface.makeFromBackendRenderTarget(
++                requireNotNull(context), requireNotNull(windowTarget), SurfaceOrigin.BOTTOM_LEFT,
++                SurfaceColorFormat.RGBA_8888, null,
++            ) ?: return false
++        }
++        val output = requireNotNull(windowSurface)
++        val image = source.makeImageSnapshot()
++        try {
++            output.canvas.drawImage(image, 0f, 0f)
++            output.flushAndSubmit()
++        } finally {
++            image.close()
++        }
++        return target.swapGlWindow()
++    }
++
++    private fun presentGpuResize(source: Surface, bounds: RasterWindowTarget.Bounds): Boolean {
++        val fbo = target.acquireResizeFramebuffer(storageWidth, storageHeight)
++        if (fbo == 0) return false
++        var buffer: BackendRenderTarget? = null
++        var output: Surface? = null
++        var image: Image? = null
++        var drawn = false
++        var presented: Boolean
++        try {
++            buffer = BackendRenderTarget.makeGL(storageWidth, storageHeight, 0, 0, fbo, 0x8058)
++            output = Surface.makeFromBackendRenderTarget(requireNotNull(context), buffer,
++                SurfaceOrigin.TOP_LEFT, SurfaceColorFormat.RGBA_8888, null)
++            if (output != null) {
++                // A write-discard interop surface has no valid destination pixels for blending.
++                val paint = copyPaint ?: Paint().apply { blendMode = BlendMode.SRC }.also { copyPaint = it }
++                image = source.makeImageSnapshot()
++                output.canvas.drawImage(image, 0f, 0f, paint)
++                output.flushAndSubmit()
++                drawn = true
++            }
++        } catch (_: Exception) {
++            // Fall back to the existing readback for this same frame and bounds.
++        } finally {
++            image?.close()
++            output?.close()
++            buffer?.close()
++            presented = target.releaseResizeFramebuffer(bounds, drawn)
++        }
++        return presented
++    }
++
++    override fun present() {
++        val source = surface ?: return
++        val bounds = target.frameBounds
++        val direct = gpu && !target.frameUsesLayer && !directFailed
++        if (gpu && bounds != null && target.resizing && presentGpuResize(source, bounds)) {
++            seedWindow = false
++            return
++        }
++        if (!direct || seedWindow) {
++            if (gpu && !source.readPixels(backing, 0, 0)) {
++                // Keep the last complete desktop frame. Retry the same bounds in software.
++                discardGpu()
++                target.retryFrame()
++                return
++            }
++            target.present(width, height, bounds)
++            seedWindow = false
++        }
++        // The last layered frame remains visible until the first swap succeeds.
++        if (direct && !runCatching { swap(source) }.getOrDefault(false)) {
++            directFailed = true
++            target.retryFrame()
++        }
++        if (bounds != null && !target.resizing) target.requestFrame()
++    }
++
++    override fun snapshot(): Image? = surface?.makeImageSnapshot(0, 0, width, height)
++    override fun snapshotBgra() = readBackBgra(surface, width, height)
++
++    override fun destroy() {
++        if (context != null && !target.makeGlCurrent()) context?.abandon()
++        discardGpu()
++        backing?.close()
++        backing = null
++        copyPaint?.close()
++        copyPaint = null
++    }
++}
+diff --git a/compose/ui/ui/src/skikoRendererMain/kotlin/com/compose/sdl/renderer/skia/SkiaRenderBackend.kt b/compose/ui/ui/src/skikoRendererMain/kotlin/com/compose/sdl/renderer/skia/SkiaRenderBackend.kt
+index ba8fe28..045d247 100644
+--- a/compose/ui/ui/src/skikoRendererMain/kotlin/com/compose/sdl/renderer/skia/SkiaRenderBackend.kt
++++ b/compose/ui/ui/src/skikoRendererMain/kotlin/com/compose/sdl/renderer/skia/SkiaRenderBackend.kt
+@@ -65,7 +65,7 @@ internal class SkiaRenderBackend(
+             loadComposeResourceBytes(inPath)
+     }
+ 
+-    private fun buildBridge(): SkiaBridge = when (gpuMode) {
++    private fun buildBridge(): SkiaBridge = sdl.rasterTarget?.let(::SkiaRasterWindowBridge) ?: when (gpuMode) {
+         is GpuMode.Metal  -> makeMetalBridge(sdl) ?: error("Skia.Metal isn't supported on this target")
+         is GpuMode.OpenGL -> SkiaGLBridge(sdl).also { require(it.init()) { "Skia.OpenGL init failed" } }
+         is GpuMode.CpuRaster        -> SkiaSurfaceBridge(sdl)
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index 07da060..0332fb5 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -19,6 +19,12 @@ dependencyResolutionManagement {
+     repositories {
+         // Route 1a: the bitsycore/skiko fork's skiko-mingwx64 klib is published here.
+         mavenLocal()
++        // 本地验证用：com.bitsycore.compose.* 从公开仓库取，不依赖 GitHub 凭据
++        maven {
++            name = "BitsycoreComposePublic"
++            url = uri("https://maven.bitsycore.com/releases")
++            content { includeGroupByRegex("com\\.bitsycore\\.compose(\\..*)?") }
++        }
+         google()
+         mavenCentral()
+         maven("https://packages.jetbrains.team/maven/p/cmp/dev")

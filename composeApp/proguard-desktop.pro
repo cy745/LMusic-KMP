@@ -9,6 +9,9 @@
 -ignorewarnings
 
 # JNI related
+# SQLite registers native methods by name, including nativeThreadSafeMode.
+-keep class androidx.sqlite.driver.bundled.** { *; }
+-keep interface androidx.sqlite.SQLiteConnection { *; }
 -keep class com.lalilu.lmedia.TaglibWrapper { *; }
 -keep class com.lalilu.lmedia.entity.* { *; }
 
@@ -25,6 +28,15 @@
 -keep class * extends com.sun.jna.** { *; }
 -keep class org.rococoa.cocoa.** { *; }
 -keep class * extends org.rococoa.cocoa.** { *; }
+# Rococoa creates macOS menu proxies via Byte Buddy's reflective dispatchers.
+-keep @net.bytebuddy.utility.dispatcher.JavaDispatcher$Proxied interface ** { *; }
+# Cocoa invokes these selectors by name. A missing seek action crashes addTarget:action:.
+-keepclassmembers class com.lalilu.lplayer.notification.MacOSNotification {
+    public *** handleCommand(...);
+    public *** onPositionChange(...);
+}
+-keep interface com.lalilu.lplayer.menu.MenuClickCallback { *; }
+-keepclassmembers class * implements com.lalilu.lplayer.menu.MenuClickCallback { *; }
 -keep class * extends coil3.util.FetcherServiceLoaderTarget { *; }
 -keep class * extends coil3.util.DecoderServiceLoaderTarget { *; }
 -keep class io.netty.util.internal.logging.** { *; }

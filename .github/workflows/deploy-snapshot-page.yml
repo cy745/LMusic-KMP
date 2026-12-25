@@ -32,6 +32,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
+      - name: Test release feeds
+        run: npm --prefix release-page test
       - name: Deploy reviewed source and wait for production readiness
         run: node release-page/scripts/deploy.mjs
         env:

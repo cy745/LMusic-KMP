@@ -12,6 +12,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.lalilu.RemixIcon
 import com.lalilu.SlotContent
+import com.lalilu.component.adaptiveGridPadding
 import com.lalilu.preview.preview
 import org.jetbrains.compose.resources.vectorResource
 import org.koin.core.annotation.Named
@@ -34,7 +35,7 @@ fun slotRecommendTitle() = SlotContent { modifier ->
 fun RecommendTitle(
     modifier: Modifier = Modifier,
     title: String,
-    paddingValues: PaddingValues = PaddingValues(horizontal = 16.dp),
+    paddingValues: PaddingValues = PaddingValues(horizontal = adaptiveGridPadding()),
     extraContent: @Composable RowScope.() -> Unit = {},
 ) {
     Row(

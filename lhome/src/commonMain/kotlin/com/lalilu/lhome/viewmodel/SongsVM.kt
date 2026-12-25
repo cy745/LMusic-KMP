@@ -9,7 +9,6 @@ import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import com.lalilu.MviWithIntent
 import com.lalilu.common.ext.requestFor
-import com.lalilu.extensions.ItemRecorder
 import com.lalilu.extensions.ItemSelector
 import com.lalilu.extensions.toState
 import com.lalilu.lmedia.domain.model.LAudio
@@ -70,13 +69,17 @@ class SongsVM(
 ) : ViewModel(), MviWithIntent<SongsState, SongsEvent, SongsAction> by mviImplWithIntent(
     SongsState(mediaIds = mediaIds, searchKeyWord = initialKeyword)
 ) {
-    val recorder = ItemRecorder()
     val selector = ItemSelector<LAudio>()
     val sorter = SortManager(
         prefix = "songs_",
         supportedActions = requestFor<SortAction>(
             "sort_rule_normal",
             "sort_rule_title",
+            "sort_rule_album_name",
+            "sort_rule_artist_name",
+            "sort_rule_format",
+            "sort_rule_year",
+            "sort_rule_bitrate",
             "sort_rule_add_time",
             "sort_rule_duration",
             "sort_rule_play_count",

@@ -34,10 +34,13 @@ data class ArtistDetailScreen(
 ) : Screen, ScreenInfoFactory, ScreenActionFactory, ScreenBarFactory {
     override val key: String = "${super.key}:$artistId"
 
+    override fun provideScreenCover() = screenCoverFrom<ArtistRepository>(artist) { it.getArtist(artistId) }
+
     @Composable
     override fun provideScreenInfo(): ScreenInfo = remember {
         ScreenInfo(
-            title = { stringResource(Res.string.artist_detail_screen_title) }
+            title = { stringResource(Res.string.artist_detail_screen_title) },
+            icon = RemixIcon.UserAndFaces.userLine
         )
     }
 
@@ -103,8 +106,7 @@ data class ArtistDetailScreen(
 
         val state by vm.state
         val songs by vm.songs
-        val sortAction = vm.sorter.selectedAction.collectAsState()
-        val sortConfig = vm.sorter.sortConfig.collectAsState()
+        val sortSelection = vm.sorter.selection.collectAsState()
 
         val artistRepo = org.koin.compose.koinInject<ArtistRepository>()
         val currentArtist by remember(artistId) {
@@ -116,8 +118,8 @@ data class ArtistDetailScreen(
             isVisible = { state.showSortPanel },
             onDismiss = { vm.intent(ArtistDetailAction.HideSortPanel) },
             supportSortActions = vm.sorter.supportedActions,
-            selectedSortAction = { sortAction.value },
-            sortConfig = { sortConfig.value },
+            selectedSortAction = { sortSelection.value.action },
+            sortConfig = { sortSelection.value.config },
             onUpdateSortConfig = { vm.intent(ArtistDetailAction.UpdateSortConfig(it)) },
             onSelectSortAction = { vm.intent(ArtistDetailAction.SelectSortAction(it)) }
         )
@@ -169,15 +171,14 @@ data class ArtistDetailScreen(
         com.lalilu.component.LibraryQueryContent(vm.songs, searching = state.searchKeyWord.isNotBlank()) {
             ArtistDetailScreenContent(
                 songs = songs,
+                sorter = vm.sorter,
                 searchKeyword = state.searchKeyWord,
                 onClearSearch = { vm.intent(ArtistDetailAction.SearchFor("")) },
                 artist = currentArtist,
                 relatedArtists = state.relatedArtists,
                 sharedMap = sharedMap,
-                keys = { vm.recorder.list().filterNotNull() },
-                recorder = { vm.recorder },
                 eventFlow = vm.eventFlow(),
-                selector = { vm.selector },
+                selector = vm.selector,
                 onClickGroup = { vm.intent(ArtistDetailAction.ToggleJumperDialog) },
                 onClickAddToPlaylist = {
                     currentArtist?.let {

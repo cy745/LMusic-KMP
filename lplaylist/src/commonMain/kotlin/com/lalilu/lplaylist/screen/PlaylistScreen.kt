@@ -37,7 +37,7 @@ object PlaylistScreen : Screen, ScreenInfoFactory, ScreenBarFactory {
     override fun provideScreenInfo(): ScreenInfo = remember {
         ScreenInfo(
             title = { stringResource(Res.string.playlist_screen_title) },
-            icon = RemixIcon.Media.playListFill
+            icon = RemixIcon.Document.folderMusicLine
         )
     }
 
@@ -105,6 +105,7 @@ object PlaylistScreen : Screen, ScreenInfoFactory, ScreenBarFactory {
                     } else {
                         AppRouter.route("/pages/playlist/detail")
                             .with("playlistId", it.id)
+                            .with("sidebarTitle", it.title)
                             .push()
                     }
                 }

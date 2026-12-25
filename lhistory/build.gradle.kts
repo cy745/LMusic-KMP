@@ -22,6 +22,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            implementation(libs.room3.runtime)
             implementation(project(":component"))
             implementation(project(":lmedia:lmedia-core"))
             implementation(project(":lmedia:lmedia-data"))

@@ -1,19 +1,16 @@
 package com.lalilu.lhome.extensions
 
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.lalilu.component.LazyGridContent
+import com.lalilu.lhome.component.LatestCardWidth
 import com.lalilu.lhome.component.RecommendCard
 import com.lalilu.lhome.component.RecommendRow
 import com.lalilu.lhome.component.RecommendTitle
@@ -29,6 +26,8 @@ object LatestPanel : LazyGridContent {
     override fun register(): LazyGridScope.() -> Unit {
         val vm = koinViewModel<HomeScreenModel>()
         val items = vm.recentlyAdded.value
+
+        val state = rememberLazyListState()
 
         return fun LazyGridScope.() {
             item(
@@ -70,7 +69,7 @@ object LatestPanel : LazyGridContent {
                     return@item
                 }
 
-                RecentlyAddedRow(items)
+                RecentlyAddedRow(items, state)
             }
         }
     }
@@ -78,27 +77,33 @@ object LatestPanel : LazyGridContent {
 
 
 @Composable
-internal fun RecentlyAddedRow(items: List<LAudio>) {
+internal fun RecentlyAddedRow(
+    items: List<LAudio>,
+    state: LazyListState = rememberLazyListState(),
+) {
     RecommendRow(
-        items = { items },
+        state = state,
+        title = "最近添加",
+        cardWidth = LatestCardWidth,
+        items = items,
         // 系统音乐库与 MusicKit 可以提供相同的原始 ID，需要包含来源才能作为列表键。
-        getId = { it.playbackId }
-    ) { item ->
+        getId = { it.playbackId },
+        onClick = { item, sharedMap ->
+            AppRouter.route("/song/detail")
+                .with("mediaId", item.playbackId)
+                .with("song", item)
+                .with("sharedMap", sharedMap)
+                .jump()
+        }
+    ) { item, modifier, open ->
         RecommendCard(
-            modifier = Modifier.width(120.dp),
+            modifier = modifier,
             id = item.playbackId,
             title = item.title,
             subTitle = item.subtitle,
             imageData = item,
             enabled = isAudioPlayable(item),
-            onClick = { sharedMap ->
-
-                AppRouter.route("/song/detail")
-                    .with("mediaId", item.playbackId)
-                    .with("song", item)
-                    .with("sharedMap", sharedMap)
-                    .jump()
-            }
+            onClick = open
         )
     }
 }

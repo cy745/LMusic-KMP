@@ -30,8 +30,12 @@ kotlin {
     setupKoin()
 
     sourceSets {
+        jvmMain.get().kotlin.srcDir("src/desktopFilesMain/kotlin")
+        findByName("mingwX64Main")?.kotlin?.srcDir("src/desktopFilesMain/kotlin")
         commonMain.dependencies {
             api(libs.compose.resources)
+            // native 目标的 compose.ui klib 不带 ui-graphics 传递依赖
+            api(libs.compose.ui.graphics)
             api(project(":component"))
             api(project(":lmedia:lmedia-core"))
             api(project(":lmedia:lmedia-server"))
@@ -48,6 +52,11 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+        }
+        // 二维码只在 iOS 的沙盒文件源界面用到；它没有 mingwX64 变体，
+        // 放在 commonMain 会把 native desktop 目标一起堵死。
+        iosMain.dependencies {
+            implementation(libs.qrcode.kotlin)
         }
         jvmTest.dependencies {
             implementation(libs.compose.ui.test)

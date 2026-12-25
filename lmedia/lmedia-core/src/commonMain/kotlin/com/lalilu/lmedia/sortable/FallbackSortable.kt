@@ -44,6 +44,7 @@ fun Any.toFallbackSortable(): Sortable = object : Sortable {
                 Sortable.COMPARE_KEY_ID -> self.id
                 Sortable.COMPARE_KEY_TITLE -> self.title
                 Sortable.COMPARE_KEY_SUB_TITLE -> self.subtitle
+                Sortable.COMPARE_KEY_ITEMS_COUNT -> self.trackCount
                 else -> null
             } as? T?
 

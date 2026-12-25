@@ -1,4 +1,6 @@
 *.iml
+__pycache__/
+.wrangler/
 .kotlin
 .gradle
 **/build/
@@ -40,3 +42,7 @@ design/
 /iosApp/vendor/bundle/
 /iosApp/fastlane/report.xml
 /iosApp/fastlane/README.md
+
+# 构建过程产物（勿提交）
+mingw-*.log
+*.log

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.lalilu.lmusic.deeplink.DeepLinkHandler
 import com.lalilu.lmusic.external.ExternalAudioOpenCoordinator
+import com.lalilu.lmusic.settings.AndroidUpdates
 import io.github.vinceglb.filekit.FileKit
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.init
@@ -25,6 +26,7 @@ class MainActivity : ComponentActivity() {
         }
 
         FileKit.init(this)
+        AndroidUpdates.start(this, BuildConfig.DOWNLOAD_ORIGIN)
 
         // 配置变化会携带原 Intent 重建 Activity；仅在首次创建时消费，避免重复执行外部命令。
         if (savedInstanceState == null) handleViewIntent(intent)
@@ -32,6 +34,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             App()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AndroidUpdates.refreshInstallPermission()
     }
 
     override fun onNewIntent(intent: Intent) {

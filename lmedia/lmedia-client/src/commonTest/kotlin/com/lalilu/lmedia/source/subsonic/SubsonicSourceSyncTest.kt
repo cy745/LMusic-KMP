@@ -4,6 +4,8 @@ import com.lalilu.common.kv.testing.InMemoryKVSaver
 import com.lalilu.lmedia.LMediaKV
 import com.lalilu.lmedia.domain.model.LAudio
 import com.lalilu.lmedia.domain.model.LAudioExtraKeys
+import com.lalilu.lmedia.domain.source.MediaData
+import com.lalilu.lmedia.domain.source.MediaFetchOptions
 import com.lalilu.lmedia.source.subsonic.entity.GetAlbumList2Response
 import com.lalilu.lmedia.source.subsonic.entity.GetAlbumResponse
 import com.lalilu.lmedia.source.subsonic.entity.GetArtistInfo2Response
@@ -56,6 +58,21 @@ class SubsonicSourceSyncTest {
             json = Json { ignoreUnknownKeys = true },
             kv = LMediaKV(InMemoryKVSaver(mutableMapOf())),
         )
+    }
+
+    @Test
+    fun coverRequestsReuseThumbnailsAndPreserveOriginalResolution() = runBlocking {
+        val audio = LAudio(extra = mapOf("coverArt" to "album-art", "sourceId" to "song"))
+        suspend fun picture(width: Int, height: Int) =
+            (source.getPicture(audio, MediaFetchOptions(width, height)) as MediaData.Url).url
+        val original = (source.getPicture(audio) as MediaData.Url).url
+        assertTrue(original.endsWith("&id=album-art"))
+        assertEquals(original, picture(0, 0))
+        assertEquals(original, picture(1025, 500))
+        assertEquals("$original&size=256", picture(200, 256))
+        assertEquals("$original&size=512", picture(257, 0))
+        assertEquals(picture(257, 0), picture(475, 512))
+        assertEquals("$original&size=1024", picture(513, 400))
     }
 
     private fun album(

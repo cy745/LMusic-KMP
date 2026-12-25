@@ -17,6 +17,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.lalilu.component.scrollbar.ScrollbarLazyVerticalGrid
 import com.lalilu.preview.preview
 import kotlin.random.Random
 
@@ -657,7 +658,7 @@ fun MultiLayout(
 ) {
     val layoutDirection = LocalLayoutDirection.current
 
-    LazyVerticalGrid(
+    ScrollbarLazyVerticalGrid(
         modifier = modifier,
         state = state,
         userScrollEnabled = userScrollEnabled,

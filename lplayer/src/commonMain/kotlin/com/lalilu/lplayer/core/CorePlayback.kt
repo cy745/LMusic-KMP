@@ -54,15 +54,12 @@ open class CorePlayback(
     private val engineKey = MutableStateFlow<String?>(null)
     private val mode = MutableStateFlow(history.historyStorage.savedPlaybackMode())
     private val next = MutableStateFlow<LAudio?>(null)
-    private val failures = MutableSharedFlow<Throwable>(extraBufferCapacity = 8)
     private var historyRestorer: HistoryQueueRestorer? = null
     private var historyStarted = false
-    private var lastError: Pair<Long, String>? = null
     private var controlRevision = 0L
     data class InterruptionToken(val revision: Long, val ticket: LoadTicket)
     override val isPlaying = playing.asStateFlow()
     override val wantsToPlay = playIntent.asStateFlow()
-    override val errors = failures.asSharedFlow()
     override val currentDuration = duration.asStateFlow()
     override val currentEngineItemKey = engineKey.asStateFlow()
     override val currentBufferedPosition = buffered.asStateFlow()
@@ -276,11 +273,6 @@ open class CorePlayback(
         buffered.value = state.bufferedPositionMs
         mode.value = state.mode.toUi()
         next.value = state.explicitNext?.let(items::get)
-        state.error?.let { error ->
-            val stamp = state.epoch to error
-            if (stamp != lastError) { failures.tryEmit(IllegalStateException(error)); lastError = stamp }
-        }
-        if (state.error == null) lastError = null
         items.keys.retainAll(state.queue.toSet() + listOfNotNull(state.explicitNext))
     }
 }

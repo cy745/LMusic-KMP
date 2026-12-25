@@ -1,0 +1,53 @@
+diff --git a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt
+index 020f214..6c0d414 100644
+--- a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt
++++ b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/ComposeWindow.kt
+@@ -339,6 +339,8 @@ fun nativeComposeApp(content: @Composable ApplicationScope.() -> Unit) {
+ 				FrameProfiler.phase("pump")
+ 				if (vW.shouldRender()) {
+ 					vW.renderFrame()
++					// 缩放期切换 swap interval（此时 GL 上下文通常仍是 current）
++					vW.updateResizeVsync()
+ 					vAnyRendered = true
+ 					if (!vW.backend.vsyncEnabled) {
+ 						vAllVsync = false
+diff --git a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt
+index e51cb61..a901c21 100644
+--- a/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt
++++ b/compose/desktop/native/desktop-native-window/src/nativeMain/kotlin/com/compose/sdl/WindowInstance.kt
+@@ -552,11 +552,35 @@ internal class WindowInstance(
+ 		}
+ 	}
+ 
++	// ---- 缩放期临时关闭 vsync（LMUSIC_VSYNC_FIX 补丁）--------------------------
++	// 缩放时客户区一变，新帧要等一整轮 draw + 一次 vsync 阻塞的 swap 才上屏，
++	// 这段里系统合成器只能把上一帧按新客户区拉伸。
++	// 把 vsync 临时关掉后 swap 立刻返回，空窗从「最多 16.7ms」缩到「一次渲染耗时」。
++	private var lastResizeTick: ULong = 0uL
++	private var vsyncOffForResize: Boolean = false
++
++	/** 每轮渲染结束后调用：进入/退出「缩放会话」，切换 swap interval。 */
++	fun updateResizeVsync() {
++		if (lastResizeTick == 0uL && !vsyncOffForResize) return
++		val vNow = sdl3.SDL_GetTicks()
++		val vInResize = lastResizeTick != 0uL && (vNow - lastResizeTick) < 250uL
++		if (vInResize && !vsyncOffForResize) {
++			if (sdl3.SDL_GL_SetSwapInterval(0)) vsyncOffForResize = true
++		} else if (!vInResize && vsyncOffForResize) {
++			// 静默 250ms：恢复正常 vsync，避免撕裂
++			if (sdl3.SDL_GL_SetSwapInterval(1)) vsyncOffForResize = false
++			lastResizeTick = 0uL
++		}
++	}
++	// ---------------------------------------------------------------------------
++
+ 	fun onResizedEvent() {
+ 		needsFrame = true
+ 		backend.updateWindowSize()
+ 		facade.onResized()
+ 		windowState.size = DpSize(backend.windowWidth.dp, backend.windowHeight.dp)
++		// 记录缩放时刻，供 updateResizeVsync() 判断「缩放会话」是否还在进行
++		lastResizeTick = sdl3.SDL_GetTicks()
+ 	}
+ 
+ 	/** Window() was recomposed with a different [WindowState] (upstream's

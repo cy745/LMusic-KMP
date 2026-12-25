@@ -21,18 +21,37 @@ kotlin {
     setupKoin()
 
     sourceSets {
+        jvmMain.get().kotlin.srcDir("src/desktopMain/kotlin")
+        findByName("mingwX64Main")?.kotlin?.srcDir("src/desktopMain/kotlin")
+
         val commonMain by getting {
             dependencies {
                 api(project(":common"))
                 api(compose.runtime)
                 api(compose.foundation)
+                api(compose.animation)
+                // 端口发布的 com.bitsycore.compose.* klib 不带传递依赖，
+                // common metadata 编译需要这里把它们显式补全（见文档第二十节）。
+                api("org.jetbrains.compose.animation:animation-core:" + libs.versions.composeMultiplatform.get())
+                api("org.jetbrains.compose.foundation:foundation-layout:" + libs.versions.composeMultiplatform.get())
+                api("org.jetbrains.compose.runtime:runtime-saveable:" + libs.versions.composeMultiplatform.get())
+                api("org.jetbrains.compose.ui:ui-text:" + libs.versions.composeMultiplatform.get())
+                api("org.jetbrains.compose.ui:ui-unit:" + libs.versions.composeMultiplatform.get())
+                api("org.jetbrains.compose.ui:ui-util:" + libs.versions.composeMultiplatform.get())
                 api(compose.material3)
+                api(libs.materialKolor)
                 api(compose.ui)
+                // native 目标的 compose.ui klib 不带 ui-graphics 传递依赖，
+                // 会导致 common metadata 编译时 Color / Painter 解析不到
+                api(libs.compose.ui.graphics)
                 api(compose.preview)
                 api(compose.components.resources)
-                api(libs.compose.material)
 
-                api(libs.compose.adaptive)
+                api(libs.compose.adaptive.get().toString()) {
+                    // iOS 同时链接两个 window-core 时，旧版会遮蔽 BREAKPOINTS_V2。
+                    exclude(group = "org.jetbrains.androidx.window", module = "window-core")
+                }
+                api(libs.androidx.window.core)
                 api(libs.compose.ui.backhandler)
 
                 api(libs.jbx.navigation3.ui)
@@ -41,32 +60,26 @@ kotlin {
 
                 api(libs.bundles.jbx)
                 api(libs.bundles.coil)
+                // coil-compose 的传递依赖，native 侧不会自动带上
+                api(libs.coil.core)
+                // coil-compose 的实际入口层，端口也发布了它的 mingw 制品
+                api(libs.coil.compose.core)
                 api(libs.bundles.settings)
                 api(libs.koin.compose)
                 api(libs.koin.compose.viewmodel)
                 api(libs.remixicon.kmp)
-                api(libs.qrcode.kotlin)
-                // compose-sonner 发布时把发布者平台(macos-arm64)的 Compose Desktop 构件写进了
-                // 元数据(scope=runtime)，于是所有宿主都被塞进 macOS 的 Skiko 原生库：非 macOS 上
-                // Compose 测试会因加载不到本平台原生库而失败，打包时也会多带一份无用的原生库。
-                // 宿主平台那一份由各自的 compose.desktop.currentOs 提供，这里只剔除被焊死的那个平台。
-                // 说明：KMP source-set 的 api(...) 带 lambda 的重载只接受 String，而版本目录给出的
-                // MinimalExternalModuleDependency 是只读的，故按「组:模块:版本」记法声明，
-                // 取值仍来自版本目录，保持单一事实来源。
-                api("${libs.sonner.get().module}:${libs.sonner.get().versionConstraint.requiredVersion}") {
-                    exclude(group = "org.jetbrains.compose.desktop", module = "desktop-jvm-macos-arm64")
-                }
-                api(libs.materialKolor)
-                api(libs.reorderable)
                 api(libs.paging.compose)
 
-                api(libs.room3.runtime)
             }
         }
         val commonTest by getting {
             dependencies {
                 implementation(libs.kotlin.test)
             }
+        }
+        jvmTest.dependencies {
+            implementation(libs.compose.ui.test)
+            runtimeOnly(compose.desktop.currentOs)
         }
         val androidMain by getting {
             dependencies {

@@ -24,13 +24,13 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            implementation(libs.room3.runtime)
             api(project(":lmedia:lmedia-domain"))
             api(project(":lmedia:lmedia-core"))
             api(libs.koin.core)
             api(libs.koin.annotations)
             api(libs.kotlinx.coroutines.core)
             api(libs.kotlinx.io)
-            api(libs.room3.runtime)
         }
         commonTest.dependencies {
             api(libs.kotlin.test)

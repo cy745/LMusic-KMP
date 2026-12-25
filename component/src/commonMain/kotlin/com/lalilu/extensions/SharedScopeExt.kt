@@ -107,8 +107,9 @@ class SharedContextScope(
             ?: return@composed this@composed
 
         with(transitionScope) {
-            this@composed.sharedElement(
-                sharedContentState = rememberSharedContentState(sharedConstantKey, config),
+            val state = rememberSharedContentState(sharedConstantKey, config)
+            val element = this@composed.sharedElement(
+                sharedContentState = state,
                 animatedVisibilityScope = animationScope,
                 boundsTransform = boundsTransform,
                 placeholderSize = placeholderSize,
@@ -116,6 +117,9 @@ class SharedContextScope(
                 zIndexInOverlay = zIndexInOverlay,
                 clipInOverlayDuringTransition = clipInOverlayDuringTransition
             )
+            if (key == "COVER") {
+                element.sharedEdgeFade(elementMap, animationScope) { state.isMatchFound }
+            } else element
         }
     }
 
@@ -143,8 +147,9 @@ class SharedContextScope(
             ?: return@composed this@composed
 
         with(transitionScope) {
-            this@composed.sharedBounds(
-                sharedContentState = rememberSharedContentState(sharedConstantKey, config),
+            val state = rememberSharedContentState(sharedConstantKey, config)
+            val bounds = this@composed.sharedBounds(
+                sharedContentState = state,
                 animatedVisibilityScope = animationScope,
                 enter = enter,
                 exit = exit,
@@ -155,6 +160,10 @@ class SharedContextScope(
                 zIndexInOverlay = zIndexInOverlay,
                 clipInOverlayDuringTransition = clipInOverlayDuringTransition
             )
+            val outgoing = LocalOutgoingSharedMap.current
+            if (outgoing[key] == sharedConstantKey) {
+                bounds.sharedEdgeFade(outgoing, animationScope, outgoing = true) { state.isMatchFound }
+            } else bounds
         }
     }
 

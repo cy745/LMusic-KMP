@@ -11,10 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import com.lalilu.component.BottomSheetScaffold
 import com.lalilu.component.BottomSheetState
 import com.lalilu.component.BottomSheetValue
+import com.lalilu.component.LocalWindowResizeInProgress
 import com.lalilu.component.rememberBottomSheetScaffoldState
 import com.lalilu.extensions.ClassicBackHandler
 import com.lalilu.extensions.PassThroughHelper
@@ -126,9 +128,24 @@ fun PlayerBottomSheetContent(
     bottomSheetState: BottomSheetState,
     playerScreen: @Composable BoxScope.() -> Unit,
 ) {
+    val resizing = LocalWindowResizeInProgress.current
+    val measurePlayer = if (resizing == null) Modifier else Modifier.layout { measurable, constraints ->
+        // The scaffold still needs the full sheet size for its drag anchors. Its player is
+        // entirely outside the viewport when collapsed and can be measured on release.
+        val hidden = resizing.value && constraints.hasFixedWidth && constraints.hasFixedHeight &&
+                bottomSheetState.targetValue == BottomSheetValue.Collapsed &&
+                bottomSheetState.progress(BottomSheetValue.Collapsed, BottomSheetValue.Expanded) == 0f
+        if (hidden) {
+            layout(constraints.maxWidth, constraints.maxHeight) {}
+        } else {
+            val content = measurable.measure(constraints)
+            layout(content.width, content.height) { content.place(0, 0) }
+        }
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
+            .then(measurePlayer)
             .graphicsLayer {
                 val progress = bottomSheetState.progress(
                     BottomSheetValue.Collapsed,

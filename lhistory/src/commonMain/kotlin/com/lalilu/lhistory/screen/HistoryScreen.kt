@@ -2,7 +2,6 @@
 package com.lalilu.lhistory.screen
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -14,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import com.lalilu.component.scrollbar.ScrollbarLazyColumn
 import com.lalilu.RemixIcon
 import com.lalilu.component.LibraryEmptyState
 import com.lalilu.extensions.LocalToaster
@@ -80,7 +80,7 @@ data object HistoryScreen : Screen, ScreenInfoFactory, ScreenActionFactory {
         val smartBarHeight = PassThroughHelper.getValue("SmartBarHeight") { navigationBar.calculateBottomPadding() }
         val dayOf: (Long) -> LocalDate = { Instant.fromEpochMilliseconds(it).toLocalDateTime(calendar.zone).date }
 
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(
+        ScrollbarLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(
             top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 16.dp,
             bottom = smartBarHeight() + 24.dp,
         )) {

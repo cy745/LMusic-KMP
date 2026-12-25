@@ -321,6 +321,9 @@ private fun LyricPage(
                 ?.coerceIn(content.items.indices)
                 ?: 0
         }
+        // 等首帧布局完成再定位：LazyListState.scrollToItem 会 forceRemeasure，
+        // 若在首帧的 measure 期间被调度执行，会触发 "performMeasureAndLayout called during measure layout"。
+        withFrameNanos { }
         listState.scrollToItem(targetIndex)
         withFrameNanos { }
         preparedForFollowing = true

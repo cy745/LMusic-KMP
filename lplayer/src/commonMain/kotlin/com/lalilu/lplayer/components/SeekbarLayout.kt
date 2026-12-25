@@ -791,18 +791,17 @@ private fun Long.durationToTime(): String {
     val hour = this / 3600000
     val minute = this / 60000 % 60
     val second = this / 1000 % 60
+    return timeToString(hour, minute, second)
+}
 
-    val hourText = hour
-        .coerceAtLeast(0)
-        .let { if (it >= 10) it.toString() else "0$it" }
-    val minuteText = minute
-        .coerceAtLeast(0)
-        .let { if (it >= 10) it.toString() else "0$it" }
-    val secondText = second
-        .coerceAtLeast(0)
-        .let { if (it >= 10) it.toString() else "0$it" }
+fun timeToString(hour: Number, minute: Number, second: Number): String {
+    val hourText = hour.toLong().coerceAtLeast(0).let { if (it >= 10) it.toString() else "0$it" }
+    val minuteText =
+        minute.toLong().coerceAtLeast(0).let { if (it >= 10) it.toString() else "0$it" }
+    val secondText =
+        second.toLong().coerceAtLeast(0).let { if (it >= 10) it.toString() else "0$it" }
 
-    return if (hour > 0L) "$hourText:$minuteText:$secondText"
+    return if (hour.toLong() > 0L) "$hourText:$minuteText:$secondText"
     else "$minuteText:$secondText"
 }
 

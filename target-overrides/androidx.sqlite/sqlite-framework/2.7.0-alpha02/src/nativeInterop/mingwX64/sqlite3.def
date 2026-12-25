@@ -1,0 +1,5 @@
+package = sqlite3
+headers = winsqlite3.h
+headerFilter = winsqlite3.h
+compilerOpts = -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A00000C
+noStringConversion = sqlite3_load_extension

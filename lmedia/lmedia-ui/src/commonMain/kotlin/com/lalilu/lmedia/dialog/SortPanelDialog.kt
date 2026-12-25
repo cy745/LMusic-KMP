@@ -16,6 +16,8 @@
 
 package com.lalilu.lmedia.dialog
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -71,7 +73,6 @@ fun SortPanelDialog(
     )
 }
 
-@OptIn(ExperimentalFlexBoxApi::class, ExperimentalGridApi::class)
 @Composable
 private fun SortPanelDialogContent(
     modifier: Modifier = Modifier,
@@ -103,7 +104,7 @@ private fun SortPanelDialogContent(
         color = MaterialTheme.colorScheme.background,
     ) {
         Grid(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
             config = {
                 repeat(6) { column(1.fr) }
                 columnGap(4.dp)

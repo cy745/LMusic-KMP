@@ -20,8 +20,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
@@ -29,7 +29,6 @@ import androidx.compose.material3.adaptive.currentWindowSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.toSize
 import androidx.window.core.layout.WindowSizeClass
+import androidx.window.core.layout.computeWindowSizeClass
 import kotlin.jvm.JvmName
 
 /**
@@ -126,65 +126,63 @@ fun WindowSizeClass.atLeastExpanded(): Boolean {
     return isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
 }
 
-/**
- * 根据当前窗口尺寸自适应地应用不同的 Modifier
- *
- * 提供三种尺寸模式的 Modifier 应用逻辑：
- * - compact: 小屏设备（默认）
- * - medium: 中等屏幕设备
- * - expanded: 大屏设备
- *
- * @param compact 小屏设备下的 Modifier 构建器（必填）
- * @param medium 中等屏幕设备下的 Modifier 构建器（可选，默认使用 compact）
- * @param expanded 大屏设备下的 Modifier 构建器（可选，默认使用 medium）
- * @return 根据当前窗口尺寸应用相应 Modifier 后的新 Modifier
- */
+// 只订阅宽度档位变化，避免连续缩放时每个像素都触发调用方重组。
+@Composable
+private fun currentWidthClass(): WindowSizeClass {
+    val windowInfo = LocalWindowInfo.current
+    val density = LocalDensity.current
+    return remember(windowInfo, density) {
+        derivedStateOf {
+            val width = with(density) { windowInfo.containerSize.width.toDp() }
+            WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(widthDp = width.value, heightDp = 0f)
+        }
+    }.value
+}
+
+// 先选择提供器再求值，允许选中的提供器有意返回 null。
+internal fun <T : Any> WindowSizeClass.selectByWidth(
+    compact: T,
+    medium: T?,
+    expanded: T?,
+    large: T?,
+    extraLarge: T?,
+): T = when {
+    extraLarge != null && isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXTRA_LARGE_LOWER_BOUND) -> extraLarge
+    large != null && isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_LARGE_LOWER_BOUND) -> large
+    expanded != null && atLeastExpanded() -> expanded
+    medium != null && atLeastMedium() -> medium
+    else -> compact
+}
+
+/** 与 [adaptiveValue] 使用相同的宽度档位和回退规则。 */
 fun Modifier.adaptive(
     compact: @Composable Modifier.() -> Modifier,
     medium: @Composable (Modifier.() -> Modifier)? = null,
-    expanded: @Composable (Modifier.() -> Modifier)? = medium
+    expanded: @Composable (Modifier.() -> Modifier)? = null,
+    large: @Composable (Modifier.() -> Modifier)? = null,
+    extraLarge: @Composable (Modifier.() -> Modifier)? = null,
 ) = composed {
-    val windowClass = currentWindowAdaptiveInfo().windowSizeClass
-
-    then(
-        when {
-            windowClass.atLeastExpanded() -> expanded?.invoke(this) ?: compact()
-            windowClass.atLeastMedium() -> medium?.invoke(this) ?: compact()
-            else -> compact()
-        }
-    )
+    val selected = currentWidthClass().selectByWidth(compact, medium, expanded, large, extraLarge)
+    selected(this)
 }
 
 /**
- * 根据当前窗口尺寸自适应地提供不同类型的值
+ * 按最近一层 [WindowWrapper] 的可用宽度选值，外层使用整个窗口宽度。
  *
- * 适用于需要根据不同屏幕尺寸返回不同类型数据的场景
- *
- * @param T 值的类型参数
- * @param compact 小屏设备下的值提供器（必填）
- * @param medium 中等屏幕设备下的值提供器（可选，默认使用 compact）
- * @param expanded 大屏设备下的值提供器（可选，默认使用 medium）
- * @return 包含当前适配值的 State 对象
+ * compact 为默认值，medium、expanded、large、extraLarge 的起点依次为
+ * 600、840、1200、1600 dp。未指定的档位沿用最近的较小档位。
  */
 @Composable
 fun <T> adaptiveValue(
     compact: () -> T,
     medium: (() -> T)? = null,
-    expanded: (() -> T)? = medium,
+    expanded: (() -> T)? = null,
+    large: (() -> T)? = null,
+    extraLarge: (() -> T)? = null,
 ): State<T> {
-    val windowClass = rememberUpdatedState(
-        newValue = currentWindowAdaptiveInfo().windowSizeClass
-    )
-
-    return remember {
-        derivedStateOf {
-            when {
-                windowClass.value.atLeastExpanded() -> expanded?.invoke() ?: compact()
-                windowClass.value.atLeastMedium() -> medium?.invoke() ?: compact()
-                else -> compact()
-            }
-        }
-    }
+    val selected = currentWidthClass().selectByWidth(compact, medium, expanded, large, extraLarge)
+    val provider = rememberUpdatedState(selected)
+    return remember { derivedStateOf { provider.value() } }
 }
 
 /**
@@ -254,13 +252,8 @@ fun State<Float>.animated(
 )
 
 /**
- * 窗口包装器组件
- *
- * 用于包装子组件并提供自定义的窗口信息，使子组件能够基于实际内容尺寸
- * 而非容器尺寸进行布局计算。
- *
- * 此组件通过拦截 [LocalWindowInfo] 来提供更新后的窗口尺寸信息，
- * 确保子组件能够正确响应内容尺寸变化。
+ * 填满父布局分配的内容区域，在测量时向后代提供这块区域的 [LocalWindowInfo]。
+ * 无界的轴沿用外层窗口尺寸。焦点、键盘等信息仍来自外层窗口。
  *
  * @param modifier 应用于包装器的修饰符
  * @param content 包装的子组件内容，作用域为 [BoxScope]
@@ -271,25 +264,22 @@ fun WindowWrapper(
     content: @Composable BoxScope.() -> Unit = {}
 ) {
     val density = LocalDensity.current
-    val windowInfo = LocalWindowInfo.current
-
-    // 跟踪内容的实际尺寸
-    val contentSize = remember { mutableStateOf(windowInfo.containerSize) }
-
-    // 创建自定义的 WindowInfo 实现，覆盖容器尺寸信息
-    val newWindowInfo = remember {
-        object : WindowInfo by windowInfo {
-            override val containerSize: IntSize get() = contentSize.value
-            override val containerDpSize: DpSize get() = density.run { contentSize.value.toSize().toDpSize() }
+    val host = LocalWindowInfo.current
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val size = rememberUpdatedState(
+            IntSize(
+                if (constraints.hasBoundedWidth) constraints.maxWidth else host.containerSize.width,
+                if (constraints.hasBoundedHeight) constraints.maxHeight else host.containerSize.height,
+            )
+        )
+        // 保持窗口对象稳定，仅使读取尺寸的组件感知本次测量的变化。
+        val contentWindow = remember(host, density) {
+            object : WindowInfo by host {
+                override val containerSize: IntSize get() = size.value
+                override val containerDpSize: DpSize get() = with(density) { containerSize.toSize().toDpSize() }
+            }
         }
-    }
-
-    Box(
-        modifier = modifier
-            .onSizeChanged { contentSize.value = it } // 监听并更新内容尺寸
-    ) {
-        // 提供更新后的窗口信息给子组件
-        CompositionLocalProvider(LocalWindowInfo provides newWindowInfo) {
+        CompositionLocalProvider(LocalWindowInfo provides contentWindow) {
             content()
         }
     }

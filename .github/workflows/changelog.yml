@@ -1,0 +1,31 @@
+name: Changelog
+
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -B -X utf8 tools/release/changelog.py --check
+      - if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python -B -X utf8 tools/release/changelog.py --check --base "$BASE"
+      - run: python -B -X utf8 -m unittest discover -s tools/release
+      - run: python -B -X utf8 tools/windows-native-setup/test_release.py
+      - run: node --test tools/release/worker/test.mjs
