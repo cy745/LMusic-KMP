@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import shutil
 import sys
 import zipfile
@@ -15,7 +16,8 @@ from changelog import FIELDS, ReleaseError, dump_json, metadata, order, parse
 
 
 def parse_changelog(text: str, target_version: str) -> dict:
-    release = metadata(parse(text), target_version)
+    snapshot = os.getenv("LMUSIC_SNAPSHOT_BUILD")
+    release = metadata(parse(text), target_version, int(snapshot) if snapshot else None)
     # Keep the Windows client's existing schema and unlabelled string lists.
     data = {key: release[key] for key in ("version", "build", "date")}
     data.update(size=0, sha256="")

@@ -11,6 +11,10 @@ trap 'rmdir "$volume"' EXIT
 hdiutil attach composeApp/build/compose/binaries/main-release/dmg/*.dmg -readonly -nobrowse -quiet -mountpoint "$volume"
 trap 'hdiutil detach "$volume" -quiet && rmdir "$volume"' EXIT
 app="$volume/com.lalilu.lmusic.app/Contents/app"
+if [[ -n ${BUILD_ID:-} ]]; then
+    actual=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/../Info.plist")
+    [[ "$actual" == "$BUILD_ID" ]] || { echo "DMG build $actual differs from $BUILD_ID" >&2; exit 1; }
+fi
 java --class-path "$app/*" tools/release/CheckDesktop.java
 test -s "$app/resources/vlc/libvlc.dylib"
 test -d "$app/resources/vlc/plugins"

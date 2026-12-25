@@ -205,6 +205,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -215,7 +216,7 @@ jobs:
       - name: Verify packages and stage installers only
         run: |
           for dir in incoming/package-*; do mv "$dir" "incoming/${dir#incoming/package-}"; done
-          python tools/release/distribution.py --input incoming
+          python tools/release/distribution.py --snapshot --input incoming
           for platform in windows macos android linux; do
             python tools/release/snapshot.py "$platform" build/distribution
           done

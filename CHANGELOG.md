@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### 调整
+- [Desktop, Android] 新版 Snapshot 可覆盖安装，之后也可以直接升级到下一正式版。
 - [Windows] Snapshot 测试版改用与正式版相同的 EXE 安装器。
 - [Web] 可从正式版和 Snapshot 下载页查看 Windows 代码签名说明。
 

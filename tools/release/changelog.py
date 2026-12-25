@@ -1,6 +1,6 @@
 """LMusic release notes and cross-platform metadata. Python 3.11+, offline."""
 import argparse
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+BUILD_ZONE = timezone(timedelta(hours=8))
 TITLE = "# 更新日志"
 PENDING = "## [Unreleased]"
 PLATFORMS = ("Windows", "macOS", "Linux", "Android", "iOS", "Web")
@@ -104,9 +105,38 @@ def parse(text):
     return entries
 
 
-def metadata(entries, version):
+def snapshot_build(release):
+    """Number each descendant once, independent of CI retries and merge order."""
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+    if git("rev-parse", "--is-shallow-repository") != "false":
+        raise ReleaseError("计算构建号需要完整 Git 历史")
+    base = git("log", "-1", "--format=%H", f"-S## [{release['version']}]", "--", "CHANGELOG.md")
+    if not base:
+        raise ReleaseError("找不到最新版本的归档提交")
+    builds = {base: divmod(release["build"], 100)}
+    history = git("rev-list", "--reverse", "--topo-order", "--timestamp", "--parents", f"{base}..HEAD")
+    for line in history.splitlines():
+        timestamp, commit, *parents = line.split()
+        previous = max((builds[p] for p in parents if p in builds), default=None)
+        if previous:  # Ignore unrelated history merged from before the archive.
+            day = int(datetime.fromtimestamp(int(timestamp), BUILD_ZONE).strftime("%Y%m%d"))
+            builds[commit] = max((previous[0], previous[1] + 1), (day, 1))
+    day, sequence = builds[git("rev-parse", "HEAD")]
+    if sequence > 99:
+        raise ReleaseError("当天构建号已用完，请在次日提交后再打包")
+    return day * 100 + sequence
+
+
+def metadata(entries, version, snapshot=None):
     if version not in entries:
         raise ReleaseError(f"没有版本 {version}")
+    if snapshot is not None:
+        if snapshot <= entries[version]["build"] or snapshot % 100 == 0 or snapshot > 2_100_000_000:
+            raise ReleaseError("Snapshot 构建号无效或已用完")
+        day = date.fromisoformat(str(snapshot)[:8])
+        entries = {**entries, version: dict(entries[version], build=snapshot, date=day.isoformat())}
     target = entries[version]
     last = dict.fromkeys((name.lower() for name in PLATFORMS), 0)
     for release in entries.values():
@@ -126,16 +156,15 @@ def metadata(entries, version):
     return result
 
 
-def prepare(text, version, today):
+def prepare(text, version, today, minimum=0):
     releases = parse(text)
     if len(version) > 48 or not re.fullmatch(VERSION, version):
         raise ReleaseError("版本格式应为 1.2.3 或 1.2.3-beta.1")
     first = next(iter(releases.values()))
-    number = int(today.strftime("%Y%m%d")) * 100 + 1
-    if first["date"] == today.isoformat():
-        if first["build"] % 100 == 99:
-            raise ReleaseError("当天构建号已用完")
-        number = first["build"] + 1
+    start = int(today.strftime("%Y%m%d")) * 100
+    number = max(first["build"], minimum, start) + 1
+    if number > start + 99:
+        raise ReleaseError("当天构建号已用完或日期早于上一构建")
     result = text.replace(PENDING, f"{PENDING}\n\n## [{version}] - {today} ({number})", 1)
     metadata(parse(result), version)
     return result
@@ -199,7 +228,8 @@ def main():
         cli.error("--base 只能配合 --check")
     text = args.file.read_text(encoding="utf8")
     if args.prepare:
-        result = prepare(text, args.prepare, date.today())
+        minimum = snapshot_build(next(iter(parse(text).values()))) if args.file.resolve() == ROOT / "CHANGELOG.md" else 0
+        result = prepare(text, args.prepare, datetime.now(BUILD_ZONE).date(), minimum)
         args.file.write_text(result, encoding="utf8", newline="\n")
     elif args.metadata:
         print(dump_json(metadata(parse(text), args.metadata)))

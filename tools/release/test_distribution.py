@@ -62,6 +62,15 @@ class DistributionTest(unittest.TestCase):
             self.assertTrue(asset["github"].endswith("/releases/download/v1.2.0-beta.1/" + asset["name"]))
             self.assertEqual(asset["sha256"], sha256(self.out / asset["name"]))
 
+    def test_snapshot_rejects_archived_windows_package(self):
+        with patch("distribution.snapshot_build", return_value=2026122501):
+            self.info = latest(LOG, None, snapshot=True)
+        self.assertEqual(self.info["date"], "2026-12-25")
+        self.assertEqual(self.info["build"], 2026122501)
+        self.assertEqual(latest(LOG, None)["build"], 2026122401)
+        with self.assertRaisesRegex(ReleaseError, "Windows"):
+            self.bundle()
+
     def test_wrong_tag_or_missing_package(self):
         with self.assertRaises(ReleaseError):
             latest(LOG, "v1.2.0")

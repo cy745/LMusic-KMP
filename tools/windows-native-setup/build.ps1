@@ -1,4 +1,4 @@
-# Build local assets only. The version and internal build are declared in CHANGELOG.md.
+# Build local assets only. Snapshot CI overrides the archived build via LMUSIC_SNAPSHOT_BUILD.
 param([Parameter(Mandatory=$true)][string]$Version,
       [Parameter(ValueFromRemainingArguments)] [string[]]$GradleOptions)
 $ErrorActionPreference = 'Stop'
