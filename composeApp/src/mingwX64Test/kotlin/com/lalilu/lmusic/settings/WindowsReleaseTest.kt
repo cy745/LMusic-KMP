@@ -17,9 +17,9 @@ class WindowsReleaseTest {
         for (name in listOf("01.0.0", "1.0", "1.0.0-beta.0", "foo/bar", "1.2.3?")) {
             assertFailsWith<IllegalArgumentException> { parseRelease(json().replace("1.0.0",name)) }
         }
-        if (com.lalilu.lmusic.WINDOWS_PACKAGE_BUILD > 0) {
-            val embedded = kotlin.io.encoding.Base64.decode(com.lalilu.lmusic.WINDOWS_NOTES).decodeToString()
-            assertEquals(com.lalilu.lmusic.WINDOWS_PACKAGE_BUILD,parseRelease(embedded,true).build)
+        if (com.lalilu.lmusic.DESKTOP_PACKAGE_BUILD > 0) {
+            val embedded = kotlin.io.encoding.Base64.decode(com.lalilu.lmusic.DESKTOP_NOTES).decodeToString()
+            assertEquals(com.lalilu.lmusic.DESKTOP_PACKAGE_BUILD,parseRelease(embedded,true).build)
         }
     }
 

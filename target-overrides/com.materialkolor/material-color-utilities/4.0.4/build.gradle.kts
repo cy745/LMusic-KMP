@@ -11,6 +11,8 @@ if (enableTargetOverrides) {
     apply(plugin = "dev.drewhamilton.poko")
     configure<KotlinMultiplatformExtension> {
         mingwX64()
+        linuxX64()
+        macosArm64()
         sourceSets.commonMain.dependencies {
             implementation("dev.drewhamilton.poko:poko-annotations:0.23.2")
         }

@@ -67,7 +67,7 @@ python -B -X utf8 tools/release/changelog.py --metadata 1.0.1
 
 Windows 签名尚未启用。下载页的 [Code signing policy](../../CODE_SIGNING.md) 链接指向部署时的提交，Release 说明指向对应版本标签。获批并接入后，在生成最终 Setup 之后、计算发布清单的大小及摘要之前完成签名和验签。签名或验签失败时终止正式发布。已发布的 1.1.0 文件保持原样。
 
-正式版和 Snapshot 共用桌面包检查。macOS 通过 [package-macos.sh](package-macos.sh) 准备 VLC，挂载 DMG 检查应用程序快捷入口、SQLite、菜单和系统播放控制回调。Linux 通过 [prepare-deb.sh](prepare-deb.sh) 检查 SQLite，补齐系统 VLC 依赖和桌面菜单目录。重打 DEB 后再计算文件大小和摘要。
+正式版和 Snapshot 共用 Kotlin/Native 桌面包。macOS arm64 通过 [package-macos.sh](package-macos.sh) 将可执行文件、资源、TagLib 和 VLC 装入应用，逐层签名后创建 DMG，CI 完成公证。Linux x64 通过 [prepare-deb.sh](prepare-deb.sh) 生成 DEB，内置 TagLib，使用系统 VLC。两端先运行 [build-taglib.sh](build-taglib.sh)。旧 JVM 用户数据保留在原处，不迁移。
 
 日常改动合入 `dev`。推送代码后自动构建 Snapshot，手动运行默认只生成 `snapshot-preview`，不发布、不通知、不上传 TestFlight。单独指定 TestFlight 重试任务时仅重试分发。Snapshot 沿用最新归档版本名，下载文件用提交号区分。内部构建号从最新归档提交起，按提交日期和父提交中的最大编号顺增，跨日从 01 开始，同一提交重跑不变。请勿改写 `dev` 历史。Windows、Android、macOS 和 Linux 共用该编号，Linux 包版本附加 `+构建号`。用户可下载后覆盖安装，随后升级到下一正式版。只公开安装包，更新 ZIP 和清单仅用于校验，不进入正式更新渠道。
 

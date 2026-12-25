@@ -58,10 +58,10 @@ kotlin {
     )
     setupKoin()
     targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
-        .matching { it.name == "mingwX64" }.configureEach {
-            stageWindowsVlcRuntime(this)
+        .matching { it.name in setOf("mingwX64", "macosArm64", "linuxX64") }.configureEach {
+            if (name == "mingwX64") stageWindowsVlcRuntime(this)
             compilations.getByName("main").cinterops.create("libvlc") {
-                val root = file("src/nativeInterop/mingwX64/vlc")
+                val root = file("src/nativeInterop/vlc")
                 definitionFile.set(root.resolve("vlc.def"))
                 includeDirs(root)
                 dependencyFiles = files()
@@ -117,6 +117,8 @@ kotlin {
             implementation(libs.bundles.rococoa)
             implementation(project(":lplayer:libwrapper"))
         }
+        findByName("macosArm64Main")?.dependencies { implementation(libs.ktor.client.darwin) }
+        findByName("linuxX64Main")?.dependencies { implementation(libs.ktor.client.curl) }
         findByName("mingwX64Main")?.dependencies { implementation(libs.ktor.client.winhttp) }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)

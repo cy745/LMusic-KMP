@@ -59,6 +59,16 @@ kotlin {
     setupKoin()
 
     targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
+        .matching { it.name in setOf("macosArm64", "linuxX64") }.configureEach {
+            binaries.all { linkerOpts("-L" + rootDir.resolve("build/native/lib")) }
+            compilations.getByName("main").cinterops.create("taglib") {
+                val root = file("src/nativeInterop/taglib")
+                definitionFile.set(root.resolve("Taglib.def"))
+                includeDirs(root.resolve("include/taglib"))
+            }
+        }
+
+    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
         .matching { it.name == "mingwX64" }.configureEach {
             stageWindowsTaglibRuntime(this)
             compilations.getByName("main").cinterops.create("taglib") {
@@ -81,7 +91,9 @@ kotlin {
         }
         nativeMain.get().dependsOn(nonWebMain)
         jvmMain.get().kotlin.srcDir("src/desktopFilesMain/kotlin")
-        findByName("mingwX64Main")?.kotlin?.srcDir("src/desktopFilesMain/kotlin")
+        listOf("mingwX64Main", "macosArm64Main", "linuxX64Main").forEach {
+            findByName(it)?.kotlin?.srcDir("src/desktopFilesMain/kotlin")
+        }
 
         commonMain.dependencies {
             implementation(libs.konnection)

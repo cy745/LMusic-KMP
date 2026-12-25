@@ -22,7 +22,9 @@ kotlin {
 
     sourceSets {
         jvmMain.get().kotlin.srcDir("src/desktopMain/kotlin")
-        findByName("mingwX64Main")?.kotlin?.srcDir("src/desktopMain/kotlin")
+        listOf("mingwX64Main", "macosArm64Main", "linuxX64Main").forEach {
+            findByName(it)?.kotlin?.srcDir("src/desktopMain/kotlin")
+        }
 
         val commonMain by getting {
             dependencies {

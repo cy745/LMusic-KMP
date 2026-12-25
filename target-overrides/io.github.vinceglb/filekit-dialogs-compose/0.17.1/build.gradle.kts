@@ -12,6 +12,7 @@ if (enableTargetOverrides) {
     apply(plugin = "org.jetbrains.kotlin.plugin.compose")
     configure<KotlinMultiplatformExtension> {
         mingwX64()
+        linuxX64()
         sourceSets {
             commonMain.dependencies {
                 api(libs.filekit.dialogs)
@@ -24,7 +25,8 @@ if (enableTargetOverrides) {
             // The non-web API declares the file saver expect used by the desktop actual.
             val nonWebMain by creating { dependsOn(commonMain.get()) }
             includeUpstreamSources(nonWebMain, "nonWebMain")
-            mingwX64Main {
+            matching { it.name == "mingwX64Main" || it.name == "linuxX64Main" }.configureEach {
+                kotlin.srcDir("src/desktopMain/kotlin")
                 dependsOn(nonWebMain)
                 includeUpstreamSources(this, "nonAndroidMain", "jvmAndNativeMain")
             }

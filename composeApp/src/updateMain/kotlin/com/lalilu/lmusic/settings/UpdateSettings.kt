@@ -41,8 +41,9 @@ internal enum class UpdateStep(
     Preparing("正在下载更新", "正在下载新版本", "取消下载"),
     Cancelled("已取消下载", "未安装新版本，可以继续使用当前版本", "重新下载"),
     Verified("更新已就绪", "下载完成，安装时将重启播放器，歌单会保留", "安装并重启"),
-    ApkReady("更新已就绪", "请在系统安装界面确认更新", "安装更新"),
+    PackageReady("更新已就绪", "请在系统安装界面确认更新", "安装更新"),
     InstallPermission("需要安装权限", "请允许 LMusic 安装应用，返回后点击安装更新", "安装更新"),
+    OpeningInstaller("正在打开安装包", "请按系统提示完成安装", null),
     Installing("正在安装更新", "播放器即将重启，完成后会显示新版本", null),
     Current("已是最新版本", "当前已是最新发布版本", "再次检查"),
     Done("已更新到新版本", "新版本已安装，可以继续使用播放器", "检查更新"),
@@ -79,7 +80,7 @@ private fun formatDate(date: String): String {
 internal fun displayedRelease(step: UpdateStep, installed: AppRelease?, candidate: AppRelease?): AppRelease? =
     when (step) {
         UpdateStep.OtherPlatforms, UpdateStep.Offered, UpdateStep.Preparing, UpdateStep.Cancelled, UpdateStep.Verified,
-        UpdateStep.ApkReady, UpdateStep.InstallPermission, UpdateStep.Installing, UpdateStep.Failed -> candidate?.takeIf { it.build > (installed?.build ?: 0) } ?: installed
+        UpdateStep.PackageReady, UpdateStep.InstallPermission, UpdateStep.OpeningInstaller, UpdateStep.Installing, UpdateStep.Failed -> candidate?.takeIf { it.build > (installed?.build ?: 0) } ?: installed
         else -> installed
     }
 
@@ -150,14 +151,14 @@ data object UpdateSettingsScreen : Screen, ScreenInfoFactory {
                     val installed = UpdateUi.installed
                     val offered = UpdateUi.candidate
                     val shown = displayedRelease(step, installed, offered)
-                    val available = step != UpdateStep.Checking && step != UpdateStep.Installing &&
+                    val available = step != UpdateStep.Checking && step != UpdateStep.Installing && step != UpdateStep.OpeningInstaller &&
                         UpdateUi.next != null
                     val cancelling = step == UpdateStep.Preparing && UpdateUi.cancel != null
                     Column(Modifier.widthIn(max = limit).fillMaxWidth()) {
                         UpdateHeader(step)
                         Spacer(Modifier.height(if (short) 20.dp else 32.dp))
                         ReleaseCard(step, installed, shown, available, cancelling)
-                        if ((step.canDownload || step == UpdateStep.ApkReady || step == UpdateStep.InstallPermission) && available) {
+                        if ((step.canDownload || step == UpdateStep.PackageReady || step == UpdateStep.InstallPermission) && available) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 TextButton(onClick = { UpdateUi.next?.invoke(UpdateIntent.Recheck) }) { Text("再次检查") }
                                 if (step.canDownload && shown?.cloudflare != null) {
@@ -358,7 +359,7 @@ private fun UpdateAction(
 
 internal fun actionReady(step: UpdateStep, available: Boolean, canCancel: Boolean): Boolean =
     (step == UpdateStep.Preparing && canCancel) ||
-        (step != UpdateStep.Preparing && step != UpdateStep.Checking && step != UpdateStep.Installing && available)
+        (step != UpdateStep.Preparing && step != UpdateStep.Checking && step != UpdateStep.Installing && step != UpdateStep.OpeningInstaller && available)
 
 @Composable
 private fun PreparationProgress() {

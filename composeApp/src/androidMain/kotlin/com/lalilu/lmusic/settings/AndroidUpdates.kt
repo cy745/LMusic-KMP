@@ -69,7 +69,7 @@ object AndroidUpdates {
                 when {
                     intent == UpdateIntent.Recheck -> checkRelease()
                     step.canDownload -> download(checkNotNull(UpdateUi.candidate), intent)
-                    step == UpdateStep.ApkReady || step == UpdateStep.InstallPermission ->
+                    step == UpdateStep.PackageReady || step == UpdateStep.InstallPermission ->
                         install(checkNotNull(UpdateUi.candidate))
                     else -> checkRelease()
                 }
@@ -105,7 +105,7 @@ object AndroidUpdates {
             }?.forEach { it.delete() }
             result == UpdateStep.Offered && file.isFile && runCatching { validApk(file, latest) }.getOrDefault(false)
         }
-        UpdateUi.step = if (cached) UpdateStep.ApkReady else result
+        UpdateUi.step = if (cached) UpdateStep.PackageReady else result
     }
 
     private suspend fun download(release: AppRelease, intent: UpdateIntent) {
@@ -141,7 +141,7 @@ object AndroidUpdates {
                 part.delete()
             }
         }
-        UpdateUi.step = UpdateStep.ApkReady
+        UpdateUi.step = UpdateStep.PackageReady
     }
 
     @Suppress("DEPRECATION") // GET_SIGNATURES works down to API 24 and returns the original signer after rotation.
@@ -171,7 +171,7 @@ object AndroidUpdates {
 
     fun refreshInstallPermission() {
         if (UpdateUi.step == UpdateStep.InstallPermission && canInstall()) {
-            UpdateUi.step = UpdateStep.ApkReady
+            UpdateUi.step = UpdateStep.PackageReady
         }
     }
 
@@ -189,7 +189,7 @@ object AndroidUpdates {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }))
         // The user can cancel the OS dialog. Only the next process can report a new version.
-        UpdateUi.step = UpdateStep.ApkReady
+        UpdateUi.step = UpdateStep.PackageReady
     }
 
     internal fun open(intent: Intent): Boolean = runCatching {
