@@ -4,16 +4,13 @@ import com.lalilu.gradle.setupKoin
 import com.lalilu.gradle.stageWindowsTaglibRuntime
 import com.lalilu.gradle.stageWindowsVlcRuntime
 import com.lalilu.gradle.setupMultiplatform
-import org.gradle.jvm.toolchain.JavaToolchainService
-import org.gradle.jvm.toolchain.JavaLanguageVersion
-import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpackConfig
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
-    // 把 official 坐标在 native desktop 目标上换成端口发布的 klib，并产出 mingwX64 可执行文件
+    // 把 official 坐标在 native desktop 目标上换成端口发布的 klib，并产出原生可执行文件
     id("com.bitsycore.compose-desktop-native.bridge")
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
@@ -22,11 +19,11 @@ plugins {
     alias(libs.plugins.vlcSetup)
 }
 
-val appResourcesPath: java.io.File = rootDir.resolve("lplayer/src/jvmMain/assets")
+val appResourcesPath: java.io.File = layout.buildDirectory.dir("vlc").get().asFile
 
 vlcSetup {
     vlcVersion = "3.0.21"
-    shouldCompressVlcFiles = true
+    shouldCompressVlcFiles = false
     // The plugin's minimal profile targets TS video and excludes HTTP/HTTPS and
     // callback-memory access, both required by LMusic media sources.
     shouldIncludeAllVlcFiles = true
@@ -84,16 +81,14 @@ kotlin {
     setupKoin()
 
     targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
-        .matching { it.konanTarget == org.jetbrains.kotlin.konan.target.KonanTarget.MINGW_X64 }
-        .configureEach {
-            // Release composeApp.exe is a GUI program, including when launched directly.
-            // Keep the Kotlin/Native CRT entry point; changing only the subsystem can select WinMain.
-            binaries.withType<org.jetbrains.kotlin.gradle.plugin.mpp.Executable>()
-                .matching { it.buildType == org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE }
-                .configureEach {
-                    linkerOpts("-Wl,--subsystem,windows", "-Wl,--entry,mainCRTStartup")
-                }
-            val distribution = providers.gradleProperty("lmusic.windows.version").orElse("")
+        .matching { it.name in setOf("mingwX64", "macosArm64", "linuxX64") }.configureEach {
+            val platform = when (name) {
+                "macosArm64" -> "macos"
+                "linuxX64" -> "linux"
+                else -> "windows"
+            }
+            val versionKey = if (platform == "windows") "lmusic.windows.version" else "lmusic.desktop.version"
+            val distribution = providers.gradleProperty(versionKey).orElse("")
             val downloadOrigin = providers.environmentVariable("DOWNLOAD_ORIGIN").orElse("").map {
                 val origin = it.trimEnd('/')
                 require(origin.isEmpty() || Regex("""https://(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}""").matches(origin)) {
@@ -104,11 +99,12 @@ kotlin {
             val notes = rootProject.layout.projectDirectory.file("CHANGELOG.md")
             val generator = rootProject.layout.projectDirectory.file("tools/windows-native-setup/release.py")
             val release = if (distribution.get().isEmpty()) providers.provider { "" } else providers.exec {
-                commandLine("python", "-X", "utf8", generator.asFile, distribution.get(), "--metadata", notes.asFile)
+                commandLine(if (platform == "windows") "python" else "python3", "-X", "utf8", generator.asFile, distribution.get(), "--metadata", notes.asFile,
+                    "--platform", platform)
             }.standardOutput.asBytes.map { Base64.getEncoder().encodeToString(it) }
             val icon = rootProject.layout.projectDirectory.file("androidApp/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
-            val generated = layout.buildDirectory.dir("generated/windowsPackage")
-            val metadata = tasks.register("generateWindowsPackage") {
+            val generated = layout.buildDirectory.dir("generated/desktopPackage")
+            val metadata = tasks.register("generateDesktopPackage") {
                 inputs.property("version", distribution)
                 inputs.property("notes", release)
                 inputs.property("downloadOrigin", downloadOrigin)
@@ -120,18 +116,38 @@ kotlin {
                         (groovy.json.JsonSlurper().parseText(json) as Map<*, *>)["build"].toString().toInt()
                     }
                     val png = Base64.getEncoder().encodeToString(icon.asFile.readBytes())
-                    generated.get().file("WindowsPackage.kt").asFile.writeText(
+                    generated.get().file("DesktopPackage.kt").asFile.writeText(
                         """
                         package com.lalilu.lmusic
-                        internal const val WINDOWS_PACKAGE_BUILD = $build
-                        internal const val WINDOWS_DOWNLOAD_ORIGIN = "${downloadOrigin.get()}"
-                        internal val WINDOWS_NOTES = listOf("${release.get().chunked(30000).joinToString("\",\"")}").joinToString("")
+                        internal const val DESKTOP_PACKAGE_BUILD = $build
+                        internal const val DESKTOP_DOWNLOAD_ORIGIN = "${downloadOrigin.get()}"
+                        internal val DESKTOP_NOTES = listOf("${release.get().chunked(30000).joinToString("\",\"")}").joinToString("")
                         internal const val ANDROID_ICON = "$png"
                         """.trimIndent()
                     )
                 }
             }
             compilations.getByName("main").defaultSourceSet.kotlin.srcDir(metadata)
+        }
+
+    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
+        .matching { it.name in setOf("macosArm64", "linuxX64") }.configureEach {
+            val rpath = if (name == "macosArm64") "@executable_path/../Frameworks" else "\$ORIGIN"
+            binaries.all {
+                linkerOpts("-L" + rootDir.resolve("build/native/lib"), "-Wl,-rpath,$rpath")
+            }
+        }
+
+    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
+        .matching { it.konanTarget == org.jetbrains.kotlin.konan.target.KonanTarget.MINGW_X64 }
+        .configureEach {
+            // Release composeApp.exe is a GUI program, including when launched directly.
+            // Keep the Kotlin/Native CRT entry point; changing only the subsystem can select WinMain.
+            binaries.withType<org.jetbrains.kotlin.gradle.plugin.mpp.Executable>()
+                .matching { it.buildType == org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE }
+                .configureEach {
+                    linkerOpts("-Wl,--subsystem,windows", "-Wl,--entry,mainCRTStartup")
+                }
             stageWindowsTaglibRuntime(this)
             stageWindowsVlcRuntime(this)
             // The bridge provisions Skia for the desktop executable. Native tests import the same DLL.
@@ -196,7 +212,18 @@ kotlin {
 
         findByName("mingwX64Main")?.dependsOn(roomMain)
         findByName("mingwX64Test")?.dependencies { implementation(libs.ktor.client.mock) }
-        mingwX64Main.dependencies {
+        listOfNotNull(findByName("macosArm64Main"), findByName("linuxX64Main")).forEach { desktop ->
+            desktop.dependsOn(roomMain)
+            desktop.kotlin.srcDir("src/updateMain/kotlin")
+            desktop.dependencies {
+                if (desktop.name == "linuxX64Main") implementation("org.jetbrains.kotlinx:atomicfu:0.28.0")
+                implementation(if (desktop.name == "linuxX64Main") libs.ktor.client.curl else libs.ktor.client.darwin)
+                implementation(libs.sqlite.bundled)
+                implementation(libs.kotlinx.serialization)
+                implementation("com.bitsycore.compose:desktop-native-window:${composeDesktopNative.version}")
+            }
+        }
+        findByName("mingwX64Main")?.dependencies {
             implementation(libs.setupkit.runtime)
             implementation(libs.kotlinx.serialization)
             implementation("androidx.sqlite:sqlite-framework:2.7.0-alpha02")
@@ -214,26 +241,28 @@ kotlin {
         jvmTest.dependencies {
             implementation(libs.compose.ui.test)
         }
+        // Host-side test harness only. Desktop packages use the native executable.
         jvmMain.dependencies {
+            implementation(libs.settings.no.arg)
             implementation(compose.desktop.currentOs)
-            implementation(libs.sentry.java)
             implementation(libs.kotlinx.coroutinesSwing)
-            implementation(libs.jna)
-            implementation(libs.jna.platform)
             implementation(libs.sqlite.bundled)
             implementation(libs.koin.test)
             implementation(libs.koin.test.junit4)
         }
         androidMain.dependencies {
+            implementation(libs.settings.no.arg)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.kotlinx.serialization)
             implementation(compose.preview)
             implementation(libs.sqlite.bundled)
         }
         iosMain.dependencies {
+            implementation(libs.settings.no.arg)
             implementation(libs.sqlite.bundled)
         }
         webMain.dependencies {
+            implementation(libs.settings.no.arg)
             implementation(libs.sqlite.web)
         }
     }
@@ -247,64 +276,6 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
-// Packaging must use the same full JDK as the JVM target, not the Gradle daemon's JDK.
-// ProGuard needs its jmods; the daemon runtime on CI may not contain them.
-val desktopJavaHome = extensions.getByType<JavaToolchainService>().launcherFor {
-    languageVersion.set(JavaLanguageVersion.of(21))
-}.map { it.metadata.installationPath.asFile.absolutePath }
-
-compose.desktop {
-    application {
-        mainClass = "com.lalilu.lmusic.MainKt"
-        javaHome = desktopJavaHome.get()
-
-        buildTypes.release.proguard {
-            configurationFiles.from("proguard-desktop.pro")
-        }
-
-        nativeDistributions {
-            appResourcesRootDir.set(appResourcesPath)
-            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "com.lalilu.lmusic"
-            val desktopVersion = providers.gradleProperty("lmusic.desktop.version").getOrElse("1.0.0")
-            packageVersion = desktopVersion.substringBefore('-')
-            linux {
-                debPackageVersion = desktopVersion.replace("-beta.", "~beta.")
-                modules("jdk.security.auth")
-                iconFile.set(project.layout.projectDirectory.file("src/main/resources/icons/icon-linux-512.png"))
-            }
-            macOS {
-                packageBuildVersion = providers.gradleProperty("lmusic.release.build").orNull
-                iconFile.set(project.layout.projectDirectory.file("src/main/resources/icons/icon-mac.icns"))
-                bundleID = "com.lalilu.lmusic"
-                appCategory = "public.app-category.music"
-
-                // 条件签名 + 公证：仅在 CI 环境变量存在时启用
-                // fork 用户不设这些变量则走无签名打包，不受影响
-                val signIdentity = providers.environmentVariable("APPLE_SIGN_IDENTITY").orNull?.takeIf { it.isNotEmpty() }
-                val appleIdEnv = providers.environmentVariable("APPLE_ID").orNull?.takeIf { it.isNotEmpty() }
-                val applePwdEnv = providers.environmentVariable("APPLE_ID_PASSWORD").orNull?.takeIf { it.isNotEmpty() }
-                val teamIdEnv = providers.environmentVariable("APPLE_TEAM_ID").orNull?.takeIf { it.isNotEmpty() }
-
-                if (signIdentity != null && appleIdEnv != null && applePwdEnv != null && teamIdEnv != null) {
-                    signing {
-                        sign.set(true)
-                        identity.set(signIdentity)
-                    }
-                    notarization {
-                        appleID.set(appleIdEnv)
-                        password.set(applePwdEnv)
-                        teamID.set(teamIdEnv)
-                    }
-                }
-            }
-            windows {
-                iconFile.set(project.layout.projectDirectory.file("src/main/resources/icons/icon-windows.ico"))
-            }
-        }
-    }
-}
-// Windows 原生桌面端（mingwX64）：SDL3 + Skia，无 JVM。
 // 由 com.bitsycore.compose-desktop-native.bridge 插件提供，产出可执行文件。
 compose.desktop {
     native {

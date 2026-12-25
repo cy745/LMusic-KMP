@@ -143,6 +143,7 @@ ktor-server-cio = { module = "io.ktor:ktor-server-cio", version.ref = "ktor" }
 ktor-server-content-negotiation = { module = "io.ktor:ktor-server-content-negotiation", version.ref = "ktor" }
 
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-client-curl = { module = "io.ktor:ktor-client-curl", version.ref = "ktor" }
 ktor-client-winhttp = { module = "io.ktor:ktor-client-winhttp", version.ref = "ktor" }
 ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
 ktor-client-serialization = { module = "io.ktor:ktor-client-serialization", version.ref = "ktor" }
@@ -202,7 +203,7 @@ room3 = { id = "androidx.room3", version.ref = "room3" }
 
 [bundles]
 coil = ["coil-compose", "coil-ktor", "coil-svg"]
-settings = ["settings", "settings-coroutines", "settings-make-observable", "settings-no-arg", "settings-serialization"]
+settings = ["settings", "settings-coroutines", "settings-make-observable", "settings-serialization"]
 rococoa = ["rococoa-cocoa", "rococoa-contrib", "rococoa-core"]
 jbx = [
     "jbx-lifecycle-viewmodel-compose",

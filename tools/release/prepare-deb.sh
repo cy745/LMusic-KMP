@@ -1,24 +1,34 @@
 #!/usr/bin/env bash
-# Apply the same desktop runtime requirements to Release and Snapshot packages.
 set -euo pipefail
-[[ $# == 1 && -s "$1" ]]
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-root="$work/package"
-dpkg-deb -R "$1" "$root"
-# Debian sorts ~beta before stable, then compares the numeric build suffix.
-version="${VERSION/-beta./~beta.}+${BUILD_ID}"
-sed -i "s/^Version: .*/Version: $version/" "$root/DEBIAN/control"
-app="$root/opt/com.lalilu.lmusic/lib/app"
-java --class-path "$app/*" tools/release/CheckDesktop.java
-
-# xdg-desktop-menu requires both directories even on minimal Debian installations.
-mkdir -p "$root/usr/share/desktop-directories" "$root/usr/share/applications"
-sed -i '/^Depends:/s/$/, libvlc5, libvlccore9, vlc-plugin-base/' "$root/DEBIAN/control"
-grep -q '^Depends: .*vlc-plugin-base' "$root/DEBIAN/control"
-mkdir -p "$app/resources/vlc"
-for library in libvlc.so.5 libvlccore.so.9 vlc/plugins; do
-    ln -s "/usr/lib/x86_64-linux-gnu/$library" "$app/resources/vlc/"
-done
-dpkg-deb --root-owner-group --build "$root" "$1"
-[[ $(dpkg-deb -f "$1" Version) == "$version" ]]
+cd "$(dirname "$0")/../.."
+bin=composeApp/build/bin/linuxX64/releaseExecutable
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+app="$root/opt/com.lalilu.lmusic"
+mkdir -p "$root/DEBIAN" "$app" "$root/usr/share/applications"
+chmod 755 "$root"
+install -m755 "$bin/composeApp.kexe" "$app/LMusic"
+cp "$bin/data.kres" "$app/"
+cp -L build/native/lib/libtag_c.so.2 "$app/"
+install -Dm644 composeApp/src/main/resources/icons/icon-linux-512.png "$root/usr/share/icons/hicolor/512x512/apps/lmusic.png"
+cat > "$root/usr/share/applications/lmusic.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=LMusic
+Exec=/opt/com.lalilu.lmusic/LMusic
+Icon=lmusic
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+EOF
+cat > "$root/DEBIAN/control" <<EOF
+Package: com.lalilu.lmusic
+Version: ${VERSION/-/~}+$BUILD_ID
+Architecture: amd64
+Maintainer: LMusic <https://github.com/cy745/LMusic-KMP>
+Depends: libc6, libstdc++6, libgcc-s1, zlib1g, libfontconfig1, libgl1, libx11-6, libcurl4 | libcurl4t64, libvlc5, vlc-plugin-base, xdg-utils
+Description: LMusic local music player
+EOF
+ldd "$app/LMusic" | tee "$root/deps.txt"
+if grep -q 'not found' "$root/deps.txt"; then exit 1; fi
+rm "$root/deps.txt"
+dpkg-deb --root-owner-group -Zxz --build "$root" "$1"

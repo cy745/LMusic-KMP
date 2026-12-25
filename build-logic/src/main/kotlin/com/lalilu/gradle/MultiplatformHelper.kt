@@ -69,7 +69,19 @@ fun KotlinMultiplatformExtension.setupMultiplatform(
     // Kotlin/Native 桌面目标（compose-desktop-native）。默认关闭，
     // 用 -Plalilu.enable.native.desktop=true 或写进 local.properties 打开。
     if (project.enableNativeDesktop) {
-        mingwX64()
+        val desktop = when {
+            System.getProperty("os.name").startsWith("Windows") -> mingwX64()
+            System.getProperty("os.name").startsWith("Mac") -> macosArm64()
+            else -> linuxX64()
+        }
+        desktop.compilations.getByName("test").defaultSourceSet.kotlin.apply {
+            srcDir("src/desktopNativeTest/kotlin")
+            if (desktop.name != "mingwX64") srcDir("src/posixDesktopTest/kotlin")
+        }
+        desktop.compilations.getByName("main").defaultSourceSet.kotlin.apply {
+            srcDir("src/desktopNativeMain/kotlin")
+            if (desktop.name != "mingwX64") srcDir("src/posixDesktopMain/kotlin")
+        }
     }
 }
 

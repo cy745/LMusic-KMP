@@ -83,7 +83,7 @@ internal fun runWindowsApplication() {
     }
     val draggingScrollbar = MutableStateFlow(false)
     val initializeLive = {
-        val cacheRoot = windowsCacheDirectory()
+        val cacheRoot = desktopCacheDirectory()
         FileKit.init(appId = "LMusic", cacheDir = PlatformFile(cacheRoot.toString()))
         val app = startKoin { koinSetup() }
         if (WindowsSession.managed) {

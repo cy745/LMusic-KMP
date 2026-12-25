@@ -11,6 +11,8 @@ if (enableTargetOverrides) {
     apply(plugin = "org.jetbrains.kotlin.plugin.compose")
     configure<KotlinMultiplatformExtension> {
         mingwX64()
+        linuxX64()
+        macosArm64()
         sourceSets.commonMain.dependencies {
             api("com.materialkolor:material-color-utilities:4.0.4")
             implementation("org.jetbrains.compose.material3:material3:1.9.0-beta03")

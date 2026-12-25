@@ -11,6 +11,8 @@ if (enableTargetOverrides) {
     apply(plugin = "org.jetbrains.kotlin.plugin.compose")
     configure<KotlinMultiplatformExtension> {
         mingwX64()
+        macosArm64()
+        linuxX64()
         sourceSets.commonMain.dependencies {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

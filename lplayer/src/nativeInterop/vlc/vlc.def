@@ -1,0 +1,4 @@
+package = com.lalilu.lplayer.libvlc
+headers = lmusic_vlc.h
+headerFilter = lmusic_vlc.h
+linkerOpts.linux = -ldl

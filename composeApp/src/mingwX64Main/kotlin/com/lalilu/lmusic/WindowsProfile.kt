@@ -49,4 +49,4 @@ internal fun windowsAppData(local: Boolean = false): String = memScoped {
     }
 }
 
-internal fun windowsCacheDirectory(): Path = windowsAppData(local = true).toPath() / "LMusic" / "desktop-cache"
+internal fun desktopCacheDirectory(): Path = windowsAppData(local = true).toPath() / "LMusic" / "desktop-cache"

@@ -35,6 +35,8 @@ private const val RELEASE_ASSET_HOST = "release-assets.githubusercontent.com"
 private const val GITHUB_LATEST = "$REPOSITORY/releases/latest/download/latest.json"
 internal enum class UpdateTarget(val platform: String, val asset: String, private val suffix: String) {
     Windows("windows", "windows-x64-update", "Windows-x64.zip"),
+    MacOS("macos", "macos-arm64", "macOS-arm64.dmg"),
+    Linux("linux", "linux-x64", "Linux-x64.deb"),
     Android("android", "android", "Android.apk");
 
     fun archiveName(version: String) = "LMusic-$version-$suffix"

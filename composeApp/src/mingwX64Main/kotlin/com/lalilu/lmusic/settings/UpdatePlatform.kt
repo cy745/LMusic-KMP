@@ -5,7 +5,7 @@ package com.lalilu.lmusic.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.lalilu.lmusic.ANDROID_ICON
-import com.lalilu.lmusic.WINDOWS_DOWNLOAD_ORIGIN
+import com.lalilu.lmusic.DESKTOP_DOWNLOAD_ORIGIN
 import com.lalilu.lmusic.WindowsSession
 import io.ktor.client.engine.winhttp.WinHttp
 import kotlin.io.encoding.Base64
@@ -21,12 +21,12 @@ internal val updateTarget = UpdateTarget.Windows
 internal fun rememberUpdateIcon() = remember { Base64.decode(ANDROID_ICON).decodeToImageBitmap() }
 
 internal suspend fun checkWindowsRelease(installed: AppRelease) = updateClient().use {
-    latestRelease(it, WINDOWS_DOWNLOAD_ORIGIN, "-beta." in installed.version)
+    latestRelease(it, DESKTOP_DOWNLOAD_ORIGIN, "-beta." in installed.version)
 }
 
 internal suspend fun downloadWindowsRelease(release: AppRelease, github: Boolean, write: (ByteArray, Int) -> Unit) {
     val url = if (github) githubArchive(release.version) else release.cloudflare ?: githubArchive(release.version)
-    updateClient().use { fetchAsset(it, url, release.size, WINDOWS_DOWNLOAD_ORIGIN, write) }
+    updateClient().use { fetchAsset(it, url, release.size, DESKTOP_DOWNLOAD_ORIGIN, write) }
 }
 
 internal fun openRepository(suffix: String = ""): Boolean {

@@ -1,0 +1,23 @@
+package = dev.tmapps.konnection.unix
+---
+#include <stddef.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netdb.h>
+#include <netinet/in.h>
+static inline int active_network(char *host, unsigned int length) {
+    struct ifaddrs *head;
+    if (getifaddrs(&head)) return 0;
+    int result = 0;
+    for (struct ifaddrs *it = head; it; it = it->ifa_next) {
+        if (!it->ifa_addr || !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK)) continue;
+        int family = it->ifa_addr->sa_family;
+        if (family != AF_INET && family != AF_INET6) continue;
+        socklen_t size = family == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6);
+        if (host && getnameinfo(it->ifa_addr, size, host, length, NULL, 0, NI_NUMERICHOST)) continue;
+        result = family == AF_INET ? 4 : 6;
+        if (result == 4) break;
+    }
+    freeifaddrs(head);
+    return result;
+}

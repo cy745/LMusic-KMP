@@ -60,6 +60,7 @@ jobs:
     timeout-minutes: 100
     env:
       VERSION: ${{ needs.plan.outputs.version }}
+      LMUSIC_SNAPSHOT_BUILD: ${{ github.ref == 'refs/heads/dev' && needs.plan.outputs.build || '' }}
       BUILD_ID: ${{ needs.plan.outputs.build }}
     steps:
       - uses: actions/checkout@v4
@@ -84,8 +85,6 @@ jobs:
       - name: Windows updater tests, native EXE and update ZIP
         if: matrix.platform == 'windows'
         shell: pwsh
-        env:
-          LMUSIC_SNAPSHOT_BUILD: ${{ github.ref == 'refs/heads/dev' && needs.plan.outputs.build || '' }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and !$env:DOWNLOAD_ORIGIN) { throw 'Missing DOWNLOAD_ORIGIN' }
@@ -118,8 +117,12 @@ jobs:
       - name: Linux DEB
         if: matrix.platform == 'linux'
         run: |
-          ./gradlew :composeApp:packageReleaseDeb -Plalilu.disable.ios.targets=true -Plmusic.desktop.version="$VERSION"
-          cp composeApp/build/compose/binaries/main-release/deb/*.deb "outgoing/LMusic-$VERSION-Linux-x64.deb"
+          sudo apt-get update
+          sudo apt-get install -y libvlc5 vlc-plugin-base libfontconfig1 libgl1 libcurl4-openssl-dev
+          bash tools/release/build-taglib.sh
+          ./gradlew :composeApp:linkReleaseExecutableLinuxX64 \
+            -Plalilu.enable.native.desktop=true -Plalilu.disable.ios.targets=true \
+            -Plmusic.desktop.version="$VERSION" --no-configuration-cache
           bash tools/release/prepare-deb.sh "outgoing/LMusic-$VERSION-Linux-x64.deb"
 
       - if: matrix.platform == 'macos'
@@ -136,12 +139,14 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           : "${APPLE_SIGN_IDENTITY:?}" "${APPLE_ID:?}" "${APPLE_ID_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
-          bash tools/release/package-macos.sh :composeApp:packageReleaseDmg \
-            -Plmusic.desktop.version="$VERSION" -Plmusic.release.build="$BUILD_ID"
+          bash tools/release/build-taglib.sh
+          ./gradlew :composeApp:vlcSetup :composeApp:linkReleaseExecutableMacosArm64 \
+            -Plalilu.enable.native.desktop=true -Plalilu.disable.ios.targets=true \
+            -Plmusic.desktop.version="$VERSION" --no-configuration-cache
           dmg="outgoing/LMusic-$VERSION-macOS-arm64.dmg"
-          cp composeApp/build/compose/binaries/main-release/dmg/*.dmg "$dmg"
           identity=$(security find-identity -v -p codesigning | awk -v team="($APPLE_TEAM_ID)" '/Developer ID Application:/ && index($0, team) {print $2}')
           test -n "$identity"
+          bash tools/release/package-macos.sh "$dmg" "$identity"
           codesign --force --timestamp --sign "$identity" "$dmg"
           xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_ID_PASSWORD" \
             --team-id "$APPLE_TEAM_ID" --wait

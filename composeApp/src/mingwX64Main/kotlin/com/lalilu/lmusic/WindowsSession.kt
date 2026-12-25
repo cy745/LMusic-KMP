@@ -36,7 +36,7 @@ internal class StartupCheck {
 
 internal object WindowsSession {
     private val startupCheck = StartupCheck()
-    const val managed = WINDOWS_PACKAGE_BUILD != 0
+    const val managed = DESKTOP_PACKAGE_BUILD != 0
     private lateinit var runtime: WindowsRuntime
     fun databasePath(path: String) = if (managed) runtime.databasePath(path) else path
     fun selectedAtMillis() = if (managed) runtime.selectedAtMillis() else null
@@ -50,11 +50,11 @@ internal object WindowsSession {
             require(args.firstOrNull()?.startsWith("--lmusic-setup-") != true)
             return
         }
-        runtime = WindowsRuntime(WINDOWS_PACKAGE_BUILD, args)
+        runtime = WindowsRuntime(DESKTOP_PACKAGE_BUILD, args)
         UpdateProbe.checking = runtime.validating
         thread = GetCurrentThreadId()
-        UpdateUi.installed = parseRelease(Base64.decode(WINDOWS_NOTES).decodeToString(), embedded = true)
-            .also { check(it.build == WINDOWS_PACKAGE_BUILD) }
+        UpdateUi.installed = parseRelease(Base64.decode(DESKTOP_NOTES).decodeToString(), embedded = true)
+            .also { check(it.build == DESKTOP_PACKAGE_BUILD) }
     }
 
     suspend fun release() {

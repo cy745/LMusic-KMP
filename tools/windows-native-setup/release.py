@@ -15,14 +15,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "release"))
 from changelog import FIELDS, ReleaseError, dump_json, metadata, order, parse
 
 
-def parse_changelog(text: str, target_version: str) -> dict:
+def parse_changelog(text: str, target_version: str, platform: str = "windows") -> dict:
     snapshot = os.getenv("LMUSIC_SNAPSHOT_BUILD")
     release = metadata(parse(text), target_version, int(snapshot) if snapshot else None)
     # Keep the Windows client's existing schema and unlabelled string lists.
     data = {key: release[key] for key in ("version", "build", "date")}
     data.update(size=0, sha256="")
     for field, items in release["changelog"].items():
-        data[field] = [item["text"] for item in items if "windows" in item["platforms"]]
+        data[field] = [item["text"] for item in items if platform in item["platforms"]]
     return data
 
 
@@ -94,6 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("version", help="例如 1.0.0 或 1.1.0-beta.1")
     parser.add_argument("--input", help="输入目录（含 LMusic-Setup-x64.exe、update.zip、CHANGELOG.md）")
     parser.add_argument("--output", help="输出目录")
+    parser.add_argument("--platform", choices=("windows", "macos", "linux"), default="windows")
     parser.add_argument("--metadata", help="CHANGELOG.md 路径；仅输出本版内嵌信息 JSON 到标准输出")
     parser.add_argument("--changelog", type=Path)
     args = parser.parse_args(argv)
@@ -102,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
         version = args.version
         if args.metadata:
             text = Path(args.metadata).read_text(encoding="utf-8")
-            sys.stdout.write(dump_json(parse_changelog(text, version)) + "\n")
+            sys.stdout.write(dump_json(parse_changelog(text, version, args.platform)) + "\n")
             return 0
         if not args.input or not args.output:
             raise ReleaseError("打包需要 --input 和 --output（或使用 --metadata）")

@@ -1,0 +1,4 @@
+package = com.lalilu.taglib
+headers = tag_c.h
+headerFilter = tag_c.h
+linkerOpts = -ltag_c

@@ -15,6 +15,7 @@ import com.lalilu.lmedia.domain.source.Snapshot
 import com.lalilu.lmedia.domain.source.SnapshotState
 import com.lalilu.lmedia.domain.model.toAudioExtra
 import io.github.vinceglb.filekit.*
+import io.ktor.http.decodeURLPart
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Semaphore
@@ -23,8 +24,14 @@ import org.koin.core.annotation.Single
 import kotlinx.io.files.FileNotFoundException
 import kotlin.io.encoding.Base64
 
+// FileKit on macOS returns a percent-encoded file URL. POSIX and VLC need the filesystem path.
+internal fun PlatformFile.desktopPath(): String {
+    val value = absolutePath()
+    return if (value.startsWith("file:///")) value.substring(7).decodeURLPart() else value
+}
+
 internal suspend fun PlatformFile.directoryConfig(): FileSystemSourceConfig {
-    val path = absolutePath()
+    val path = desktopPath()
     val bytes = bookmarkData().bytes
     return FileSystemSourceConfig(
         directoryBookmark = path,
@@ -142,7 +149,7 @@ class JvmFileSystemSource(
         files.mapIndexed { index, file ->
             async(Dispatchers.io) {
                 semaphore.withPermit {
-                    val path = file.absolutePath()
+                    val path = file.desktopPath()
                     val metadata = Taglib.readMetadata(path = path)
                         ?: return@async null
                     ensureActive()
