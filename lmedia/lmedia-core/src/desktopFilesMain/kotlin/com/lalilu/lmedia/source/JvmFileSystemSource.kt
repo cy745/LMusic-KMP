@@ -21,6 +21,26 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.koin.core.annotation.Single
 import kotlinx.io.files.FileNotFoundException
+import kotlin.io.encoding.Base64
+
+internal suspend fun PlatformFile.directoryConfig(): FileSystemSourceConfig {
+    val path = absolutePath()
+    val bytes = bookmarkData().bytes
+    return FileSystemSourceConfig(
+        directoryBookmark = path,
+        bookmarkBase64 = if (bytes.contentEquals(path.encodeToByteArray())) "" else Base64.encode(bytes),
+    )
+}
+
+// 旧版把二进制书签当成 UTF-8 保存，含 NUL 的内容不能再当成路径显示或使用。
+internal val FileSystemSourceConfig.displayPath: String
+    get() = directoryBookmark.takeUnless { '\u0000' in it }.orEmpty()
+
+internal suspend fun FileSystemSourceConfig.resolveDirectory(): PlatformFile {
+    require(displayPath.isNotBlank()) { "目录授权信息已损坏，请重新选择音乐文件夹" }
+    val bytes = if (bookmarkBase64.isEmpty()) directoryBookmark.encodeToByteArray() else Base64.decode(bookmarkBase64)
+    return PlatformFile.fromBookmarkData(bytes)
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Single(binds = [MediaSource::class, MediaDataSource::class])
@@ -38,16 +58,15 @@ class JvmFileSystemSource(
     override val contentState = stateStore.contentState
     private var loadingJob: Job? = null
 
-    val config: KVItem<FileSystemSourceConfig> = kv.obtain(
+    val directoryPath: String get() = config.value.displayPath
+
+    private val config: KVItem<FileSystemSourceConfig> = kv.obtain(
         key = "${name}Config",
         defaultValue = FileSystemSourceConfig(),
     ).apply { disableAutoSave() }
 
-    private val filePath: String
-        get() = config.value.directoryBookmark
-
     override fun init() {
-        if (filePath.isNotBlank()) {
+        if (config.value.directoryBookmark.isNotBlank()) {
             refresh(preserveReady = false)
         } else {
             stateStore.content.unavailable("Directory not configured")
@@ -61,8 +80,8 @@ class JvmFileSystemSource(
         stateStore.content.unavailable("Source disabled")
     }
 
-    fun selectDirectory(bookmark: String) {
-        config.value = config.value.copy(directoryBookmark = bookmark)
+    suspend fun selectDirectory(directory: PlatformFile) {
+        config.value = directory.directoryConfig()
         config.save()
         refresh(preserveReady = false)
     }
@@ -108,7 +127,7 @@ class JvmFileSystemSource(
     }
 
     private suspend fun load(taskId: Long): List<LAudio> = withContext(Dispatchers.Unconfined) {
-        val root = PlatformFile.fromBookmarkData(filePath.encodeToByteArray())
+        val root = config.value.resolveDirectory()
         val files = scanDesktopAudioFiles(root) { name ->
             stateStore.updateLoading(taskId, name, 0f)
         }
