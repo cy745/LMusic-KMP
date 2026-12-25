@@ -8,6 +8,8 @@
 [![Gradle](https://img.shields.io/badge/Gradle-8.11.1-orange?logo=gradle)](https://gradle.org)
 [![CI Status](https://github.com/cy745/LMusic-KMP/actions/workflows/main.yml/badge.svg)](https://github.com/cy745/LMusic-KMP/actions)
 
+[下载安装包](https://github.com/cy745/LMusic-KMP/releases) · [Code signing policy](CODE_SIGNING.md) · [隐私政策](PRIVACY.md)
+
 ## 截图
 
 <!-- TODO: 准备截图 -->

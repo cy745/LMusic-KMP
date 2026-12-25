@@ -682,6 +682,12 @@ footer .flex {
   }
   footer {
     font-size: 13px;
+    flex-wrap: wrap;
+    row-gap: 16px;
+  }
+  footer .policy {
+    order: 1;
+    width: 100%;
   }
 }
 @media (max-width: 360px) {

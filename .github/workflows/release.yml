@@ -11,7 +11,7 @@ permissions:
 
 env:
   DOWNLOAD_ORIGIN: ${{ vars.DOWNLOAD_ORIGIN || 'https://lmusic.lalilu.cn' }}
-  NATIVE_DESKTOP_REF: a0fe4e2034e47c0db78227219e656e5836c7b36b
+  SETUPKIT_REF: 54e58c4999ece0f6e87110539520b2d028dfdf69
 
 jobs:
   plan:
@@ -43,10 +43,9 @@ jobs:
       - name: Check Windows SDK access before starting all builds
         uses: actions/checkout@v4
         with:
-          repository: cy745/native-desktop
-          ref: ${{ env.NATIVE_DESKTOP_REF }}
-          ssh-key: ${{ secrets.NATIVE_DESKTOP_SSH_KEY }}
-          path: .native-desktop
+          repository: cy745/setupkit-kmp
+          ref: ${{ env.SETUPKIT_REF }}
+          path: .setupkit-kmp
           persist-credentials: false
 
   build:
@@ -81,10 +80,9 @@ jobs:
       - if: matrix.platform == 'windows'
         uses: actions/checkout@v4
         with:
-          repository: cy745/native-desktop
-          ref: ${{ env.NATIVE_DESKTOP_REF }}
-          ssh-key: ${{ secrets.NATIVE_DESKTOP_SSH_KEY }}
-          path: .native-desktop
+          repository: cy745/setupkit-kmp
+          ref: ${{ env.SETUPKIT_REF }}
+          path: .setupkit-kmp
           persist-credentials: false
       - if: matrix.platform == 'windows'
         uses: actions/checkout@v4
@@ -100,7 +98,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and !$env:DOWNLOAD_ORIGIN) { throw 'Missing DOWNLOAD_ORIGIN' }
           ./tools/release/windows-deps.ps1
-          ./tools/windows-native-setup/build.ps1 -Version $env:VERSION -NativeDesktopDir "$PWD/.native-desktop" `
+          ./tools/windows-native-setup/build.ps1 -Version $env:VERSION -NativeDesktopDir "$PWD/.setupkit-kmp" `
             -GradleOptions @(':composeApp:mingwX64Test', '--tests', 'com.lalilu.lmusic.settings.Windows*')
           Copy-Item "build/release/$env:VERSION/*" -Destination outgoing -Include '*.exe','*.zip','*.json'
 

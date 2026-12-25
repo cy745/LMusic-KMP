@@ -14,7 +14,10 @@ export async function getServerSideProps({ req, res, resolvedUrl }) {
     release ? "public, s-maxage=60, stale-while-revalidate=120" : "no-store",
   );
   return {
-    props: { snap, release, error, stablePath: legacy ? "/release" : "/" },
+    props: {
+      snap, release, error, stablePath: legacy ? "/release" : "/",
+      policyRevision: process.env.POLICY_REVISION || "dev",
+    },
   };
 }
 
@@ -138,7 +141,7 @@ function Changes({ release }) {
     </section>
   );
 }
-export default function ReleasePage({ snap, release, error, stablePath }) {
+export default function ReleasePage({ snap, release, error, stablePath, policyRevision }) {
   const sky = useRef(null);
   useEffect(() => startLake(sky.current), []);
   const heading = snap ? "下载测试包" : "下载 LMusic";
@@ -291,6 +294,9 @@ export default function ReleasePage({ snap, release, error, stablePath }) {
       </main>
       <footer className="flex wrap">
         {brand}
+        <a className="policy" href={`${repo}/blob/${policyRevision}/CODE_SIGNING.md`}>
+          Code signing policy
+        </a>
         <div className="flex">
           <a href={other}>{snap ? "正式版" : "Snapshot"}</a>
           <a href="#home">回到顶部 ↑</a>

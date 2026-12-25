@@ -65,9 +65,11 @@ python -B -X utf8 tools/release/changelog.py --metadata 1.0.1
 
 ## 构建和发布
 
+Windows 签名尚未启用。下载页的 [Code signing policy](../../CODE_SIGNING.md) 链接指向部署时的提交，Release 说明指向对应版本标签。获批并接入后，在生成最终 Setup 之后、计算发布清单的大小及摘要之前完成签名和验签。签名或验签失败时终止正式发布。已发布的 1.1.0 文件保持原样。
+
 正式版和 Snapshot 共用桌面包检查。macOS 通过 [package-macos.sh](package-macos.sh) 准备 VLC，挂载 DMG 检查应用程序快捷入口、SQLite、菜单和系统播放控制回调。Linux 通过 [prepare-deb.sh](prepare-deb.sh) 检查 SQLite，补齐系统 VLC 依赖和桌面菜单目录。重打 DEB 后再计算文件大小和摘要。
 
-1. 先在 Actions 手动运行 Release。工作流采用最新归档版本，先检查 `NATIVE_DESKTOP_SSH_KEY` 能否读取 `NATIVE_DESKTOP_REF` 指定的私有仓库提交，通过后再启动各平台构建。Windows 打包时会运行版本判断和下载回退测试。构建、签名和 Apple 公证完成后，可在各平台产物及 `release-preview` 中核对文件、清单和说明。手动运行不会公开发行文件。
+1. 先在 Actions 手动运行 Release。工作流采用最新归档版本，先检查能否读取 `SETUPKIT_REF` 固定的 SetupKit 公开提交，通过后再启动各平台构建。Windows 打包时会运行版本判断和下载回退测试。构建、签名和 Apple 公证完成后，可在各平台产物及 `release-preview` 中核对文件、清单和说明。手动运行不会公开发行文件。
 2. 核对预览和安装体验。正式发布前确认客户端已能读取统一清单，且仓库允许匿名下载。保护 `v*` 标签，仅从审核过的提交发布。
 3. 确认待发布区已归档并清空。推送与最新归档完全匹配的标签，例如 `v1.0.1` 或 `v1.1.0-beta.1`，触发重新构建并自动发布。预发布标记为 Prerelease，不占用 GitHub Latest。
 
@@ -87,7 +89,6 @@ python -B -X utf8 tools/release/changelog.py --metadata 1.0.1
 | 类型 | 名称 | 用途 |
 | --- | --- | --- |
 | Variables | `DOWNLOAD_ORIGIN`（可选） | 默认 `https://lmusic.lalilu.cn`。仅更换 Worker 域名时同步修改，使用 HTTPS 根域名 |
-| Secrets | `NATIVE_DESKTOP_SSH_KEY` | 专用于打包的 SSH 部署密钥，只读访问私有的 `cy745/native-desktop`。先确认工作流固定的提交已同步到远端 |
 | Secrets | `KEYSTORE_JKS_BASE64`、`KEYSTORE_PROPERTIES_BASE64` | 现有 Android 发布签名和属性文件，CI 负责指定密钥库路径 |
 | Secrets | `MACOS_CERT_BASE64`、`MACOS_CERT_PASSWORD`、`APPLE_SIGN_IDENTITY`、`APPLE_ID`、`APPLE_ID_PASSWORD`、`APPLE_TEAM_ID` | 现有 Developer ID 证书及公证凭据 |
 

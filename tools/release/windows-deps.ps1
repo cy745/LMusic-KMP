@@ -23,7 +23,7 @@ try {
 $bootstrap = @(
     '-Plalilu.disable.ios.targets=true'
     '-Plalilu.enable.native.desktop=true'
-    "-PnativeDesktopDir=$PWD/.native-desktop"
+    "-PnativeDesktopDir=$PWD/.setupkit-kmp"
     ':windowsSdk:compileKotlinMingwX64'
 )
 ./gradlew.bat --no-configuration-cache --max-workers=2 @bootstrap

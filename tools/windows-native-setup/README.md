@@ -6,7 +6,7 @@
 
 ## 本地构建
 
-Windows x64，JDK 和 Gradle Wrapper、Kotlin/Native、Visual Studio x64 C++ 工具及可再发行组件、Windows SDK、.NET Framework 4.x、Python 3.11+。同级检出 `native-desktop`（插件、SDK、资源读取器）。准备好工程的 Windows 依赖及 Okio mingwX64 3.18.2 源码缓存。非同级目录给 build.ps1 传 `-NativeDesktopDir`，在 IDE 中使用 Gradle 属性 `nativeDesktopDir` 指定同一路径。
+Windows x64，JDK 和 Gradle Wrapper、Kotlin/Native、Visual Studio x64 C++ 工具及可再发行组件、Windows SDK、.NET Framework 4.x、Python 3.11+。同级检出 `setupkit-kmp`（插件、SDK、资源读取器）。准备好工程的 Windows 依赖及 Okio mingwX64 3.18.2 源码缓存。非同级目录给 build.ps1 传 `-NativeDesktopDir`，在 IDE 中使用 Gradle 属性 `nativeDesktopDir` 指定同一路径。
 
 在 LMusic-KMP 根目录执行以下 PowerShell 命令。脚本只做本地构建，不上传。
 

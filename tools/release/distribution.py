@@ -55,6 +55,7 @@ def notes(info):
     for key, asset in info["assets"].items():
         if key != "windows-x64-update":
             lines.append(f"- {asset['name']} · [Cloudflare]({asset['cloudflare']}) · [GitHub]({asset['github']})")
+    lines.extend(["", f"[Code signing policy](https://github.com/{REPO}/blob/v{info['version']}/CODE_SIGNING.md)"])
     return "\n".join(lines) + "\n"
 
 

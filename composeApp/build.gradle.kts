@@ -118,8 +118,8 @@ kotlin {
                 outputs.dir(generated)
                 doLast {
                     check(hasWindowsSdk) {
-                        "Windows build requires native-desktop/windows/sdk. " +
-                            "Check out ../native-desktop or set -PnativeDesktopDir=<native-desktop root>."
+                        "Windows build requires setupkit-kmp/windows/sdk. " +
+                            "Check out ../setupkit-kmp or set -PnativeDesktopDir=<setupkit-kmp root>."
                     }
                     val build = if (distribution.get().isEmpty()) 0 else {
                         val json = Base64.getDecoder().decode(release.get()).decodeToString()

@@ -52,7 +52,9 @@ class DistributionTest(unittest.TestCase):
         info = self.bundle()
         self.assertEqual(json.loads((self.out / "latest.json").read_bytes()), info)
         self.assertEqual(len(list(self.out.iterdir())), len(PACKAGES) + 2)
-        self.assertIn("[Android, Web] 保留播放位置。", (self.out / "notes.md").read_text("utf8"))
+        notes = (self.out / "notes.md").read_text("utf8")
+        self.assertIn("[Android, Web] 保留播放位置。", notes)
+        self.assertIn("[Code signing policy](https://github.com/cy745/LMusic-KMP/blob/v1.2.0-beta.1/CODE_SIGNING.md)", notes)
         self.assertEqual(info["affectedPlatforms"], ["android", "web"])
         self.assertEqual(set(info["assets"]), {"windows-x64", "windows-x64-update", "android", "macos-arm64", "linux-x64"})
         for asset in info["assets"].values():

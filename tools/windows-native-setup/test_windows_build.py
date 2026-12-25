@@ -1,4 +1,4 @@
-"""Exercise the real Gradle tasks with an absent native-desktop checkout."""
+"""Exercise the real Gradle tasks with an absent setupkit-kmp checkout."""
 import subprocess
 import sys
 import tempfile
@@ -30,7 +30,7 @@ class WindowsBuildTest(unittest.TestCase):
                         self.assertEqual(result.returncode, 0, log[-2500:])
                     else:
                         self.assertNotEqual(result.returncode, 0)
-                        self.assertIn("native-desktop/" + required, log, log[-2500:])
+                        self.assertIn("setupkit-kmp/" + required, log, log[-2500:])
                         self.assertIn("-PnativeDesktopDir=", log)
                         self.assertNotIn("Unresolved reference", log)
 

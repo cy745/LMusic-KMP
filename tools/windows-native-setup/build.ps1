@@ -1,11 +1,11 @@
 # Build local assets only. The version and internal build are declared in CHANGELOG.md.
 param([Parameter(Mandatory=$true)][string]$Version,
-      [string]$NativeDesktopDir = "$PSScriptRoot/../../../native-desktop",
+      [string]$NativeDesktopDir = "$PSScriptRoot/../../../setupkit-kmp",
       [Parameter(ValueFromRemainingArguments)] [string[]]$GradleOptions)
 $ErrorActionPreference = 'Stop'
 $project = (Resolve-Path "$PSScriptRoot/../..").Path
 if (!(Test-Path -LiteralPath "$NativeDesktopDir/windows/sdk/build.gradle.kts" -PathType Leaf)) {
-    throw "Windows SDK missing in $NativeDesktopDir. Use -NativeDesktopDir to specify the native-desktop repository."
+    throw "Windows SDK missing in $NativeDesktopDir. Use -NativeDesktopDir to specify the setupkit-kmp repository."
 }
 $framework = (Resolve-Path -LiteralPath $NativeDesktopDir).Path
 $notes = "$project/CHANGELOG.md"
