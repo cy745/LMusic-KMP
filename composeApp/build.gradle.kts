@@ -108,19 +108,13 @@ kotlin {
             }.standardOutput.asBytes.map { Base64.getEncoder().encodeToString(it) }
             val icon = rootProject.layout.projectDirectory.file("androidApp/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
             val generated = layout.buildDirectory.dir("generated/windowsPackage")
-            val hasWindowsSdk = rootProject.findProject(":windowsSdk") != null
             val metadata = tasks.register("generateWindowsPackage") {
-                inputs.property("hasWindowsSdk", hasWindowsSdk)
                 inputs.property("version", distribution)
                 inputs.property("notes", release)
                 inputs.property("downloadOrigin", downloadOrigin)
                 inputs.file(icon)
                 outputs.dir(generated)
                 doLast {
-                    check(hasWindowsSdk) {
-                        "Windows build requires setupkit-kmp/windows/sdk. " +
-                            "Check out ../setupkit-kmp or set -PnativeDesktopDir=<setupkit-kmp root>."
-                    }
                     val build = if (distribution.get().isEmpty()) 0 else {
                         val json = Base64.getDecoder().decode(release.get()).decodeToString()
                         (groovy.json.JsonSlurper().parseText(json) as Map<*, *>)["build"].toString().toInt()
@@ -203,7 +197,7 @@ kotlin {
         findByName("mingwX64Main")?.dependsOn(roomMain)
         findByName("mingwX64Test")?.dependencies { implementation(libs.ktor.client.mock) }
         mingwX64Main.dependencies {
-            rootProject.findProject(":windowsSdk")?.let { implementation(it) }
+            implementation(libs.setupkit.runtime)
             implementation(libs.kotlinx.serialization)
             implementation("androidx.sqlite:sqlite-framework:2.7.0-alpha02")
             // Ktor 在 Windows 原生的 HTTP 引擎（基于 WinHTTP）

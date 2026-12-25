@@ -3,13 +3,6 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {
     includeBuild("build-logic")
-    if (providers.gradleProperty("lmusic.windows.version").isPresent) {
-        val pluginDir = file(providers.gradleProperty("nativeDesktopDir").getOrElse("../setupkit-kmp")).resolve("packaging-plugin")
-        check(pluginDir.resolve("build.gradle.kts").isFile) {
-            "Windows packaging requires setupkit-kmp/packaging-plugin. Check out ../setupkit-kmp or set -PnativeDesktopDir=<setupkit-kmp root>."
-        }
-        includeBuild(pluginDir)
-    }
     repositories {
         google {
             mavenContent {
@@ -114,12 +107,7 @@ include(":lmedia:lmedia-server")
 include(":lmedia:lmedia-client")
 include(":lmedia:lmedia-coil")
 
-val windowsSdkDir = file(providers.gradleProperty("nativeDesktopDir").getOrElse("../setupkit-kmp")).resolve("windows/sdk")
-if (System.getProperty("os.name").startsWith("Windows") && windowsSdkDir.resolve("build.gradle.kts").isFile) {
-    include(":windowsSdk")
-    project(":windowsSdk").projectDir = windowsSdkDir
-    if (providers.gradleProperty("lmusic.windows.version").isPresent) {
-        include(":windowsSetup")
-        project(":windowsSetup").projectDir = file("tools/windows-native-setup")
-    }
+if (System.getProperty("os.name").startsWith("Windows") && providers.gradleProperty("lmusic.windows.version").isPresent) {
+    include(":windowsSetup")
+    project(":windowsSetup").projectDir = file("tools/windows-native-setup")
 }

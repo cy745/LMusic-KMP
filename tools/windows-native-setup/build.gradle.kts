@@ -1,4 +1,4 @@
-plugins { id("com.lalilu.native.desktop") }
+plugins { alias(libs.plugins.setupkit) }
 
 val version = providers.gradleProperty("lmusic.windows.version")
 val buildId = providers.exec {

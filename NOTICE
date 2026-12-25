@@ -20,6 +20,12 @@ thirdparty/navigation3-ui/ directory.
    - License: Apache License 2.0
    - Notes: The code has no original copyright notice, and an Apache-2.0 license header has been added
 
+3. SetupKit
+   - Location: tools/windows-native-setup/player_okio.py and check_player_reader.py
+   - Url: https://github.com/cy745/setupkit-kmp/tree/54e58c4/windows/reader
+   - License: Apache License 2.0
+   - Notes: Adapted the Windows resource reader build and tests for LMusic.
+
 For the full text of the Apache License 2.0,
 see <https://www.apache.org/licenses/LICENSE-2.0.txt>.
 

@@ -69,7 +69,7 @@ Windows 签名尚未启用。下载页的 [Code signing policy](../../CODE_SIGNI
 
 正式版和 Snapshot 共用桌面包检查。macOS 通过 [package-macos.sh](package-macos.sh) 准备 VLC，挂载 DMG 检查应用程序快捷入口、SQLite、菜单和系统播放控制回调。Linux 通过 [prepare-deb.sh](prepare-deb.sh) 检查 SQLite，补齐系统 VLC 依赖和桌面菜单目录。重打 DEB 后再计算文件大小和摘要。
 
-1. 先在 Actions 手动运行 Release。工作流采用最新归档版本，先检查能否读取 `SETUPKIT_REF` 固定的 SetupKit 公开提交，通过后再启动各平台构建。Windows 打包时会运行版本判断和下载回退测试。构建、签名和 Apple 公证完成后，可在各平台产物及 `release-preview` 中核对文件、清单和说明。手动运行不会公开发行文件。
+1. 先在 Actions 手动运行 Release。工作流采用最新归档版本并检查资源读取适配。Windows 构建从 Maven Central 获取版本目录中指定的 SetupKit 插件和运行库。Windows 打包时会运行版本判断和下载回退测试。构建、签名和 Apple 公证完成后，可在各平台产物及 `release-preview` 中核对文件、清单和说明。手动运行不会公开发行文件。
 2. 核对预览和安装体验。正式发布前确认客户端已能读取统一清单，且仓库允许匿名下载。保护 `v*` 标签，仅从审核过的提交发布。
 3. 确认待发布区已归档并清空。推送与最新归档完全匹配的标签，例如 `v1.0.1` 或 `v1.1.0-beta.1`，触发重新构建并自动发布。预发布标记为 Prerelease，不占用 GitHub Latest。
 

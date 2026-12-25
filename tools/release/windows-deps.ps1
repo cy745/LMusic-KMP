@@ -23,8 +23,7 @@ try {
 $bootstrap = @(
     '-Plalilu.disable.ios.targets=true'
     '-Plalilu.enable.native.desktop=true'
-    "-PnativeDesktopDir=$PWD/.setupkit-kmp"
-    ':windowsSdk:compileKotlinMingwX64'
+    ':composeApp:downloadKotlinNativeDistribution'
 )
 ./gradlew.bat --no-configuration-cache --max-workers=2 @bootstrap
 $cache = "$HOME/.gradle/caches/modules-2/files-2.1/com.squareup.okio/okio-mingwx64/3.18.2"

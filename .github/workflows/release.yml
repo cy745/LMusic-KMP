@@ -11,7 +11,6 @@ permissions:
 
 env:
   DOWNLOAD_ORIGIN: ${{ vars.DOWNLOAD_ORIGIN || 'https://lmusic.lalilu.cn' }}
-  SETUPKIT_REF: 54e58c4999ece0f6e87110539520b2d028dfdf69
 
 jobs:
   plan:
@@ -40,13 +39,7 @@ jobs:
           node --test tools/release/worker/test.mjs
           python -B -m unittest discover -s tools/release
           python -B tools/windows-native-setup/test_release.py
-      - name: Check Windows SDK access before starting all builds
-        uses: actions/checkout@v4
-        with:
-          repository: cy745/setupkit-kmp
-          ref: ${{ env.SETUPKIT_REF }}
-          path: .setupkit-kmp
-          persist-credentials: false
+          python -B tools/windows-native-setup/check_player_reader.py
 
   build:
     needs: plan
@@ -80,13 +73,6 @@ jobs:
       - if: matrix.platform == 'windows'
         uses: actions/checkout@v4
         with:
-          repository: cy745/setupkit-kmp
-          ref: ${{ env.SETUPKIT_REF }}
-          path: .setupkit-kmp
-          persist-credentials: false
-      - if: matrix.platform == 'windows'
-        uses: actions/checkout@v4
-        with:
           repository: bitsycore/compose-desktop-native
           ref: v1.13.0-2
           path: .compose-port
@@ -98,7 +84,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and !$env:DOWNLOAD_ORIGIN) { throw 'Missing DOWNLOAD_ORIGIN' }
           ./tools/release/windows-deps.ps1
-          ./tools/windows-native-setup/build.ps1 -Version $env:VERSION -NativeDesktopDir "$PWD/.setupkit-kmp" `
+          ./tools/windows-native-setup/build.ps1 -Version $env:VERSION `
             -GradleOptions @(':composeApp:mingwX64Test', '--tests', 'com.lalilu.lmusic.settings.Windows*')
           Copy-Item "build/release/$env:VERSION/*" -Destination outgoing -Include '*.exe','*.zip','*.json'
 
