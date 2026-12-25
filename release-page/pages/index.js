@@ -16,7 +16,7 @@ export async function getServerSideProps({ req, res, resolvedUrl }) {
   return {
     props: {
       snap, release, error, stablePath: legacy ? "/release" : "/",
-      policyRevision: process.env.POLICY_REVISION || "dev",
+      policyRevision: process.env.POLICY_REVISION || "main",
     },
   };
 }

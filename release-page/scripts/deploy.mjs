@@ -31,7 +31,7 @@ const files = await Promise.all(sources.map(async file => ({
 })));
 const deployment = await request('/v13/deployments', {
   name: target.name, project, target: 'production', files,
-  env: { POLICY_REVISION: process.env.GITHUB_SHA || 'dev' },
+  env: process.env.GITHUB_SHA ? { POLICY_REVISION: process.env.GITHUB_SHA } : {},
   projectSettings: { framework: 'nextjs', installCommand: 'npm ci', buildCommand: 'npm run build' },
   meta: { sourceCommit: process.env.GITHUB_SHA || '', source: 'snapshot-ci' },
 });

@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### 调整
-- [Web] 正式版和 Snapshot 下载页增加 Windows 代码签名说明入口。
+- [Web] 可从正式版和 Snapshot 下载页查看 Windows 代码签名说明。
 
 ### 问题修复
 - [Windows] 修复屏幕缩放比例较高时，安装和卸载窗口可能超出屏幕可用区域的问题。
