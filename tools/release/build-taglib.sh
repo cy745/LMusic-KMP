@@ -2,19 +2,19 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 src=${TAGLIB_SRC:-"$PWD/build/taglib-src"}
-rev=6b2630e588ba9601b2796e3a85f9f694144c754f
+rev=54ae7d8ac45755e286a5c574280f48d5bef93aef # upstream v2.3.1
 if [[ ! -d "$src" ]]; then
     git init -q "$src"
-    git -C "$src" fetch --depth=1 https://github.com/cy745/taglib.git "$rev"
+    git -C "$src" fetch --depth=1 https://github.com/taglib/taglib.git "$rev"
     git -C "$src" checkout -q --detach FETCH_HEAD
     git -C "$src" submodule update --init --depth=1 3rdparty/utfcpp
 fi
 [[ $(git -C "$src" rev-parse HEAD) == "$rev" ]]
-[[ $(git -C "$src/3rdparty/utfcpp" rev-parse HEAD) == df857efc5bbc2aa84012d865f7d7e9cccdc08562 ]]
+[[ $(git -C "$src/3rdparty/utfcpp" rev-parse HEAD) == 819011bb01628fe1aa2f1da9f2c842a48fd5680b ]]
 rpath='$ORIGIN'
 shared=OFF
 if [[ $(uname -s) == Darwin ]]; then rpath=@loader_path; shared=ON; fi
-cmake -S "$src" -B build/taglib -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=$shared -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+cmake -DHAVE_CRUN_LIB=OFF -S "$src" -B build/taglib -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=$shared -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
     -DBUILD_TESTING=OFF -DBUILD_BINDINGS=ON -DCMAKE_INSTALL_LIBDIR=lib \
     -DCMAKE_INSTALL_PREFIX="$PWD/build/native" -DCMAKE_INSTALL_RPATH="$rpath"
 cmake --build build/taglib --parallel 5

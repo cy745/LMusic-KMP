@@ -22,7 +22,8 @@ class NativeUpdateTest {
             val hash = HashingSink.sha256(blackholeSink())
             var received = 0L
             hash.buffer().use { sink ->
-                fetchAsset(client, checkNotNull(release.cloudflare), release.size, origin) { data, size ->
+                val url = if (origin.isEmpty()) githubArchive(release.version) else checkNotNull(release.cloudflare)
+                fetchAsset(client, url, release.size, origin) { data, size ->
                     sink.write(data, 0, size)
                     received += size
                 }

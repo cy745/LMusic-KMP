@@ -16,3 +16,6 @@ internal fun openPath(path: String): CPointer<TagLib_File>? = memScoped {
 }
 
 internal fun openFd(fd: Int) = lmusic_taglib_open_fd(fd)
+
+internal fun desktopTaglibVersion() =
+    taglib_runtime_version()?.toKString().orEmpty().also { taglib_tag_free_strings() }

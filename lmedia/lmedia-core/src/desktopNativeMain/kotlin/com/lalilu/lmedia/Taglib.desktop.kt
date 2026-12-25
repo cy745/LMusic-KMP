@@ -11,9 +11,7 @@ import kotlinx.coroutines.withContext
 
 @Suppress("EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING")
 actual object Taglib {
-    private val runtimeVersion by lazy {
-        taglib_runtime_version()?.toKString().orEmpty().also { taglib_tag_free_strings() }
-    }
+    private val runtimeVersion by lazy { desktopTaglibVersion() }
 
     actual fun version(): String = runtimeVersion
 
