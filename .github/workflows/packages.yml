@@ -53,7 +53,7 @@ jobs:
         include:
           - { platform: windows, os: windows-2025 }
           - { platform: android, os: ubuntu-latest }
-          - { platform: linux, os: ubuntu-latest }
+          - { platform: linux, os: ubuntu-24.04 }
           - { platform: macos, os: macos-15 }
           - { platform: web, os: ubuntu-latest }
     runs-on: ${{ matrix.os }}
@@ -118,7 +118,7 @@ jobs:
         if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libvlc5 vlc-plugin-base libfontconfig1 libgl1 libcurl4-openssl-dev
+          sudo apt-get install -y libvlc5 vlc-plugin-base libfontconfig1 libgl-dev libx11-dev libdbus-1-dev libcurl4-openssl-dev
           bash tools/release/build-taglib.sh
           ./gradlew :composeApp:linkReleaseExecutableLinuxX64 \
             -Plalilu.enable.native.desktop=true -Plalilu.disable.ios.targets=true \

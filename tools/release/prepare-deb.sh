@@ -25,7 +25,7 @@ Package: com.lalilu.lmusic
 Version: ${VERSION/-/~}+$BUILD_ID
 Architecture: amd64
 Maintainer: LMusic <https://github.com/cy745/LMusic-KMP>
-Depends: libc6, libstdc++6, libgcc-s1, zlib1g, libfontconfig1, libgl1, libx11-6, libcurl4 | libcurl4t64, libvlc5, vlc-plugin-base, xdg-utils
+Depends: libc6, libcrypt1, libdbus-1-3, libstdc++6, libgcc-s1, zlib1g, libfontconfig1, libgl1, libx11-6, libcurl4 | libcurl4t64, libvlc5, vlc-plugin-base, xdg-utils
 Description: LMusic local music player
 EOF
 ldd "$app/LMusic" | tee "$root/deps.txt"
