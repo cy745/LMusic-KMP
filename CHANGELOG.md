@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-25 (2026122514)
+
 ### 调整
 - [Desktop, Android] 新版 Snapshot 可覆盖安装，之后也可以直接升级到下一正式版。
 - [Windows] Snapshot 测试版改用与正式版相同的 EXE 安装器。
