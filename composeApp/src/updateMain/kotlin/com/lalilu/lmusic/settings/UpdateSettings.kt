@@ -42,6 +42,7 @@ internal enum class UpdateStep(
     Cancelled("已取消下载", "未安装新版本，可以继续使用当前版本", "重新下载"),
     Verified("更新已就绪", "下载完成，安装时将重启播放器，歌单会保留", "安装并重启"),
     PackageReady("更新已就绪", "请在系统安装界面确认更新", "安装更新"),
+    OpenFailed("无法打开安装包", "已保留下载的安装包，可重新打开或手动安装", "重新打开"),
     InstallPermission("需要安装权限", "请允许 LMusic 安装应用，返回后点击安装更新", "安装更新"),
     OpeningInstaller("正在打开安装包", "请按系统提示完成安装", null),
     Installing("正在安装更新", "播放器即将重启，完成后会显示新版本", null),
@@ -52,7 +53,8 @@ internal enum class UpdateStep(
     Failed("更新未完成", "下载或安装没有完成，已保留当前版本，请重试", "重试");
 
     val busy get() = action == null || this == Preparing
-    val error get() = this == Failed || this == CheckFailed
+    val error get() = this == Failed || this == CheckFailed || this == OpenFailed
+    val canOpenPackage get() = this == PackageReady || this == OpenFailed
     val canDownload get() = this == Offered || this == Cancelled || this == Failed
 }
 
@@ -80,7 +82,9 @@ private fun formatDate(date: String): String {
 internal fun displayedRelease(step: UpdateStep, installed: AppRelease?, candidate: AppRelease?): AppRelease? =
     when (step) {
         UpdateStep.OtherPlatforms, UpdateStep.Offered, UpdateStep.Preparing, UpdateStep.Cancelled, UpdateStep.Verified,
-        UpdateStep.PackageReady, UpdateStep.InstallPermission, UpdateStep.OpeningInstaller, UpdateStep.Installing, UpdateStep.Failed -> candidate?.takeIf { it.build > (installed?.build ?: 0) } ?: installed
+        UpdateStep.PackageReady, UpdateStep.OpenFailed, UpdateStep.InstallPermission,
+        UpdateStep.OpeningInstaller, UpdateStep.Installing, UpdateStep.Failed ->
+            candidate?.takeIf { it.build > (installed?.build ?: 0) } ?: installed
         else -> installed
     }
 
@@ -158,7 +162,7 @@ data object UpdateSettingsScreen : Screen, ScreenInfoFactory {
                         UpdateHeader(step)
                         Spacer(Modifier.height(if (short) 20.dp else 32.dp))
                         ReleaseCard(step, installed, shown, available, cancelling)
-                        if ((step.canDownload || step == UpdateStep.PackageReady || step == UpdateStep.InstallPermission) && available) {
+                        if ((step.canDownload || step.canOpenPackage || step == UpdateStep.InstallPermission) && available) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 TextButton(onClick = { UpdateUi.next?.invoke(UpdateIntent.Recheck) }) { Text("再次检查") }
                                 if (step.canDownload && shown?.cloudflare != null) {

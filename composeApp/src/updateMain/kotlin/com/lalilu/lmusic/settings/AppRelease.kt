@@ -33,6 +33,12 @@ internal data class AppRelease(
 
 private const val RELEASE_ASSET_HOST = "release-assets.githubusercontent.com"
 private const val GITHUB_LATEST = "$REPOSITORY/releases/latest/download/latest.json"
+
+private fun isReleaseVersion(version: String): Boolean {
+    val number = "(?:0|[1-9][0-9]*)"
+    return version.length <= 48 && Regex("$number[.]$number[.]$number(?:-beta[.][1-9][0-9]*)?").matches(version)
+}
+
 internal enum class UpdateTarget(val platform: String, val asset: String, private val suffix: String) {
     Windows("windows", "windows-x64-update", "Windows-x64.zip"),
     MacOS("macos", "macos-arm64", "macOS-arm64.dmg"),
@@ -40,6 +46,11 @@ internal enum class UpdateTarget(val platform: String, val asset: String, privat
     Android("android", "android", "Android.apk");
 
     fun archiveName(version: String) = "LMusic-$version-$suffix"
+
+    fun isArchive(name: String): Boolean {
+        val version = name.removePrefix("LMusic-").removeSuffix("-$suffix")
+        return name == archiveName(version) && isReleaseVersion(version)
+    }
 }
 
 internal fun githubArchive(version: String, target: UpdateTarget = updateTarget) =
@@ -74,8 +85,7 @@ private fun readRelease(
     obj: JsonObject, asset: JsonObject, embedded: Boolean, notes: (String) -> List<String>
 ): AppRelease {
     val version = obj.requireString("version")
-    val number = "(?:0|[1-9][0-9]*)"
-    require(version.length <= 48 && Regex("$number[.]$number[.]$number(?:-beta[.][1-9][0-9]*)?").matches(version))
+    require(isReleaseVersion(version))
     val versionLong = strictLong(obj.require("build"), "build")
     require(versionLong in 1..Int.MAX_VALUE) { "Release version out of range" }
     val build = versionLong.toInt()
