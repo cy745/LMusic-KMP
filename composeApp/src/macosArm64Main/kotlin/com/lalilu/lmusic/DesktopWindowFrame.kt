@@ -5,9 +5,14 @@ package com.lalilu.lmusic
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalPlatformWindowInsets
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.PlatformInsets
 import androidx.compose.ui.platform.PlatformWindowInsets
+import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import com.compose.sdl.ComposeNativeWindow
 import com.compose.sdl.ApplicationScope
 import com.compose.sdl.ComposeWindowScope
@@ -86,9 +91,25 @@ internal fun NSWindow.configureInitialBounds(visible: CValue<CGRect>) {
     }
 }
 
+// SDL updates the drawable and pointer scale, but ComposeRootHost keeps its startup density.
+internal class MacWindowInfo(host: WindowInfo, val density: Density) : WindowInfo by host {
+    override val containerDpSize: DpSize
+        get() = with(density) { containerSize.toSize().toDpSize() }
+}
+
+// statusBarsPadding observes state read by this getter, not replacement of the static local.
+internal class MacWindowInsets(
+    private val parent: PlatformWindowInsets,
+    private val titlePx: State<Int>,
+) : PlatformWindowInsets by parent {
+    override val statusBars: PlatformInsets
+        get() = with(parent.statusBars) { PlatformInsets(left, maxOf(top, titlePx.value), right, bottom) }
+}
+
 @Composable
 internal fun ComposeWindowScope.DesktopWindowFrame(app: ApplicationScope, content: @Composable () -> Unit) {
     var titleHeight by remember(window) { mutableStateOf(0.dp) }
+    var scale by remember(window) { mutableFloatStateOf(window.pixelDensity) }
     val resizing = remember(window) { mutableStateOf(false) }
     DisposableEffect(app, window) {
         val cocoa = window.cocoaWindow() ?: return@DisposableEffect onDispose {}
@@ -111,13 +132,20 @@ internal fun ComposeWindowScope.DesktopWindowFrame(app: ApplicationScope, conten
             val height = cocoa.frame.useContents { size.height } - cocoa.contentLayoutRect.useContents { size.height }
             titleHeight = if (cocoa.styleMask and NSWindowStyleMaskFullScreen != 0uL) 0.dp else height.dp
         }
-        updateHeight()
+        fun updateDisplay() {
+            val current = cocoa.backingScaleFactor.toFloat()
+            if (current.isFinite() && current > 0f) scale = current
+            updateHeight()
+        }
+        updateDisplay()
         val dragMonitor = cocoa.observeTitleDrag { titleHeight.value.toDouble() }
         val center = NSNotificationCenter.defaultCenter
         val resize = MacLiveResize(app, window, resizing)
         fun observe(name: String?, action: () -> Unit) =
             center.addObserverForName(checkNotNull(name), cocoa, null) { action() }
         val observers = listOf(
+            observe(NSWindowDidChangeBackingPropertiesNotification, ::updateDisplay),
+            observe(NSWindowDidChangeScreenNotification, ::updateDisplay),
             observe(NSWindowDidEnterFullScreenNotification, ::updateHeight),
             observe(NSWindowDidExitFullScreenNotification) {
                 // SDL restores its original window style when leaving full screen.
@@ -136,15 +164,14 @@ internal fun ComposeWindowScope.DesktopWindowFrame(app: ApplicationScope, conten
     }
 
     val parent = LocalPlatformWindowInsets.current
-    val titlePx = with(LocalDensity.current) { titleHeight.roundToPx() }
-    val insets = remember(parent, titlePx) {
-        object : PlatformWindowInsets by parent {
-            override val statusBars = with(parent.statusBars) {
-                PlatformInsets(left, maxOf(top, titlePx), right, bottom)
-            }
-        }
-    }
+    val host = LocalWindowInfo.current
+    val fontScale = LocalDensity.current.fontScale
+    val info = remember(host, scale, fontScale) { MacWindowInfo(host, Density(scale, fontScale)) }
+    val titlePx = rememberUpdatedState(with(info.density) { titleHeight.roundToPx() })
+    val insets = remember(parent) { MacWindowInsets(parent, titlePx) }
     CompositionLocalProvider(
+        LocalDensity provides info.density,
+        LocalWindowInfo provides info,
         LocalPlatformWindowInsets provides insets,
         LocalWindowResizeInProgress provides resizing,
         content = content,

@@ -1,7 +1,15 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, androidx.compose.ui.InternalComposeUiApi::class)
 
 package com.lalilu.lmusic
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.PlatformInsets
+import androidx.compose.ui.platform.PlatformWindowInsets
+import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import kotlinx.cinterop.useContents
 import platform.AppKit.*
 import platform.CoreGraphics.CGRectMake
@@ -9,6 +17,35 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class MacWindowBoundsTest {
+    @Test
+    fun attachedSidebarReadsTheCurrentTitleInsetAcrossScaleAndFullscreenChanges() {
+        val parent = object : PlatformWindowInsets {
+            override val statusBars = PlatformInsets(1, 0, 2, 3)
+        }
+        val title = mutableIntStateOf(64)
+        val insets = MacWindowInsets(parent, title)
+        for (pixels in listOf(64, 32, 0, 32, 64)) {
+            title.intValue = pixels
+            assertEquals(PlatformInsets(1, pixels, 2, 3), insets.statusBars)
+        }
+    }
+
+    @Test
+    fun switchingRetinaKeepsLogicalSizeEvenWhenTheHostKeepsItsStartupDensity() {
+        val host = object : WindowInfo {
+            override val isWindowFocused = true
+            override var containerSize = IntSize(2560, 1600)
+            override val containerDpSize get() = DpSize((containerSize.width / 2).dp, (containerSize.height / 2).dp)
+        }
+        for (scale in listOf(2, 1, 2)) {
+            val info = MacWindowInfo(host, Density(scale.toFloat(), 1.2f))
+            host.containerSize = IntSize(1280 * scale, 800 * scale)
+            assertEquals(DpSize(1280.dp, 800.dp), info.containerDpSize)
+            host.containerSize = IntSize(720 * scale, 540 * scale)
+            assertEquals(DpSize(720.dp, 540.dp), info.containerDpSize)
+        }
+    }
+
     @Test
     fun fitsVisibleAreaInPointsAndLeavesSmallerWindowsAlone() {
         NSApplication.sharedApplication
