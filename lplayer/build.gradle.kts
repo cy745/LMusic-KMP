@@ -60,6 +60,9 @@ kotlin {
     targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
         .matching { it.name in setOf("mingwX64", "macosArm64", "linuxX64") }.configureEach {
             if (name == "mingwX64") stageWindowsVlcRuntime(this)
+            if (name == "linuxX64" || name == "macosArm64") binaries.all {
+                linkerOpts("-L" + rootDir.resolve("build/native/lib"))
+            }
             compilations.getByName("main").cinterops.create("libvlc") {
                 val root = file("src/nativeInterop/vlc")
                 definitionFile.set(root.resolve("vlc.def"))

@@ -1,6 +1,5 @@
 package com.lalilu.lhistory
 
-import androidx.compose.animation.animateBounds
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -10,13 +9,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.lalilu.Slot
 import com.lalilu.adaptiveValue
-import com.lalilu.component.AdaptiveLookaheadScope
+import com.lalilu.component.AnimatedColumnGrid
 import com.lalilu.component.LazyGridContent
 import com.lalilu.component.adaptiveGridPadding
 import com.lalilu.lhistory.viewmodel.HistoryVM
@@ -119,29 +117,22 @@ internal fun RecentlyPlayedGrid(
 
     // AudioItemCard 自带 16dp 的左右内边距。
     val extraPadding = adaptiveGridPadding() - 16.dp
-    AdaptiveLookaheadScope lookahead@{
-        Grid(
-            modifier = Modifier.fillMaxWidth()
-                .padding(horizontal = extraPadding)
-                .animateBounds(this@lookahead),
-            // 统一从 0 分配列宽，避免歌名、歌手名的最小宽度影响整列。
-            config = { repeat(columns) { column(minmax(0.dp, 1.fr)) } }
-        ) {
-            items.forEach { audio ->
-                key(audio.playbackId) {
-                    AudioItemCard(
-                        modifier = Modifier.fillMaxWidth().animateBounds(this@lookahead),
-                        sharedMapPrefix = "history_panel",
-                        id = audio.playbackId,
-                        title = audio.title,
-                        subtitle = audio.subtitle,
-                        imageData = audio,
-                        enabled = isAudioPlayable(audio),
-                        onPlay = { onPlay(audio) },
-                        onNavigateToDetail = { sharedMap -> onNavigateToDetail(audio, sharedMap) }
-                    )
-                }
-            }
-        }
+    AnimatedColumnGrid(
+        items = items,
+        itemKey = { it.playbackId },
+        columns = columns,
+        modifier = Modifier.padding(horizontal = extraPadding),
+    ) { audio ->
+        AudioItemCard(
+            modifier = Modifier.fillMaxWidth(),
+            sharedMapPrefix = "history_panel",
+            id = audio.playbackId,
+            title = audio.title,
+            subtitle = audio.subtitle,
+            imageData = audio,
+            enabled = isAudioPlayable(audio),
+            onPlay = { onPlay(audio) },
+            onNavigateToDetail = { sharedMap -> onNavigateToDetail(audio, sharedMap) }
+        )
     }
 }

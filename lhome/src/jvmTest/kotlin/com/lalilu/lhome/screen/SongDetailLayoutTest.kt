@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.lalilu.WindowWrapper
+import com.lalilu.component.LocalWindowResizeInProgress
 import com.lalilu.lhome.component.SongAlbumInfoCard
 import com.lalilu.lhome.screen.detail.MetadataInfos
 import com.lalilu.lmedia.domain.model.LAlbum
@@ -34,6 +36,66 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class SongDetailLayoutTest {
+    @Test
+    fun compactTransitionFinishesInBothDirectionsBeforeMouseUp() =
+        runDesktopComposeUiTest(width = 800, height = 1200) {
+            val width = mutableIntStateOf(599)
+            val resizing = mutableStateOf(false)
+            val song = LAudio(id = "test", title = "Track title", extra = mapOf("albumName" to "Tag album"))
+            val album = LAlbum(id = "album", title = "Album card")
+            setContent {
+                CompositionLocalProvider(
+                    LocalWindowResizeInProgress provides resizing,
+                    LocalDensity provides Density(1f),
+                    LocalInspectionMode provides true,
+                ) {
+                    KoinApplication(application = {}) {
+                        MaterialTheme {
+                            WindowWrapper(Modifier.width(width.intValue.dp)) {
+                                SongDetailScreenContent(song, listOf(album), albumTrackCount = 2)
+                            }
+                        }
+                    }
+                }
+            }
+            fun bounds(text: String) = onNodeWithText(text).fetchSemanticsNode().boundsInRoot
+            waitForIdle()
+            val compactCard = bounds("Album card")
+            mainClock.autoAdvance = false
+            runOnIdle {
+                resizing.value = true
+                width.intValue = 600
+            }
+            mainClock.advanceTimeBy(80)
+            val moving = bounds("Track title")
+            val movingCard = bounds("Album card")
+            mainClock.advanceTimeBy(1000)
+            val wide = bounds("Track title")
+            val wideCard = bounds("Album card")
+            assertEquals(298f, wide.left)
+            assertTrue(moving.left > wide.left)
+            assertTrue(movingCard.top > wideCard.top && movingCard.top < compactCard.top)
+            assertEquals(340f, wideCard.width)
+            assertTrue(bounds("Tag album").top >= wideCard.bottom)
+            runOnIdle { width.intValue = 599 }
+            mainClock.advanceTimeBy(80)
+            val returning = bounds("Track title")
+            val returningCard = bounds("Album card")
+            mainClock.advanceTimeBy(1000)
+            val narrow = bounds("Track title")
+            assertTrue(returning.top > wide.top && returning.top < narrow.top)
+            assertTrue(returningCard.top > wideCard.top && returningCard.top < compactCard.top)
+            assertEquals(compactCard, bounds("Album card"))
+            assertTrue(compactCard.top >= narrow.bottom)
+            val tag = bounds("Tag album")
+            assertTrue(tag.top >= compactCard.bottom)
+            runOnIdle { resizing.value = false }
+            mainClock.advanceTimeBy(500)
+            assertEquals(narrow, bounds("Track title"))
+            assertEquals(compactCard, bounds("Album card"))
+            assertEquals(tag, bounds("Tag album"))
+        }
+
     @Test
     fun resizingUsesTheContentWidthAndKeepsTheAlbumInItsOwnRow() =
         runDesktopComposeUiTest(width = 2000, height = 1600) {

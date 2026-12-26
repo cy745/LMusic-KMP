@@ -33,6 +33,7 @@ typedef void (*lm_close_cb)(void *);
     X(void, media_player_set_pause, (void *, int)) \
     X(void, media_player_stop, (void *)) \
     X(int, media_player_can_pause, (void *)) \
+    X(int, media_player_is_seekable, (void *)) \
     X(int, media_player_get_state, (void *)) \
     X(int64_t, media_player_get_time, (void *)) \
     X(int64_t, media_player_get_length, (void *)) \

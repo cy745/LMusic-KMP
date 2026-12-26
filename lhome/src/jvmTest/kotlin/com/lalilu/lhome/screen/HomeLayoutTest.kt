@@ -15,6 +15,7 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.lalilu.WindowWrapper
+import com.lalilu.component.LocalWindowResizeInProgress
 import com.lalilu.component.adaptiveGridPadding
 import com.lalilu.lhome.component.DailyCardWidth
 import com.lalilu.lhome.component.LocalDesktopRowPaging
@@ -155,6 +156,7 @@ class HomeLayoutTest {
         count: Int,
         initialWidth: Int,
         scrolled: Boolean = false,
+        resizing: MutableState<Boolean>? = null,
         check: ComposeUiTest.(MutableIntState) -> Unit,
     ) {
         val original = EntryPanel.screenEntry.value
@@ -163,7 +165,10 @@ class HomeLayoutTest {
             runDesktopComposeUiTest(width = 1680, height = 600) {
                 val width = mutableIntStateOf(initialWidth)
                 setContent {
-                    CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(1f),
+                        LocalWindowResizeInProgress provides resizing,
+                    ) {
                         MaterialTheme {
                             LookaheadScope {
                                 WindowWrapper(Modifier.width(width.intValue.dp)) {
@@ -186,6 +191,38 @@ class HomeLayoutTest {
             }
         } finally {
             EntryPanel.screenEntry.value = original
+        }
+    }
+
+    @Test
+    fun shortcutsTrackTheEdgeDuringResizeAndAnimateOnlyTheColumnChange() {
+        val dragging = mutableStateOf(false)
+        runShortcutTest(count = 9, initialWidth = 900, resizing = dragging) { width ->
+            fun third() = onNodeWithText("entry-3").fetchSemanticsNode().boundsInRoot
+            val start = third()
+            mainClock.autoAdvance = false
+            runOnIdle { dragging.value = true }
+            for (w in (896 downTo 848 step 4) + (852..900 step 4)) {
+                runOnIdle { width.intValue = w }
+                mainClock.advanceTimeByFrame()
+                val bounds = third()
+                assertEquals(start.top, bounds.top)
+                val leftMargin = onNodeWithText("entry-1").fetchSemanticsNode().boundsInRoot.left
+                assertTrue(kotlin.math.abs(w - bounds.right - leftMargin) <= 1f,
+                    "Width $w, left margin $leftMargin, third entry $bounds")
+            }
+            runOnIdle { width.intValue = 820 }
+            mainClock.advanceTimeBy(80)
+            val moving = third()
+            mainClock.advanceTimeBy(1000)
+            val end = third()
+            assertTrue(moving.left > end.left && moving.left < start.left)
+            assertTrue(moving.top > start.top && moving.top < end.top)
+            runOnIdle { dragging.value = false }
+            repeat(6) {
+                mainClock.advanceTimeByFrame()
+                assertEquals(end, third())
+            }
         }
     }
 

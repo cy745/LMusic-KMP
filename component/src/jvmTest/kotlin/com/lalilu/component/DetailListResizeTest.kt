@@ -111,6 +111,15 @@ class DetailListResizeTest {
 
             checkGap(first, "before resize")
             runOnIdle { resizing.value = true }
+            // A slow drag reverses direction without a mouse-up or a layout breakpoint.
+            val widening = (355..415 step 5).toList()
+            val tracking = (widening + (410 downTo 350 step 5)).map { w ->
+                runOnIdle { width.value = w.dp }
+                mainClock.advanceTimeByFrame()
+                checkGap(first, "continuous drag to ${w}dp")
+            }
+            assertTrue(tracking.take(widening.size).zipWithNext().all { (a, b) -> b > a }, "cover follows widening")
+            assertTrue(tracking.drop(widening.lastIndex).zipWithNext().all { (a, b) -> b < a }, "cover follows narrowing")
             for (w in listOf(400, 315, 465, 605, 620, 540, 385, 610)) {
                 runOnIdle { width.value = w.dp }
                 mainClock.advanceTimeByFrame()
@@ -129,9 +138,11 @@ class DetailListResizeTest {
                 mainClock.advanceTimeByFrame()
                 checkGap(first, "wide to compact, frame $it")
             }
+            assertTrue(whileDragging.distinct().size > 2, "the cover must animate during the gesture")
             assertTrue(whileDragging.last() - whileDragging.first() > 20, "the cover grows during the gesture")
             runOnIdle { width.value = 640.dp }
             mainClock.advanceTimeByFrame()
+            checkGap(first, "reversed before mouse-up")
             runOnIdle { resizing.value = false }
             repeat(40) {
                 mainClock.advanceTimeByFrame()

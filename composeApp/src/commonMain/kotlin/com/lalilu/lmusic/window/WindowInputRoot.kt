@@ -21,8 +21,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInputModeManager
 
 /**
- * The Windows Native host always reports Keyboard. Like Compose Desktop, classify mouse
- * presses as Touch before clickable requests focus so only keyboard focus is highlighted.
+ * Native hosts can report Keyboard for mouse clicks. Classify pointer presses as Touch
+ * before clickable requests focus so only keyboard focus is highlighted.
  */
 @Composable
 internal fun WindowInputRoot(content: @Composable BoxScope.() -> Unit) {

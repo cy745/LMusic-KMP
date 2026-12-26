@@ -1,6 +1,5 @@
 package com.lalilu.lhome.extensions
 
-import androidx.compose.animation.animateBounds
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,7 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lalilu.RemixIcon
-import com.lalilu.component.AdaptiveLookaheadScope
+import com.lalilu.component.AnimatedColumnGrid
 import com.lalilu.component.LazyGridContent
 import com.lalilu.component.adaptiveGridPadding
 import com.lalilu.lhome.component.homeLayout
@@ -61,31 +60,19 @@ object EntryPanel : LazyGridContent {
 
             // 入口跨行时保留同一组合节点，让位置和宽度从当前值过渡到新网格。
             item(key = "home_entries", span = { GridItemSpan(maxLineSpan) }) {
-                val columns = homeLayout().entryColumns
-                AdaptiveLookaheadScope lookahead@{
-                    Grid(
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(horizontal = adaptiveGridPadding())
-                            .animateBounds(this@lookahead),
-                        config = {
-                            // 不同语言的入口文案共用相同的列宽。
-                            repeat(columns) { column(minmax(0.dp, 1.fr)) }
-                            columnGap(8.dp)
-                            rowGap(8.dp)
-                        }
-                    ) {
-                        entries.forEach { item ->
-                            key(item.key) {
-                                val info = (item.actualScreen() as? ScreenInfoFactory)?.provideScreenInfo()
-                                EntryItem(
-                                    modifier = Modifier.animateBounds(this@lookahead),
-                                    title = info?.title?.invoke() ?: item.key,
-                                    icon = info?.icon ?: RemixIcon.System.errorWarningLine,
-                                    onClick = { AppRouter.intent(NavIntent.Jump(item)) }
-                                )
-                            }
-                        }
-                    }
+                AnimatedColumnGrid(
+                    items = entries,
+                    itemKey = { it.key },
+                    columns = homeLayout().entryColumns,
+                    modifier = Modifier.padding(horizontal = adaptiveGridPadding()),
+                    gap = 8.dp,
+                ) { item ->
+                    val info = (item.actualScreen() as? ScreenInfoFactory)?.provideScreenInfo()
+                    EntryItem(
+                        title = info?.title?.invoke() ?: item.key,
+                        icon = info?.icon ?: RemixIcon.System.errorWarningLine,
+                        onClick = { AppRouter.intent(NavIntent.Jump(item)) }
+                    )
                 }
             }
         }
@@ -94,7 +81,6 @@ object EntryPanel : LazyGridContent {
 
 @Composable
 private fun EntryItem(
-    modifier: Modifier = Modifier,
     title: String,
     icon: DrawableResource,
     onClick: () -> Unit
@@ -117,7 +103,7 @@ private fun EntryItem(
         MaterialTheme.colorScheme.surfaceContainerLow
 
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(containerColor)

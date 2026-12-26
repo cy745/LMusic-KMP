@@ -13,8 +13,24 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
+import kotlinx.io.IOException
 
 class PosixMusicFolderTest {
+    @Test
+    fun incompleteListingFailsButVanishedEntriesAreSkipped() = runBlocking {
+        checkScanError("EOF", 0)
+        checkScanError("gone", ENOENT, entry = true)
+        checkScanError("protected", EACCES, entry = true)
+        assertFailsWith<IOException> { checkScanError("listing", EIO) }
+        assertFailsWith<IOException> { checkScanError("subfolder", EIO, entry = true) }
+        assertFailsWith<IOException> { checkScanError("root", EACCES) }
+        assertFailsWith<IOException> {
+            scanDesktopAudioFiles(PlatformFile("/tmp/LMusic-missing-${Random.nextLong()}")) {}
+        }
+        Unit
+    }
+
     @Test
     fun scansUnicodePathAndKeepsBothArtists() = runBlocking {
         val directory = "/tmp/LMusic-音乐-${Random.nextLong().toULong()}"
@@ -37,7 +53,7 @@ class PosixMusicFolderTest {
             }
             val config = PlatformFile(directory).directoryConfig()
             assertTrue(config.displayPath.contains("音乐"))
-            val found = scanDesktopAudioFiles(config.resolveDirectory()) {}.single()
+            val found = scanDesktopAudioFiles(config.resolveDirectory()) { set_posix_errno(EIO) }.single()
             assertTrue(found.desktopPath().endsWith("/星☆.flac"))
             val metadata = assertNotNull(Taglib.readMetadata(found.desktopPath()))
             assertEquals("Unicode scan", metadata.title)

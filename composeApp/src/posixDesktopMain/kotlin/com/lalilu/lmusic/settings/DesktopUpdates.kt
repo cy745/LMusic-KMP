@@ -6,9 +6,7 @@ import androidx.compose.runtime.*
 import com.lalilu.lmusic.*
 import kotlinx.coroutines.*
 import okio.FileSystem
-import okio.HashingSource
-import okio.blackholeSink
-import okio.buffer
+import okio.Path
 import okio.use
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import kotlin.io.encoding.Base64
@@ -39,7 +37,7 @@ internal fun BindDesktopUpdates() {
                     when {
                         intent == UpdateIntent.Recheck -> checkRelease()
                         step.canDownload -> transfer(checkNotNull(UpdateUi.candidate), intent)
-                        step == UpdateStep.PackageReady -> openInstaller(checkNotNull(UpdateUi.candidate))
+                        step.canOpenPackage -> openInstaller(checkNotNull(UpdateUi.candidate))
                         else -> checkRelease()
                     }
                 } catch (e: CancellationException) {
@@ -69,19 +67,13 @@ private suspend fun checkRelease() {
     }
     val result = releaseStep(installed.build, latest) { false }
     if (result != UpdateStep.Current) UpdateUi.candidate = latest
-    UpdateUi.step = result
-}
-
-private fun verify(release: AppRelease, file: okio.Path = installer(release)) {
-    check(FileSystem.SYSTEM.metadata(file).size == release.size)
-    val source = HashingSource.sha256(FileSystem.SYSTEM.source(file))
-    source.buffer().use { it.readAll(blackholeSink()) }
-    check(source.hash.hex() == release.sha256)
+    val cached = result == UpdateStep.Offered && withContext(Dispatchers.IO) {
+        FileSystem.SYSTEM.exists(installer(latest)) && runCatching { matchesPackage(latest, installer(latest)) }.getOrDefault(false)
+    }
+    UpdateUi.step = if (cached) UpdateStep.PackageReady else result
 }
 
 private suspend fun transfer(release: AppRelease, intent: UpdateIntent) {
-    val cdn = release.cloudflare.takeUnless { intent == UpdateIntent.GitHub }
-    UpdateUi.source = if (cdn == null) "GitHub" else "Cloudflare"
     UpdateUi.step = UpdateStep.Preparing
     UpdateUi.percent = 0
     val job = currentCoroutineContext().job
@@ -89,24 +81,15 @@ private suspend fun transfer(release: AppRelease, intent: UpdateIntent) {
     withContext(Dispatchers.IO) {
         val fs = FileSystem.SYSTEM
         fs.createDirectories(directory)
-        fs.list(directory).filter { it.name.startsWith("LMusic-") && it != installer(release) }.forEach { fs.delete(it) }
-        val temp = directory / "download.part"
         val file = installer(release)
-        try {
-            fs.sink(temp).buffer().use { sink ->
-                var received = 0L
-                updateClient().use { client ->
-                    fetchAsset(client, cdn ?: githubArchive(release.version), release.size, DESKTOP_DOWNLOAD_ORIGIN) { bytes, n ->
-                        sink.write(bytes, 0, n)
-                        received += n
-                        UpdateUi.percent = (received * 100 / release.size).toInt()
-                    }
-                }
+        cleanUpdateDirectory(file, fs)
+        updateClient().use { client ->
+            downloadPackage(release, intent, file, onProgress = { source, percent ->
+                UpdateUi.source = source
+                UpdateUi.percent = percent
+            }) { url, write ->
+                fetchAsset(client, url, release.size, DESKTOP_DOWNLOAD_ORIGIN, write)
             }
-            verify(release, temp)
-            fs.atomicMove(temp, file)
-        } finally {
-            fs.delete(temp)
         }
     }
     UpdateUi.step = UpdateStep.PackageReady
@@ -114,9 +97,14 @@ private suspend fun transfer(release: AppRelease, intent: UpdateIntent) {
 
 private suspend fun openInstaller(release: AppRelease) {
     UpdateUi.step = UpdateStep.OpeningInstaller
-    withContext(Dispatchers.IO) {
-        verify(release)
-        check(openExternal(installer(release).toString()))
+    UpdateUi.step = withContext(Dispatchers.IO) {
+        openVerifiedPackage(release, installer(release), ::openExternal)
     }
-    UpdateUi.step = UpdateStep.PackageReady
+}
+
+internal fun openVerifiedPackage(release: AppRelease, file: Path, open: (String) -> Boolean): UpdateStep {
+    check(matchesPackage(release, file))
+    if (open(file.toString())) return UpdateStep.PackageReady
+    open(checkNotNull(file.parent).toString())
+    return UpdateStep.OpenFailed
 }

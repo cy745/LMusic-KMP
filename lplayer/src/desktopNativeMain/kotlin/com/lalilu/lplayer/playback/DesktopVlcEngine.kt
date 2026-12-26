@@ -21,6 +21,15 @@ private const val ERROR = 7
 private val scheme = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
 private val library by lazy { checkNotNull(lm_vlc_open()) { "Cannot load libVLC 3" } }
 
+// A stream may reject a seek or land on a distant keyframe. Keep playing at the actual position.
+internal suspend fun seekVlc(seekable: Boolean, seek: () -> Unit, settled: () -> Boolean) {
+    if (!seekable) return
+    seek()
+    withTimeoutOrNull(5000) {
+        while (!settled()) delay(20)
+    }
+}
+
 /** The runtime serializes all transport and observation calls on the playback dispatcher. */
 internal class DesktopVlcEngine(
     private val scope: CoroutineScope,
@@ -115,10 +124,11 @@ internal class DesktopVlcEngine(
     override suspend fun seekTo(positionMs: Long) {
         val native = player ?: return
         val target = positionMs.coerceAtLeast(0)
-        library.pointed.media_player_set_time_fn!!(native, target)
-        withTimeout(5000) {
-            while (player == native && abs(currentPosition() - target) > 500) delay(20)
-        }
+        seekVlc(
+            seekable = library.pointed.media_player_is_seekable_fn!!(native) != 0,
+            seek = { library.pointed.media_player_set_time_fn!!(native, target) },
+            settled = { player != native || abs(currentPosition() - target) <= 500 },
+        )
     }
 
     fun setVolume(value: Float) {
