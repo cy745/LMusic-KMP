@@ -16,6 +16,9 @@ import kotlinx.cinterop.*
 import platform.AppKit.*
 import platform.CoreGraphics.CGPoint
 import platform.CoreGraphics.CGPointMake
+import platform.CoreGraphics.CGRect
+import platform.CoreGraphics.CGRectMake
+import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSNotificationCenter
 import sdl3.SDL_GetPointerProperty
 import sdl3.SDL_GetWindowProperties
@@ -58,6 +61,31 @@ private fun NSWindow.observeTitleDrag(titleHeight: () -> Double): Any? {
     }
 }
 
+// AppKit frames are in points, including on Retina displays. Keep the window on
+// its own screen, clear of the menu bar and Dock, without re-centering it.
+internal fun NSWindow.configureInitialBounds(visible: CValue<CGRect>) {
+    if (styleMask and NSWindowStyleMaskFullScreen != 0uL) return
+    visible.useContents {
+        val left = origin.x
+        val bottom = origin.y
+        val width = size.width
+        val height = size.height
+        if (width <= 0 || height <= 0) return
+        val minimumWidth = minOf(640.0, width)
+        val minimumHeight = minOf(480.0, height)
+        setMinSize(CGSizeMake(minimumWidth, minimumHeight))
+        frame.useContents {
+            val w = size.width.coerceIn(minimumWidth, width)
+            val h = size.height.coerceIn(minimumHeight, height)
+            val x = origin.x.coerceIn(left, left + (width - w))
+            val y = origin.y.coerceIn(bottom, bottom + (height - h))
+            if (x != origin.x || y != origin.y || w != size.width || h != size.height) {
+                setFrame(CGRectMake(x, y, w, h), display = true)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun ComposeWindowScope.DesktopWindowFrame(app: ApplicationScope, content: @Composable () -> Unit) {
     var titleHeight by remember(window) { mutableStateOf(0.dp) }
@@ -77,6 +105,7 @@ internal fun ComposeWindowScope.DesktopWindowFrame(app: ApplicationScope, conten
             cocoa.titlebarSeparatorStyle = NSTitlebarSeparatorStyle.NSTitlebarSeparatorStyleNone
         }
         applyTitleBar()
+        (cocoa.screen ?: NSScreen.mainScreen)?.let { cocoa.configureInitialBounds(it.visibleFrame) }
 
         fun updateHeight() {
             val height = cocoa.frame.useContents { size.height } - cocoa.contentLayoutRect.useContents { size.height }
