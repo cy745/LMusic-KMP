@@ -17,6 +17,7 @@ import com.compose.sdl.ComposeNativeWindow
 import com.compose.sdl.ApplicationScope
 import com.compose.sdl.ComposeWindowScope
 import com.lalilu.component.LocalWindowResizeInProgress
+import com.lalilu.lmusic.window.WindowInputRoot
 import kotlinx.cinterop.*
 import platform.AppKit.*
 import platform.CoreGraphics.CGPoint
@@ -174,6 +175,7 @@ internal fun ComposeWindowScope.DesktopWindowFrame(app: ApplicationScope, conten
         LocalWindowInfo provides info,
         LocalPlatformWindowInsets provides insets,
         LocalWindowResizeInProgress provides resizing,
-        content = content,
-    )
+    ) {
+        WindowInputRoot { content() }
+    }
 }
