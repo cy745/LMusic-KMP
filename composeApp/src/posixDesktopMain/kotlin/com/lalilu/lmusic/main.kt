@@ -13,6 +13,7 @@ import com.lalilu.ScreenModeHandler
 import com.lalilu.component.scrollbar.ProvideDesktopScrollbars
 import com.lalilu.lhome.component.LocalDesktopRowPaging
 import com.lalilu.lmusic.impl.CoverNetworkClient
+import com.lalilu.lmusic.impl.installDesktopImageLoader
 import com.compose.sdl.Window
 import com.compose.sdl.nativeComposeApp
 import com.lalilu.lalbum.screen.LocalResizableAlbumWaterfall
@@ -36,6 +37,7 @@ fun main() {
     }) {
         diskCache { DiskCache.Builder().directory(cacheRoot / "covers").build() }
     }
+    installDesktopImageLoader()
     nativeComposeApp {
         val state = rememberWindowState(width = 1280.dp, height = 800.dp)
         Window(onCloseRequest = { exitApplication() }, title = "LMusic", state = state) {

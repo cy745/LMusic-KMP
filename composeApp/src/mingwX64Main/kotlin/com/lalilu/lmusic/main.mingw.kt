@@ -44,7 +44,7 @@ import com.compose.sdl.Window
 import com.compose.sdl.nativeComposeApp
 import com.lalilu.lalbum.screen.LocalResizableAlbumWaterfall
 import com.lalilu.component.LocalWindowResizeInProgress
-import com.lalilu.lmusic.impl.installMingwImageLoader
+import com.lalilu.lmusic.impl.installDesktopImageLoader
 import com.lalilu.lmusic.window.NativeWindowFrame
 import com.lalilu.lmusic.window.withWindowPresentation
 import io.github.vinceglb.filekit.FileKit
@@ -100,8 +100,7 @@ internal fun runWindowsApplication() {
         }) {
             diskCache { DiskCache.Builder().directory(cacheRoot / "covers").build() }
         }
-        // Coil 的 mingw 移植版会为 null 数据的请求抛异常，先套一层兜底，避免组合阶段直接炸掉进程
-        installMingwImageLoader()
+        installDesktopImageLoader()
 
     }
     if (!UpdateProbe.checking) initializeLive()
