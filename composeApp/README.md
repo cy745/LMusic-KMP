@@ -1,27 +1,13 @@
 # composeApp
 
-应用入口模块，包含各平台的启动入口和主应用配置。
+LMusic 的共享应用界面和平台入口。先看 [App.kt](src/commonMain/kotlin/com/lalilu/lmusic/App.kt)，再从目标平台跟踪窗口、生命周期和服务的初始化。
 
-## 平台入口
+| 平台 | 入口 |
+| --- | --- |
+| Android | [androidApp · MainActivity](../androidApp/src/main/kotlin/com/lalilu/lmusic/MainActivity.kt) |
+| iOS | [MainViewController](src/iosMain/kotlin/com/lalilu/lmusic/MainViewController.kt) |
+| Windows x64 | [mingwX64Main](src/mingwX64Main/kotlin/com/lalilu/lmusic/main.mingw.kt) |
+| macOS arm64、Linux x64 | [posixDesktopMain](src/posixDesktopMain/kotlin/com/lalilu/lmusic/main.kt) |
+| Web 编译目标 | [wasmJsMain](src/wasmJsMain/kotlin/com/lalilu/lmusic/main.kt) |
 
-| 平台 | 入口文件 |
-|------|----------|
-| Android | `src/androidMain/kotlin/.../MainActivity.kt` |
-| iOS | `src/iosMain/kotlin/.../MainViewController.kt` |
-| Desktop | `src/desktopMain/kotlin/.../main.kt` |
-| Web | `src/wasmJsMain/kotlin/.../main.kt` |
-
-## 功能
-
-- 应用启动初始化
-- 主题配置
-- 导航栈管理
-- Koin 依赖注入配置
-
-## 依赖模块
-
-- `common` - 通用工具
-- `component` - UI 组件
-- `lplayer` - 播放器
-- `lhome` - 主页
-- `lmedia:*` - 媒体库
+运行与测试见[开发文档](../docs/README.md)。桌面端使用 [Kotlin/Native](../docs/desktop-native-migration.md)，平台打包由 [packages.yml](../.github/workflows/packages.yml) 统一管理。

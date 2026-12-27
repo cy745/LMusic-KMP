@@ -17,10 +17,7 @@
 | Compose UI | `runComposeUiTest` + `compose.ui.test` | Composable 渲染、交互、tag 查询 | `commonTest`（JVM） |
 | Koin 集成 | `startKoin { ... }` + `stopKoin()` | 验证 Koin 装载后的收集行为 | `commonTest` |
 
-> 当前 `build-logic` 的 `setupMultiplatform()` 把 `wasmJs.testTask` 关闭，
-> 所以测试目标限定为 `commonTest` (JVM) + 各平台 instrumented test。
-
----
+`commonTest` 是共享测试源码集。运行时需选择具体目标，例如 JVM 的 `jvmTest`。平台专属逻辑在对应平台的测试源码集中验证。
 
 ## 2. 测试工具一览
 
@@ -37,14 +34,6 @@
 > 之所以放在 `commonMain`：上述实现都无平台 / Compose 依赖，
 > 放在 main 源码集既能被多模块复用，又能避免 KMP testFixtures 的样板。
 
-各模块 `commonTest` 自带的依赖（新增依赖时同步更新本表）：
-
-| 模块 | commonTest 依赖 |
-|---|---|
-| `lmedia:lmedia-client` | `kotlin.test`、`kotlinx-coroutines-test`（`runTest`）、`ktor-client-mock`（HTTP 层用例） |
-
----
-
 ## 3. 约定
 
 1. **测试类名**：`<被测类>Test`，与被测类放同包路径
@@ -54,7 +43,7 @@
 5. **Compose**：用 `runComposeUiTest { setContent { ... } }`
 6. **tag**：所有可测试 Composable 必须带 `Modifier.testTag("...")`，
    命名约定 `preference_<type>_<key>` 与 `settings_group_*`
-7. **依赖**：新增 `commonTest.dependencies { ... }` 项时同步更新本指南
+7. **依赖**：测试依赖在所属模块的 Gradle 配置中声明
 
 ---
 
@@ -119,133 +108,26 @@ class XxxDialogTest {
 
 ## 5. 运行测试
 
-```bash
-# 单模块
-./gradlew :common:commonTest
-./gradlew :lsettings:commonTest
-./gradlew :lplayer:commonTest
+在仓库根目录使用 JDK 21。Windows PowerShell 下将 `./gradlew` 换成 `.\gradlew.bat`。按改动范围选择命令。
 
-# 全部（按现有 CI 习惯）
-./gradlew commonTest
-
-# 仅 JVM
-./gradlew :common:jvmTest
+```sh
+./gradlew :common:jvmTest :lsettings:jvmTest :lplayer:jvmTest "-Plalilu.disable.ios.targets=true"
+./gradlew :lplayer:playback-core:jvmTest :lmedia:lmedia-content:jvmTest :lmedia:lmedia-client:jvmTest "-Plalilu.disable.ios.targets=true"
 ```
 
-### 5.1 前置条件
+检查各模块 `build/reports/tests/` 下的报告，核对实际执行和跳过的用例。JVM 测试无法替代[原生桌面验证](desktop-native-migration.md)和[播放验收](player-playback-acceptance.md)。
 
-- **JDK 21**：Gradle daemon、JVM 编译和测试统一使用 21。daemon 的版本由
-  `gradle/gradle-daemon-jvm.properties` 固定，其优先级高于 `JAVA_HOME`。
-  将 `JAVA_HOME` 和 IDE 的 Gradle JDK 也设置为已安装的 JDK 21，保持启动环境一致。
-  缺少 JDK 21 时，Gradle 可自动下载。
-  使用仓库自带的 `./gradlew` 执行测试。
-- **VLC 原生资源**：桌面端原生播放用例依赖仓库内的 VLC 二进制
-  （`lplayer/src/jvmMain/assets/<os>/vlc/`，被 `.gitignore` 排除，不随克隆分发）。
-  首次运行或资源过期（改了 `composeApp` 的 `vlcSetup` 配置）时先执行：
+### 5.1 可选的集成测试
 
-  ```bash
-  ./gradlew :composeApp:vlcSetup
-  ```
+- `lplayer` 的 VLC 音频夹具测试需要 `LMUSIC_NATIVE_RESOURCES` 指向包含 `vlc/` 的目录，`LMUSIC_NATIVE_AUDIO_FIXTURE` 指向时长超过 12 秒的本地音频文件。缺少资源时相关用例会跳过。准备方式见[原生二进制说明](native-binaries.md)。
+- macOS 的 [RococoaTest](../lplayer/src/jvmTest/kotlin/com/lalilu/test/RococoaTest.kt) 需要 `libwrapper.dylib` 和 `librococoa.dylib`。可以将 `LMUSIC_NATIVE_RESOURCES` 指向仓库内的 [macOS 资源目录](../lplayer/src/jvmMain/assets/macos)。同时运行 VLC 测试时，请使用同时包含这两个库和 `vlc/` 的目录。桥接库缺失时测试会失败。
+- [WebDAV 真实服务测试](../lmedia/lmedia-client/src/jvmTest/kotlin/com/lalilu/lmedia/source/webdav/WebDavLiveServerTest.kt)读取 `LMUSIC_WEBDAV_URL`、`LMUSIC_WEBDAV_USERNAME`、`LMUSIC_WEBDAV_PASSWORD` 和 `LMUSIC_WEBDAV_ROOT`。使用独立测试账户，在本机设置环境变量，避免把凭据写进仓库或测试报告。
 
-  ⚠️ `vlcSetup` 会**先删光目标目录中的 dll 再重写**，不要往该目录放自备 dll。
-  用 `shouldIncludeAllVlcFiles = true` 时资源约 58 MB（UPX 压缩后），minimal 配置只有约 10 MB——
-  后者会让网络音源与内存回调播放失败。
-- **真实音频夹具**：`LMUSIC_NATIVE_AUDIO_FIXTURE` 需指向一个 **≥ 12 秒**的真实音频文件
-  （原生用例会 seek 到 12s，过短会失败）。可用 ffmpeg 生成：
+### 5.2 Android 设备测试
 
-  ```bash
-  ffmpeg -f lavfi -i "sine=frequency=440:duration=30" -ac 1 -ar 44100 -b:a 64k native-audio.mp3
-  ```
+`./gradlew :lmedia:lmedia-client:assembleAndroidDeviceTest "-Plalilu.disable.ios.targets=true"` 仅生成测试 APK。连接设备或启动模拟器后，在 Android Studio 中运行 [WebDavSourceDeviceTest](../lmedia/lmedia-client/src/androidDeviceTest/kotlin/com/lalilu/lmedia/source/webdav/WebDavSourceDeviceTest.kt)。报告显示 0 个测试时不能算通过。播放核心的设备验证见[播放核心指南](../lplayer/playback-core/README.md)。
 
-### 5.2 启用原生用例
-
-`lplayer` 的原生播放用例默认**跳过**（`assumeTrue` 环境守卫），需要同时指定两个环境变量：
-
-```bash
-export LMUSIC_NATIVE_RESOURCES="$PWD/lplayer/src/jvmMain/assets/windows"   # 含 vlc/ 的目录
-export LMUSIC_NATIVE_AUDIO_FIXTURE="$PWD/build/native-fixtures/native-audio.mp3"
-./gradlew :lplayer:jvmTest
-```
-
-未设置时这些用例计为 `skipped` 而非失败。注意：设置后 `jvmTest` 不再命中 up-to-date 缓存，会真实重跑。
-
-⚠️ **Gradle daemon 不继承新设的环境变量**：Test 任务取的是 daemon 的环境，所以设完
-`LMUSIC_*` 之后要先 `./gradlew --stop`，否则用例会静默全部跳过（看测试 XML 里的
-`tests=N skipped=N` 才是真相，控制台的 `BUILD SUCCESSFUL` 什么也证明不了）。
-
-### 5.2.1 WebDAV 真实服务用例（`lmedia:lmedia-client`）
-
-`WebDavLiveServerTest`（`src/jvmTest`）对着真实 WebDAV 服务跑全链路，由环境变量守卫：
-
-```bash
-docker run -d --name lmusic-webdav -p 8080:80 -e AUTH_TYPE=Basic \
-  -e USERNAME=lmusic -e PASSWORD=lmusic-test \
-  -v "<测试库目录>:/var/lib/dav/data" bytemark/webdav
-
-export LMUSIC_WEBDAV_URL=http://127.0.0.1:8080
-export LMUSIC_WEBDAV_USERNAME=lmusic
-export LMUSIC_WEBDAV_PASSWORD=lmusic-test
-export LMUSIC_WEBDAV_ROOT=/
-./gradlew --stop && ./gradlew :lmedia:lmedia-client:jvmTest
-```
-
-### 5.3 设备测试（Android instrumented）
-
-`lplayer` 有一组跑在真实 Media3 上的用例，位于 `lplayer/src/androidDeviceTest/`：
-
-```bash
-./gradlew :lplayer:connectedAndroidDeviceTest
-```
-
-> ⚠️ **该 Gradle 任务在部分环境里发现不到任何用例**：会打印 `Starting 0 tests on <AVD>`，
-> 用例一个都不执行（测试 APK 本身能正常生成，包名 `com.lalilu.lplayer.core.test`）。
-> 原因尚未定位，**不要把它当成"通过"**。
-
-绕过方式（手动安装 + 指定类运行，实测可用）：
-
-```bash
-# 1. 先产出测试 APK
-./gradlew :lplayer:assembleAndroidDeviceTest
-
-# 2. 安装（-t 允许安装 testOnly 包）
-adb install -r -t lplayer/build/outputs/apk/androidTest/lplayer-androidTest.apk
-
-# 3. 指定类运行；一次传多个类（逗号分隔）可能报 failed to attach，建议逐个跑
-adb shell am instrument -w -e class com.lalilu.lplayer.extensions.QueueControlPlayerDeviceTest \
-  com.lalilu.lplayer.core.test/androidx.test.runner.AndroidJUnitRunner
-```
-
-这些用例是**自 instrumenting** 的：manifest 里 `targetPackage` 指向测试包自身，因此不需要先装 App。
-
-`lmedia-client` 也有一组设备用例（`lmedia/src/androidDeviceTest/`，包名
-`com.lalilu.lmedia.client.test`），跑的是 WebDAV 全链路：扫描 → 回环代理播放 → taglib JNI 提取。
-它需要**宿主上起一个 WebDAV 服务**，并且模拟器能通过 `10.0.2.2` 访问宿主：
-
-```bash
-./gradlew :lmedia:lmedia-client:assembleAndroidDeviceTest
-adb install -r lmedia/lmedia-client/build/outputs/apk/androidTest/lmedia-client-androidTest.apk
-adb shell am instrument -w -e class com.lalilu.lmedia.source.webdav.WebDavSourceDeviceTest \
-  com.lalilu.lmedia.client.test/androidx.test.runner.AndroidJUnitRunner
-```
-
-⚠️ 测试 APK 是**独立安装**的，必须自带 `usesCleartextTraffic="true"`
-（`src/androidDeviceTest/AndroidManifest.xml`）——应用清单里的那份管不到它，否则扫描会以
-`CLEARTEXT communication ... not permitted by network security policy` 失败。
-服务不可达时用例会跳过，跳过原因（host:port + 异常）会带在 `assumption failed` 日志里。
-
----
-
-## 6. 覆盖率目标
-
-| 模块                 | 目标      |
-|--------------------|---------|
-| common (settings + kv) | ≥ 90% |
-| lsettings (UI + Dialog) | ≥ 70% |
-| 业务模块 Settings 贡献 | 关键路径全覆盖，无强制数值 |
-
----
-
-## 7. 反模式
+## 6. 反模式
 
 | 反模式                                              | 正确做法                                  |
 |---------------------------------------------------|--------------------------------------|
@@ -258,12 +140,7 @@ adb shell am instrument -w -e class com.lalilu.lmedia.source.webdav.WebDavSource
 
 ---
 
-## 8. 平台差异
-
-测试统一在 `commonTest` 跑。涉及 `expect/actual` 时，测试代码本身只能放 `commonTest`；
-具体平台的行为验证交由该平台的 instrumented test。
-
-### 8.1 平台专属用例的跳过约定
+## 7. 平台专属用例的跳过约定
 
 桌面端同一份 `jvmTest` 会在 Windows / macOS / Linux 上执行，而部分被测代码本身是平台专属的。
 这类用例必须在**用例体第一行**显式声明所需平台，不匹配时**跳过而不是失败**：
@@ -284,7 +161,6 @@ Gradle 会正确计成 `skipped` 并带上原因。反向同理：只在 Windows
 两点注意：
 
 - 若类里用 `init { ... }` 初始化平台专属资源，必须改成 `lazy`：`init` 在**构造阶段**执行，
-  会早于守卫，导致非目标平台仍然报错（`RococoaTest` 就是这个情况）。
+  会早于守卫，导致非目标平台仍然报错（参见 `RococoaTest` 中的延迟初始化）。
 - **不要用它掩盖真实缺陷**：环境缺失（原生库未就绪、夹具未提供）用环境守卫处理；
   跨平台的路径分隔符、编码、大小写等问题属于 bug，必须修而不能跳过。
-
