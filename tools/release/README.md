@@ -73,6 +73,8 @@ macOS CI 先用小程序验证 Developer ID 和 Apple 时间戳服务，再签�
 
 日常改动合入 `dev`。推送代码后自动构建 Snapshot，手动运行默认只生成 `snapshot-preview`，不发布、不通知、不上传 TestFlight。单独指定 TestFlight 重试任务时仅重试分发。Snapshot 沿用最新归档版本名，下载文件用提交号区分。内部构建号从最新归档提交起，按提交日期和父提交中的最大编号顺增，跨日从 01 开始，同一提交重跑不变。请勿改写 `dev` 历史。Windows、Android、macOS 和 Linux 共用该编号，Linux 包版本附加 `+构建号`。用户可下载后覆盖安装，随后升级到下一正式版。只公开安装包，更新 ZIP 和清单仅用于校验，不进入正式更新渠道。
 
+下载页在请求时读取 GitHub Releases，发布 Snapshot 后等待页面缓存刷新即可。仅当 `dev` 上的 `release-page/`、`CODE_SIGNING.md` 或部署工作流本身有变更时自动部署到 Vercel。需要单独重部署时手动运行 [Deploy Snapshot Page](../../.github/workflows/deploy-snapshot-page.yml)。
+
 正式版和 Beta 都在 `main` 手动运行两次 Release。只在第一阶段打包。不要手动推送版本标签或在 GitHub 草稿页直接发布。
 
 1. **构建草稿**。归档并清空待发布区后，留空 `publish_run`。CI 检查版本标签、完成多平台构建、签名和 Apple 公证，上传并校验 GitHub Release 草稿。成功后在运行摘要中查看提交和运行 ID。此时用户还收不到更新。

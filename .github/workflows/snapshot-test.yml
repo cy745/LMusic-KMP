@@ -256,15 +256,6 @@ jobs:
           gh release create snapshot outgoing/* --target "$GITHUB_SHA" --title "Snapshot Build" \
             --notes-file "$RUNNER_TEMP/snapshot.md" --prerelease --latest=false
 
-  # 部署 Snapshot 发布页到 Vercel
-  # ──────────────────────────────────────────────
-  deploy-page:
-    name: Deploy Snapshot Page
-    needs: publish-snapshot
-    if: ${{ !inputs.preview }}
-    uses: ./.github/workflows/deploy-snapshot-page.yml
-    secrets: inherit
-
   # ──────────────────────────────────────────────
   # 通知 QQ 群
   # ──────────────────────────────────────────────

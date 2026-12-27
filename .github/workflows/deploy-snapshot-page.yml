@@ -2,17 +2,9 @@ name: Deploy Snapshot Page
 
 on:
   workflow_dispatch:
-  workflow_call:
-    secrets:
-      VERCEL_TOKEN:
-        required: true
-      VERCEL_ORG_ID:
-        required: true
-      VERCEL_SNAPSHOT_PROJECT_ID:
-        required: true
   push:
     branches: [dev]
-    paths: ['release-page/**', '.github/workflows/deploy-snapshot-page.yml']
+    paths: ['release-page/**', 'CODE_SIGNING.md', '.github/workflows/deploy-snapshot-page.yml']
 
 permissions:
   contents: read
