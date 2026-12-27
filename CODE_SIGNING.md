@@ -1,8 +1,16 @@
 # Code signing policy
 
-The Windows installer for LMusic 1.1.0 is unsigned. The following policy is proposed for future Windows releases. Signing is pending approval and integration.
+## Current distribution
 
-## Planned scope
+- **Windows** — The x64 installer is unsigned. SignPath signing is pending approval and integration.
+- **macOS** — The packaging workflow signs with Developer ID, submits the DMG for Apple notarization, staples the ticket and verifies the result.
+- **Android** — The workflow builds a signed release APK and checks it with `apksigner verify`.
+- **Linux** — The DEB has no separate publisher signature. A SHA-256 checksum only checks file integrity against a trusted digest.
+- **iOS** — Optional [TestFlight distribution](docs/testflight.md) uses a separate Apple signing and review process.
+
+See the [shared packaging workflow](.github/workflows/packages.yml) for the checks performed by CI.
+
+## Proposed Windows signing scope
 
 Only the final Windows x64 Setup executable built by the [release workflow](.github/workflows/release.yml) from a reviewed commit on `main` is proposed for signing. The release tag is created at that commit when the verified draft is published. We do not request separate signatures for third-party binaries, update archives or Snapshot builds.
 
@@ -10,7 +18,7 @@ The workflow pins [SetupKit](https://github.com/cy745/setupkit-kmp) via the [Gra
 
 The approver will check the source revision, build origin, product name and version before authorizing each request. The release process must verify the resulting signature and use the signed file for published sizes and checksums.
 
-## Responsibilities
+## Windows signing responsibilities
 
 - Committer and reviewer — [cy745](https://github.com/cy745)
 - Signing approver — [cy745](https://github.com/cy745), with manual approval and multi-factor authentication

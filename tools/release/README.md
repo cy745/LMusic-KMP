@@ -134,4 +134,4 @@ Windows 安装版在首次正常显示界面后异步检查一次。进入设置
 
 CI 在构建客户端时写入 `DOWNLOAD_ORIGIN`。正式版先读该域名的 `stable/latest.json`，失败后尝试一次 GitHub Latest。beta 版在同一次检查中还读取 `beta/latest.json`，取可获取的较新构建。GitHub Latest 只备份正式渠道。没有配置域名的本地构建只走 GitHub。清单不能向客户端添加新的下载域名。
 
-下载需用户点击。默认使用 Cloudflare，也可选择 GitHub。切换来源时重新下载整个 ZIP，校验通过后才能安装。分发脚本不会把新标签伪装成旧标签。现有快照测速不能代表各地的整包速度，见 [Cloudflare 大陆实测](cloudflare-cn.md)。
+下载需用户点击。默认使用 Cloudflare，也可选择 GitHub。切换来源时重新下载整个 ZIP，校验通过后才能安装。分发脚本不会把新标签伪装成旧标签。两个入口的复测步骤见[中国大陆下载验证](cloudflare-cn.md)。
