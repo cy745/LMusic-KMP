@@ -1,0 +1,3 @@
+package = com.lalilu.lmusic.status
+headers = status.h
+headerFilter = status.h

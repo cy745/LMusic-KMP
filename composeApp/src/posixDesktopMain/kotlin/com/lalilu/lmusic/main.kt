@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package com.lalilu.lmusic
 
 import androidx.compose.foundation.background
@@ -5,6 +7,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import kotlinx.cinterop.reinterpret
+import kotlinx.coroutines.delay
+import sdl3.SDL_GetWindowFlags
+import sdl3.SDL_WINDOW_MINIMIZED
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -45,10 +53,24 @@ fun main() {
     installDesktopImageLoader()
     nativeComposeApp {
         val state = rememberWindowState(width = 1280.dp, height = 800.dp)
+        val tray = remember { DesktopTray { exitApplication() } }
         withWindowDispatcher {
-            Window(onCloseRequest = { exitApplication() }, title = "LMusic", state = state) {
-                DesktopContent(this@nativeComposeApp, draggingScrollbar)
+            Window(onCloseRequest = tray::closeWindow, visible = !tray.hidden, title = "LMusic", state = state) {
+                LaunchedEffect(window, tray.hidden) {
+                    val handle = window.rawSdlHandles().window ?: return@LaunchedEffect
+                    while (true) {
+                        if (tray.hidden) {
+                            delay(3000)
+                            if (tray.hidden && tray.icon?.available != true) tray.restore()
+                        } else {
+                            tray.minimized = SDL_GetWindowFlags(handle.reinterpret()) and SDL_WINDOW_MINIMIZED != 0uL
+                            delay(300)
+                        }
+                    }
+                }
+                DesktopSession(tray) { DesktopContent(this@nativeComposeApp, draggingScrollbar) }
             }
+            TrayPanel(tray)
         }
     }
 }
@@ -58,7 +80,7 @@ private fun ComposeWindowScope.DesktopContent(
     app: ApplicationScope,
     draggingScrollbar: MutableStateFlow<Boolean>,
 ) {
-    BindDesktopUpdates()
+    BindDesktopUpdates { app.exitApplication() }
     CompositionLocalProvider(
         LocalResizableAlbumWaterfall provides true,
         LocalDesktopRowPaging provides true,

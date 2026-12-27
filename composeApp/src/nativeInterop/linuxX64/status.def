@@ -1,0 +1,36 @@
+package = com.lalilu.lmusic.status
+compilerOpts = -I/usr/include/dbus-1.0 -I/usr/lib/x86_64-linux-gnu/dbus-1.0/include
+linkerOpts = /usr/lib/x86_64-linux-gnu/libdbus-1.so
+---
+#include <dbus/dbus.h>
+
+// An indicator library can create a tray even on desktops without an indicator host.
+static inline int lm_has_host(void) {
+    DBusConnection *bus = dbus_bus_get(DBUS_BUS_SESSION, NULL);
+    if (!bus) return 0;
+    const char *watcher = "org.kde.StatusNotifierWatcher";
+    const char *property = "IsStatusNotifierHostRegistered";
+    DBusMessage *call = dbus_message_new_method_call(watcher, "/StatusNotifierWatcher",
+        DBUS_INTERFACE_PROPERTIES, "Get");
+    dbus_bool_t visible = 0;
+    if (call) {
+        dbus_message_set_auto_start(call, 0);
+        if (dbus_message_append_args(call, DBUS_TYPE_STRING, &watcher,
+                DBUS_TYPE_STRING, &property, DBUS_TYPE_INVALID)) {
+            DBusMessage *reply = dbus_connection_send_with_reply_and_block(bus, call, 300, NULL);
+            if (reply) {
+                DBusMessageIter value, inner;
+                if (dbus_message_iter_init(reply, &value) &&
+                        dbus_message_iter_get_arg_type(&value) == DBUS_TYPE_VARIANT) {
+                    dbus_message_iter_recurse(&value, &inner);
+                    if (dbus_message_iter_get_arg_type(&inner) == DBUS_TYPE_BOOLEAN)
+                        dbus_message_iter_get_basic(&inner, &visible);
+                }
+                dbus_message_unref(reply);
+            }
+        }
+        dbus_message_unref(call);
+    }
+    dbus_connection_unref(bus);
+    return visible;
+}

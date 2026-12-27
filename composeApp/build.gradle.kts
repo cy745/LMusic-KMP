@@ -132,6 +132,26 @@ kotlin {
 
     targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
         .matching { it.name in setOf("macosArm64", "linuxX64") }.configureEach {
+            val bridge = file("src/nativeInterop/$name")
+            compilations.getByName("main").cinterops.create("status") {
+                definitionFile.set(bridge.resolve("status.def"))
+                includeDirs(bridge)
+                dependencyFiles = files()
+            }
+            if (name == "macosArm64") {
+                val obj = layout.buildDirectory.file("native/status.o").get().asFile
+                val compile = tasks.register<Exec>("compileMacStatus") {
+                    inputs.files(bridge.resolve("status.m"), bridge.resolve("status.h"))
+                    outputs.file(obj)
+                    doFirst { obj.parentFile.mkdirs() }
+                    commandLine("xcrun", "clang", "-arch", "arm64", "-fobjc-arc", "-O2", "-c",
+                        bridge.resolve("status.m"), "-o", obj)
+                }
+                binaries.all {
+                    linkTaskProvider.configure { dependsOn(compile); inputs.file(obj) }
+                    linkerOpts(obj.absolutePath, "-framework", "AppKit")
+                }
+            }
             val rpath = if (name == "macosArm64") "@executable_path/../Frameworks" else "\$ORIGIN"
             binaries.all {
                 linkerOpts("-L" + rootDir.resolve("build/native/lib"), "-Wl,-rpath,$rpath")

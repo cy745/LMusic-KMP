@@ -1,0 +1,49 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
+package com.lalilu.lmusic
+
+import androidx.compose.ui.graphics.asSkiaBitmap
+import cnames.structs.SDL_TrayEntry
+import com.compose.sdl.ComposeNativeWindow
+import com.compose.sdl.GpuMode
+import com.lalilu.lmusic.status.lm_has_host
+import kotlinx.cinterop.*
+import org.jetbrains.compose.resources.decodeToImageBitmap
+import sdl3.*
+import kotlin.io.encoding.Base64
+
+internal fun panelScale(display: UInt) =
+    if (SDL_GetCurrentVideoDriver()?.toKString() == "wayland") 1f else SDL_GetDisplayContentScale(display)
+internal fun panelGpu() = GpuMode.Auto
+internal fun configurePanel(window: ComposeNativeWindow) = Unit
+
+@OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
+internal fun createTrayIcon(window: ComposeNativeWindow, tray: DesktopTray): TrayIcon = object : TrayIcon {
+    private val actions = mutableListOf<StableRef<() -> Unit>>()
+    private val handle = Base64.decode(ANDROID_ICON).decodeToImageBitmap().asSkiaBitmap().let { bitmap ->
+        bitmap.readPixels()?.usePinned { pixels ->
+            val icon = SDL_CreateSurfaceFrom(bitmap.width, bitmap.height, SDL_PIXELFORMAT_BGRA32,
+                pixels.addressOf(0), bitmap.rowBytes) ?: return@usePinned null
+            try { SDL_CreateTray(icon, "LMusic") } finally { SDL_DestroySurface(icon) }
+        }
+    }
+    private val menu = handle?.let { SDL_CreateTrayMenu(it) }
+    private fun add(label: String, action: () -> Unit): Boolean {
+        val entry = SDL_InsertTrayEntryAt(menu ?: return false, -1, label, SDL_TRAYENTRY_BUTTON) ?: return false
+        val ref = StableRef.create(action)
+        actions.add(ref)
+        SDL_SetTrayEntryCallback(entry, staticCFunction { context: COpaquePointer?, _: CPointer<SDL_TrayEntry>? ->
+            context!!.asStableRef<() -> Unit>().get().invoke()
+        }, ref.asCPointer())
+        return true
+    }
+
+    private val ready = add("显示主窗口", tray::restore) && add("播放控制", tray::openPanel) &&
+        add("退出 LMusic", tray.exit)
+    override val available get() = ready && lm_has_host() != 0
+    override fun tooltip(text: String) { handle?.let { SDL_SetTrayTooltip(it, text) } }
+    override fun close() {
+        handle?.let { SDL_DestroyTray(it) }
+        actions.forEach { it.dispose() }
+    }
+}
