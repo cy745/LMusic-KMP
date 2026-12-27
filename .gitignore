@@ -49,5 +49,6 @@ design/
 /.lmusic-local/
 
 # 本地编辑器与会话附件
+/.claude/
 /.codex-attachments/
 /.openidea/
