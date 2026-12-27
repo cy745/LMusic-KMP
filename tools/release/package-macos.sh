@@ -3,28 +3,21 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 dmg=$1
 identity=${2:--}
-sign=(--force --sign "$identity")
-if [[ "$identity" != - ]]; then sign+=(--timestamp --options runtime); fi
 bin=composeApp/build/bin/macosArm64/releaseExecutable
-vlc=composeApp/build/vlc/macos/vlc
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 app="$root/LMusic.app"
 contents="$app/Contents"
 lib="$contents/Frameworks"
-mkdir -p "$lib/plugins" "$contents/MacOS" "$contents/Resources"
+mkdir -p "$contents/MacOS" "$contents/Resources"
 install -m755 "$bin/composeApp.kexe" "$contents/MacOS/LMusic"
 cp "$bin/data.kres" "$contents/Resources/"
 cp composeApp/src/main/resources/icons/icon-mac.icns "$contents/Resources/LMusic.icns"
-cp -L build/native/lib/libtag{,_c}.2.dylib "$lib/"
-for src in "$vlc"/libvlc*.dylib "$vlc"/plugins/*.dylib; do
-    dst="$lib/${src#"$vlc"/}"
-    case " $(lipo -archs "$src") " in
-        " arm64 ") cp "$src" "$dst" ;;
-        *" arm64 "*) lipo "$src" -thin arm64 -output "$dst" ;;
-        *) [[ "$src" == "$vlc"/plugins/* ]] || exit 1 ;;
-    esac
-done
+if [[ -n "${3:-}" ]]; then
+    cp -R "$3" "$lib"
+else
+    bash tools/release/prepare-macos-frameworks.sh "$lib" "$identity"
+fi
 cat > "$contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -42,10 +35,7 @@ cat > "$contents/Info.plist" <<EOF
 </dict></plist>
 EOF
 plutil -lint "$contents/Info.plist"
-for file in "$lib"/*.dylib "$lib"/plugins/*.dylib; do
-    codesign "${sign[@]}" "$file"
-done
-codesign "${sign[@]}" "$app"
+python3 tools/release/sign_macos.py "$identity" "$app"
 codesign --verify --deep --strict "$app"
 ln -s /Applications "$root/Applications"
 hdiutil create -ov -volname LMusic -srcfolder "$root" -format UDZO "$dmg"

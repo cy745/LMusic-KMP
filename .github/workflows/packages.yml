@@ -129,11 +129,13 @@ jobs:
 
       - if: matrix.platform == 'macos'
         uses: Apple-Actions/import-codesign-certs@v7
+        timeout-minutes: 2
         with:
           p12-file-base64: ${{ secrets.MACOS_CERT_BASE64 }}
           p12-password: ${{ secrets.MACOS_CERT_PASSWORD }}
-      - name: macOS signed and notarized DMG
+      - name: Check Developer ID and Apple timestamp service
         if: matrix.platform == 'macos'
+        timeout-minutes: 3
         env:
           APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -141,15 +143,52 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           : "${APPLE_SIGN_IDENTITY:?}" "${APPLE_ID:?}" "${APPLE_ID_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
+          identity=$(security find-identity -v -p codesigning | awk -v team="($APPLE_TEAM_ID)" '/Developer ID Application:/ && index($0, team) {print $2}')
+          [[ "$identity" =~ ^[[:xdigit:]]{40}$ ]] || { echo "::error::Expected one Developer ID Application certificate"; exit 1; }
+          probe="$RUNNER_TEMP/lmusic-signing-probe"
+          printf 'int main(void) { return 0; }\n' | xcrun clang -x c - -o "$probe"
+          python3 tools/release/sign_macos.py "$identity" "$probe"
+          codesign --verify --strict "$probe"
+          echo "MAC_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      - name: Prepare macOS TagLib and VLC
+        if: matrix.platform == 'macos'
+        timeout-minutes: 15
+        run: |
           bash tools/release/build-taglib.sh
-          ./gradlew :composeApp:vlcSetup :composeApp:linkReleaseExecutableMacosArm64 \
+          ./gradlew :composeApp:vlcSetup \
             -Plalilu.enable.native.desktop=true -Plalilu.disable.ios.targets=true \
             -Plmusic.desktop.version="$VERSION" --no-configuration-cache
+
+      - name: Sign macOS libraries before linking
+        if: matrix.platform == 'macos'
+        timeout-minutes: 8
+        run: bash tools/release/prepare-macos-frameworks.sh "$RUNNER_TEMP/Frameworks" "${MAC_SIGN_IDENTITY:?}"
+
+      - name: Link macOS application
+        if: matrix.platform == 'macos'
+        run: |
+          ./gradlew :composeApp:linkReleaseExecutableMacosArm64 \
+            -Plalilu.enable.native.desktop=true -Plalilu.disable.ios.targets=true \
+            -Plmusic.desktop.version="$VERSION" --no-configuration-cache
+
+      - name: Sign macOS application and DMG
+        if: matrix.platform == 'macos'
+        timeout-minutes: 5
+        run: |
           dmg="outgoing/LMusic-$VERSION-macOS-arm64.dmg"
-          identity=$(security find-identity -v -p codesigning | awk -v team="($APPLE_TEAM_ID)" '/Developer ID Application:/ && index($0, team) {print $2}')
-          test -n "$identity"
-          bash tools/release/package-macos.sh "$dmg" "$identity"
-          codesign --force --timestamp --sign "$identity" "$dmg"
+          bash tools/release/package-macos.sh "$dmg" "${MAC_SIGN_IDENTITY:?}" "$RUNNER_TEMP/Frameworks"
+          python3 tools/release/sign_macos.py "$MAC_SIGN_IDENTITY" "$dmg"
+
+      - name: Notarize and verify macOS DMG
+        if: matrix.platform == 'macos'
+        timeout-minutes: 15
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          dmg="outgoing/LMusic-$VERSION-macOS-arm64.dmg"
           xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_ID_PASSWORD" \
             --team-id "$APPLE_TEAM_ID" --wait
           xcrun stapler staple "$dmg"

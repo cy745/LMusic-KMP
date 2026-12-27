@@ -69,6 +69,8 @@ Windows 签名尚未启用。下载页的 [Code signing policy](../../CODE_SIGNI
 
 正式版和 Snapshot 共用 Kotlin/Native 桌面包。macOS arm64 通过 [package-macos.sh](package-macos.sh) 将可执行文件、资源、TagLib 和 VLC 装入应用，逐层签名后创建 DMG，CI 完成公证。Linux x64 通过 [prepare-deb.sh](prepare-deb.sh) 生成 DEB，内置 TagLib，使用系统 VLC。两端先运行 [build-taglib.sh](build-taglib.sh)。旧 JVM 用户数据保留在原处，不迁移。
 
+macOS CI 先用小程序验证 Developer ID 和 Apple 时间戳服务，再签名 TagLib 和 VLC。全部通过后才链接主程序。单次签名限时 20 秒，仅当时间戳服务明确报告不可用时，按 3、10、30 秒间隔重试当前文件。超时、其他错误或重试耗尽均终止该平台构建。应用和 DMG 同样要求时间戳，DMG 公证和验证限时 15 分钟。
+
 日常改动合入 `dev`。推送代码后自动构建 Snapshot，手动运行默认只生成 `snapshot-preview`，不发布、不通知、不上传 TestFlight。单独指定 TestFlight 重试任务时仅重试分发。Snapshot 沿用最新归档版本名，下载文件用提交号区分。内部构建号从最新归档提交起，按提交日期和父提交中的最大编号顺增，跨日从 01 开始，同一提交重跑不变。请勿改写 `dev` 历史。Windows、Android、macOS 和 Linux 共用该编号，Linux 包版本附加 `+构建号`。用户可下载后覆盖安装，随后升级到下一正式版。只公开安装包，更新 ZIP 和清单仅用于校验，不进入正式更新渠道。
 
 1. 归档后在 `main` 手动运行 Release。工作流采用最新归档版本并检查资源读取适配。Windows 构建从 Maven Central 获取版本目录中指定的 SetupKit 插件和运行库。Windows 打包时会运行版本判断和下载回退测试。构建、签名和 Apple 公证完成后，可在各平台产物及 `release-preview` 中核对文件、清单和说明。手动运行不会公开发行文件。
