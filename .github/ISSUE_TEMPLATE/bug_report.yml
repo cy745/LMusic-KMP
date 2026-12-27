@@ -1,0 +1,38 @@
+name: 问题反馈 / Bug report
+description: 报告可以复现的异常或回归
+body:
+  - type: markdown
+    attributes:
+      value: "请先搜索已有问题。安全漏洞请按照 [SECURITY.md](https://github.com/cy745/LMusic-KMP/security/policy) 私下报告。"
+  - type: input
+    id: platform
+    attributes:
+      label: 系统、版本与设备 / Environment
+      placeholder: "例如 macOS 15.5 · Apple M4"
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: LMusic 版本与渠道 / Version and channel
+      placeholder: "正式版版本号或 Snapshot 提交号"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      description: 扫描或播放问题请注明媒体源类型和文件格式。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期与实际表现 / Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 日志或截图 / Logs or screenshots
+      description: 请移除账号、令牌、服务器地址和私人路径。

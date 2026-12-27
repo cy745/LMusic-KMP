@@ -1,0 +1,24 @@
+name: 功能建议 / Feature request
+description: 提出新功能或体验改进
+body:
+  - type: input
+    id: platform
+    attributes:
+      label: 适用平台 / Platforms
+      placeholder: "例如 Android、Windows 或所有平台"
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景 / Use case
+      description: 想完成什么操作？当前遇到了什么困难？
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 期望效果 / Desired behavior
+      description: 可以补充当前的替代办法或草图，请移除隐私信息。
+    validations:
+      required: true
