@@ -1,46 +1,45 @@
-NOTICE
-======
+LMusic
+Copyright (c) 2026 lalilu
 
-This program includes third-party software components under the following licenses:
+LMusic's own code is licensed under the Apache License, Version 2.0 (LICENSE).
+Third-party materials retain their respective notices and licenses. The
+following identifies bundled materials and selected dependencies. Contents
+vary by platform.
 
-Third-Party Dependencies And Code
-------------------------
+Code and build tools
+--------------------
+* AndroidX Navigation3 UI and AndroidX Compose
+  Copyright 2024-2025 The Android Open Source Project (Navigation3 UI).
+  Apache License 2.0. See gradle/libs.versions.toml and the original notices
+  in component/src/commonMain/kotlin/com/lalilu/component/.
+* Compose Fluent
+  https://github.com/compose-fluent/compose-fluent-ui
+  Apache License 2.0. Acknowledgement retained from the former desktop UI.
+* SetupKit
+  https://github.com/cy745/setupkit-kmp/tree/54e58c4/windows/reader
+  Apache License 2.0. The Windows resource reader build and tests were
+  adapted in tools/windows-native-setup/player_okio.py and check_player_reader.py.
+  The plugin and runtime versions are pinned in gradle/libs.versions.toml.
 
-1. AndroidX Navigation3 UI
-   - Location: thirdparty/navigation3-ui/
-   - License: Apache License 2.0
-   - Copyright: Copyright 2024-2025 The Android Open Source Project
+Native components
+-----------------
+* TagLib and zlib
+  https://taglib.org/ and https://zlib.net/
+  See lmedia/lmedia-core/src/nativeInterop/taglib/mingwX64/licenses/
+  for TagLib-LGPL.txt, TagLib-MPL.txt and zlib.txt. The macOS and Linux
+  builds use the upstream revision pinned in tools/release/build-taglib.sh.
+* VLC / libVLC and plugins, VideoLAN and contributors
+  https://www.videolan.org/vlc/
+  See vlc/AUTHORS.txt and vlc/COPYING.txt (GNU GPL version 2) in
+  lplayer/src/nativeInterop/mingwX64/vlc/libvlc-3.0.21-windows-x64-audio.tar.gz.
+  macOS bundles a separate runtime. Linux uses system packages.
+  Individual libraries and plugins may have different licenses.
 
-For the full text of the Apache License 2.0, see LICENSE-2.0 in the
-thirdparty/navigation3-ui/ directory.
-
-2. Compose Fluent
-   - Location: composeApp/src/desktopMain/
-   - Url: https://github.com/compose-fluent/compose-fluent-ui
-   - License: Apache License 2.0
-   - Notes: The code has no original copyright notice, and an Apache-2.0 license header has been added
-
-3. SetupKit
-   - Location: tools/windows-native-setup/player_okio.py and check_player_reader.py
-   - Url: https://github.com/cy745/setupkit-kmp/tree/54e58c4/windows/reader
-   - License: Apache License 2.0
-   - Notes: Adapted the Windows resource reader build and tests for LMusic.
-
-For the full text of the Apache License 2.0,
-see <https://www.apache.org/licenses/LICENSE-2.0.txt>.
-
-
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU Affero General Public License for more details.
-
-You should have received a copy of the GNU Affero General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
+Fonts
+-----
+* Noto Sans SC (component JVM and composeApp Wasm resources)
+  Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+* Noto Color Emoji (composeApp Wasm resources)
+  Copyright 2013 Google Inc.
+  Both fonts are distributed under the SIL Open Font License, Version 1.1.
+  See LICENSES/OFL-1.1.txt.
