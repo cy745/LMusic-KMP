@@ -13,7 +13,6 @@ on:
       - 'docs/**'
       - 'kotlin-js-store/**'
       - 'LICENSE'
-      - 'midscene/**'
       - 'NOTICE'
       - 'release-page/**'
       - 'vercel.json'

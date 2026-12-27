@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import zipfile
 
-EXCLUDED = {"build", ".gradle", ".git", ".idea", ".claude", "node_modules", "midscene",
+EXCLUDED = {"build", ".gradle", ".git", ".idea", ".claude", "node_modules",
             "build-logic", "release-page", "docs", "kotlin-js-store"}
 REFERENCE = re.compile(r"RemixIcon\.([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)")
 PREFIX = "assets/composeResources/com.lalilu.remixicon.generated.resources/drawable/"

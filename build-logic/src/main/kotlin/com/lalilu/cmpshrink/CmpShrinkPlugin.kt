@@ -144,7 +144,7 @@ class CmpShrinkPlugin : Plugin<Project> {
         val refs = mutableSetOf<String>()
 
         // 排除目录：构建产物、工具链、第三方代码
-        val excludedDirs = setOf("build", ".gradle", ".git", ".idea", ".claude", "node_modules", "midscene", "build-logic", "release-page", "docs", "kotlin-js-store")
+        val excludedDirs = setOf("build", ".gradle", ".git", ".idea", ".claude", "node_modules", "build-logic", "release-page", "docs", "kotlin-js-store")
 
         Files.walk(scanRoot.toPath()).use { stream ->
             stream.asSequence()
