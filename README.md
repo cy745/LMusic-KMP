@@ -1,108 +1,64 @@
-# LMusic
+<p align="center">
+  <a href="https://snapshot.lalilu.cn/release"><img src="docs/images/lmusic.png" alt="LMusic" width="100%"></a>
+</p>
 
-一个简洁优雅的跨平台音乐播放器，基于 Kotlin + Compose Multiplatform 构建，一套代码同时运行于 Android、iOS、Web (WASM) 和 Desktop 平台。
+<h1 align="center">你的音乐，随身听</h1>
 
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.2.21-blue?logo=kotlin)](https://kotlinlang.org)
-[![Compose Multiplatform](https://img.shields.io/badge/Compose-1.11.0--alpha01-purple)](https://www.jetbrains.com/lp/compose-multiplatform)
-[![License](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
-[![Gradle](https://img.shields.io/badge/Gradle-8.11.1-orange?logo=gradle)](https://gradle.org)
-[![CI Status](https://github.com/cy745/LMusic-KMP/actions/workflows/main.yml/badge.svg)](https://github.com/cy745/LMusic-KMP/actions)
+<p align="center">
+  一款开源的跨平台音乐播放器。把手机、电脑和自建服务器里的音乐放进同一个曲库。
+</p>
 
-[下载安装包](https://github.com/cy745/LMusic-KMP/releases) · [Code signing policy](CODE_SIGNING.md) · [隐私政策](PRIVACY.md)
+<p align="center">
+  <a href="https://github.com/cy745/LMusic-KMP/releases/latest"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/cy745/LMusic-KMP?label=Release&amp;color=56599c"></a>
+  <a href="https://kotlinlang.org/multiplatform/"><img alt="Kotlin Multiplatform" src="https://img.shields.io/badge/-KMP-6754b5?logo=kotlin&amp;logoColor=white"></a>
+  <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/-Apache--2.0-346a78"></a>
+</p>
 
-## 截图
+<p align="center">
+  <strong><a href="https://snapshot.lalilu.cn/release">下载正式版</a></strong> ·
+  <a href="https://github.com/cy745/LMusic-KMP/releases/latest">GitHub Releases</a> ·
+  <a href="https://snapshot.lalilu.cn/">Snapshot</a> ·
+  <a href="README.en.md">English</a>
+</p>
 
-<!-- TODO: 准备截图 -->
+## 从自己的音乐开始
 
-| Android | iOS | Desktop | Web |
-|:---:|:---:|:---:|:---:|
-| TODO | TODO | TODO | TODO |
+打开 **媒体源**，选择本地音乐文件夹或授权访问曲库。音乐在 NAS 上？连接 WebDAV、Subsonic 或 Navidrome。
 
-## 特性
+- **整理曲库**　按歌曲、专辑或歌手浏览，将喜欢的歌加入歌单，或从播放历史找回昨天听过的曲目。
+- **专注播放**　调整接下来的播放顺序，跟着 LRC 或 TTML 歌词听歌。播放界面的配色随封面变化。
+- **在家共享**　开启局域网共享，让同一网络里的另一台 LMusic 访问你的音乐。
 
-- 跨平台：Android、iOS、Web (WASM)、Desktop (JVM)
-- 本地音乐管理：扫描、分类、搜索
-- 歌词显示：支持 LRC、TTML 格式
-- 局域网媒体服务：跨设备播放
+## 选择安装包
 
-## 项目结构
+日常使用推荐 [正式版](https://snapshot.lalilu.cn/release)。想提前试用新功能，可以选择来自 `dev` 的 [Snapshot](https://github.com/cy745/LMusic-KMP/releases/tag/snapshot)。每次构建提供的平台以下载页为准。
 
+| 平台 | 安装包 | 安装提示 |
+| --- | --- | --- |
+| Android | APK | Android 7.0 及以上 |
+| Windows | x64 · EXE | 选择文件名以 `Setup.exe` 结尾的安装器，当前未签名 |
+| macOS | arm64 · DMG | 适用于 Apple 芯片，将 LMusic 拖到“应用程序” |
+| Linux | x64 · DEB | 在 Debian / Ubuntu 上用 `apt` 安装本地包及依赖 |
+| iOS | 测试版 | 暂无正式版。TestFlight 需受邀，部分 Snapshot 提供需自行签名的 IPA |
+
+遇到下载问题，可从 [GitHub Releases](https://github.com/cy745/LMusic-KMP/releases) 获取对应文件。安装前请核对来源和 [签名说明](CODE_SIGNING.md)。
+
+## 从源码运行
+
+以 Android 为例，准备 JDK 21、Android SDK 和一台已连接的设备或模拟器。
+
+```sh
+git clone --branch dev https://github.com/cy745/LMusic-KMP.git
+cd LMusic-KMP
+./gradlew :androidApp:installDebug "-Plalilu.disable.ios.targets=true"
 ```
-LMusic-KMP/
-├── composeApp/          [应用入口](composeApp/README.md)        ⭐ 应用入口
-├── common/              [通用工具库](common/README.md)         🔧 基础工具
-├── component/           [UI组件库](component/README.md)         🎨 复用组件
-├── lplayer/             [播放器核心](lplayer/README.md)        🎵 播放控制
-├── lhome/               [主页模块](lhome/README.md)           🏠 首页UI
-├── llyric/              [歌词解析](llyric/README.md)          📝 格式解析
-├── llyricview/          [歌词视图](llyricview/README.md)      🎶 歌词展示
-├── lmedia/              媒体库管理
-│   ├── lmedia-core/     [核心媒体处理](lmedia/lmedia-core/README.md)
-│   ├── lmedia-ui/       媒体库UI
-│   ├── lmedia-client/   客户端服务
-│   ├── lmedia-coil/    图片加载
-│   └── lmedia-server/  局域网服务
-└── thirdparty/          第三方封装
-```
 
-## 编译运行
+Windows PowerShell 请将 `./gradlew` 换成 `.\gradlew.bat`。桌面应用使用 Kotlin/Native 和 libVLC。其他平台的入口、环境配置和测试方法见 [开发文档](docs/README.md)。
 
-### 环境要求
+## 参与项目
 
-- JDK 21（Gradle daemon、JVM 编译和测试统一使用 21）
-- 使用仓库自带的 Gradle Wrapper，无需单独安装 Gradle
-- Android Studio / IntelliJ IDEA 2024+
-- (iOS 开发) Xcode 15+
+欢迎 [反馈问题](https://github.com/cy745/LMusic-KMP/issues/new/choose)、[阅读更新日志](CHANGELOG.md) 或按 [贡献指南](CONTRIBUTING.md) 向 `dev` 提交改动。安全问题请 [私下报告](SECURITY.md)。
 
-项目通过 `gradle/gradle-daemon-jvm.properties` 固定 Gradle daemon 的 JDK 版本。
-请将 `JAVA_HOME` 和 IDE 的 Gradle JDK 设置为 JDK 21；缺少 JDK 21 时，Gradle 可自动下载。
+感谢 Kotlin、Compose Multiplatform、TagLib、VideoLAN 和所有贡献者。LMusic 自有代码采用 [Apache-2.0](LICENSE)，第三方组件及字体见 [NOTICE](NOTICE)。
 
-### 各平台运行
-
-| 平台 | 开发运行 | 打包 |
-|------|----------|------|
-| Android | `./gradlew :composeApp:installDebug` | `./gradlew :composeApp:assembleRelease` |
-| iOS | Xcode 打开 `iosApp` | Xcode Archive |
-| Desktop | `./gradlew :composeApp:run` | `./gradlew :composeApp:packageDistribution` |
-| Web | `./gradlew :composeApp:wasmJsBrowserDevelopmentRun` | `./gradlew :composeApp:wasmJsBrowserProductionWebpack` |
-
-## 贡献指南
-
-### iOS TestFlight 自动分发
-
-Snapshot CI 在归档和导出 IPA 后运行 `bundle exec fastlane ios beta`，自动上传、
-关联现有的 **Beta 外部测试组**、提交 Beta 审核，并配置获批后自动通知测试者。
-Ruby 和 Fastlane 的版本在 CI、`iosApp/Gemfile` 与 lockfile 中固定。
-
-沿用 `ASC_ISSUER_ID`、`ASC_KEY_ID`、`ASC_PRIVATE_KEY` 三个 Secrets；
-API key 需要 App Manager 或 Admin 权限。测试说明、审核联系信息和 Beta 组须已在
-App Store Connect 配置。出口合规声明从实际 IPA 读取。
-
-CI 摘要会区分“等待 Apple 审核”和“外部测试者可安装”。Apple 审核时间不计为上传失败；
-同一版本同时只能有一个构建送审，若 Apple 拒绝提交，需要在当前审核结束后重试。
-已上传的准确构建会复用，重跑 iOS job 可继续分发而无需重复上传。
-也可手动运行 **Snapshot Build**，选择 `dev`，在 `testflight_source_run` 填写原
-Snapshot 的 run ID（Actions URL 最后的数字）。此模式直接下载其 IPA 并重试分发，
-跳过所有平台编译和重复上传，也不会取消正在运行的完整构建。
-
-本地需 Ruby 3.3；检查命令：`cd iosApp && bundle install && bundle exec ruby fastlane/test/beta_test.rb`。
-
-欢迎贡献代码！请先阅读 [贡献指南](CONTRIBUTING.md)。
-
-### 开发流程
-
-1. Fork 本仓库
-2. 创建特性分支：`git checkout -b feature/your-feature`
-3. 提交更改：`git commit -m 'feat: add some feature'`
-4. 推送分支：`git push origin feature/your-feature`
-5. 创建 Pull Request
-
-### 代码规范
-
-- 提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/)
-- 确保代码通过 `./gradlew check`
-
-## 协议
-
-- 主协议：[Apache License 2.0](LICENSE)
-- 第三方组件：[NOTICE](NOTICE)
+[隐私政策](PRIVACY.md) · [签名策略](CODE_SIGNING.md) · [行为准则](CODE_OF_CONDUCT.md)
