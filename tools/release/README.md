@@ -73,9 +73,12 @@ macOS CI 先用小程序验证 Developer ID 和 Apple 时间戳服务，再签�
 
 日常改动合入 `dev`。推送代码后自动构建 Snapshot，手动运行默认只生成 `snapshot-preview`，不发布、不通知、不上传 TestFlight。单独指定 TestFlight 重试任务时仅重试分发。Snapshot 沿用最新归档版本名，下载文件用提交号区分。内部构建号从最新归档提交起，按提交日期和父提交中的最大编号顺增，跨日从 01 开始，同一提交重跑不变。请勿改写 `dev` 历史。Windows、Android、macOS 和 Linux 共用该编号，Linux 包版本附加 `+构建号`。用户可下载后覆盖安装，随后升级到下一正式版。只公开安装包，更新 ZIP 和清单仅用于校验，不进入正式更新渠道。
 
-1. 归档后在 `main` 手动运行 Release。工作流采用最新归档版本并检查资源读取适配。Windows 构建从 Maven Central 获取版本目录中指定的 SetupKit 插件和运行库。Windows 打包时会运行版本判断和下载回退测试。构建、签名和 Apple 公证完成后，可在各平台产物及 `release-preview` 中核对文件、清单和说明。手动运行不会公开发行文件。
-2. 核对预览和安装体验。正式发布前确认客户端已能读取统一清单，且仓库允许匿名下载。保护 `v*` 标签，仅从审核过的提交发布。
-3. 确认待发布区已归档并清空。在已合入 `main` 的提交上推送与最新归档完全匹配的标签，例如 `v1.0.1` 或 `v1.1.0-beta.1`，触发重新构建并自动发布。预发布标记为 Prerelease，不占用 GitHub Latest。
+正式版和 Beta 都在 `main` 手动运行两次 Release。只在第一阶段打包。不要手动推送版本标签或在 GitHub 草稿页直接发布。
+
+1. **构建草稿**。归档并清空待发布区后，留空 `publish_run`。CI 检查版本标签、完成多平台构建、签名和 Apple 公证，上传并校验 GitHub Release 草稿。成功后在运行摘要中查看提交和运行 ID。此时用户还收不到更新。
+2. **确认公开**。核对安装体验、草稿文件和 `release-preview` 中的清单及说明。再次在同一 `main` 提交运行 Release，在 `publish_run` 填入上一步的数字运行 ID（Actions 链接中 `/runs/` 后的数字）。CI 只下载草稿 ID、清单和说明，核对原草稿和 `main` 当前提交后创建版本标签、公开原文件。Beta 标记为 Prerelease，不占用 GitHub Latest。
+
+Windows 构建从 Maven Central 获取版本目录中指定的 SetupKit 插件和运行库，打包时运行版本判断和下载回退测试。正式发布前确认客户端能读取统一清单，仓库允许匿名下载，并保护 `v*` 标签。
 
 | 平台 | 发布产物和版本 |
 | --- | --- |
@@ -100,7 +103,7 @@ macOS CI 先用小程序验证 Developer ID 和 Apple 时间戳服务，再签�
 
 各平台检查全部通过后，`distribution.py` 只收集指定名称的文件。统一 `latest.json` 在发布输入上增加 `assets`，每个包记录文件名、字节数、SHA-256、Cloudflare 和 GitHub 两个 URL。平台可以出现在日志里而没有独立下载包。可先离线运行 `python -B -X utf8 tools/release/distribution.py --input incoming --origin https://downloads.example.com`，其中 `incoming` 下按 windows、android、macos、linux 分目录放置本次构建产物。
 
-正式和预发布版本共用发布队列。先检查公开版本与构建号递增，再向 GitHub Release 草稿上传清单与五个包。逐个核对 GitHub 返回的摘要，全部匹配后公开。重试应复用同一批构建文件，只补传草稿缺少的文件。同名文件内容变化时停止，禁止覆盖公开版本。
+正式和预发布版本共用发布队列。两阶段都检查版本和构建号递增，并核对清单及五个包的 SHA-256。草稿上传失败时，在原运行中只重试失败的任务，复用已构建的包并补传缺失文件。确认阶段失败时，核对原因后用原运行 ID 重试，不补传、不重新打包。提交变化、预览过期、草稿内容不符或标签已存在时停止，禁止覆盖公开版本。
 
 ### Cloudflare 下载入口
 

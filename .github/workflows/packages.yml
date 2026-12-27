@@ -27,16 +27,15 @@ jobs:
           python-version: '3.12'
       - id: plan
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
-            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
-              echo "::error::Release tags must point to a commit merged into main"
-              exit 1
-            }
-            python tools/release/distribution.py --tag "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
-          elif [[ "$GITHUB_REF" == refs/heads/dev ]]; then
+          if [[ "$GITHUB_REF" == refs/heads/dev ]]; then
             python tools/release/distribution.py --snapshot >> "$GITHUB_OUTPUT"
           else
-            python tools/release/distribution.py >> "$GITHUB_OUTPUT"
+            python tools/release/distribution.py --release >> "$GITHUB_OUTPUT"
+            version=$(sed -n 's/^version=//p' "$GITHUB_OUTPUT")
+            if git show-ref --verify --quiet "refs/tags/v$version"; then
+              echo "::error::v$version already exists"
+              exit 1
+            fi
           fi
       - run: |
           python -B tools/release/changelog.py --check

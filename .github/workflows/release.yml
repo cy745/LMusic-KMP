@@ -1,9 +1,13 @@
 name: Release
+run-name: ${{ inputs.publish_run && format('Release · 公开草稿 {0}', inputs.publish_run) || 'Release · 构建草稿' }}
 
 on:
-  push:
-    tags: ['v*.*.*']
   workflow_dispatch:
+    inputs:
+      publish_run:
+        description: '留空构建草稿。填写已验收的 Release 运行 ID，直接公开该草稿'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -13,17 +17,17 @@ env:
 
 jobs:
   packages:
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref_type == 'tag')
+    if: github.ref == 'refs/heads/main' && inputs.publish_run == ''
     uses: ./.github/workflows/packages.yml
     secrets: inherit
 
-  distribute:
+  draft:
     needs: packages
     runs-on: ubuntu-latest
     permissions:
       contents: write
     timeout-minutes: 30
-    concurrency: release-${{ github.ref_type }}
+    concurrency: release-distribution
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,20 +41,41 @@ jobs:
           path: incoming
       - run: |
           for dir in incoming/package-*; do mv "$dir" "incoming/${dir#incoming/package-}"; done
-      - name: Rehearse without publishing
-        if: github.ref_type != 'tag' || github.event_name == 'workflow_dispatch'
-        run: |
-          python tools/release/distribution.py --input incoming
-          cat build/distribution/notes.md >> "$GITHUB_STEP_SUMMARY"
-      - if: github.ref_type != 'tag' || github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-preview
-          path: |
-            build/distribution/latest.json
-            build/distribution/notes.md
-      - name: Publish verified assets to GitHub Releases
-        if: github.event_name == 'push' && github.ref_type == 'tag'
+      - run: python tools/release/distribution.py --release --input incoming
+      - name: Prepare and verify the draft
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python tools/release/distribution.py --input incoming --tag "$GITHUB_REF_NAME" --publish
+        run: python tools/release/publish.py --draft build/distribution
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-preview
+          if-no-files-found: error
+          path: |
+            build/distribution/draft-id.txt
+            build/distribution/latest.json
+            build/distribution/notes.md
+      - run: |
+          echo "草稿已校验，尚未公开。验收后在 main 再次运行 Release，填写 publish_run=$GITHUB_RUN_ID。" >> "$GITHUB_STEP_SUMMARY"
+          echo "提交 $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          cat build/distribution/notes.md >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.publish_run != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    timeout-minutes: 5
+    concurrency: release-distribution
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify and publish the approved draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.publish_run }}
+        run: python tools/release/publish.py --publish-run "$SOURCE_RUN"

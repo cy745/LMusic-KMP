@@ -1,4 +1,4 @@
-"""Assemble the public downloads from one CI run. Offline unless --publish is set."""
+"""Assemble and validate downloads from one CI run offline."""
 import argparse
 import hashlib
 import json
@@ -24,12 +24,12 @@ def package_name(version, suffix):
     return f"LMusic-{version}-{suffix}"
 
 
-def latest(text, tag, snapshot=False):
+def latest(text, tag=None, snapshot=False, release=False):
     entries = parse(text)
     version = next(iter(entries))
     if tag is not None and tag != f"v{version}":
         raise ReleaseError(f"标签必须与最新归档版本 v{version} 一致")
-    if tag is not None and text.partition(PENDING)[2].partition("## [")[0].strip():
+    if (release or tag is not None) and text.partition(PENDING)[2].partition("## [")[0].strip():
         raise ReleaseError("发布前需要归档 Unreleased 中的变化")
     info = metadata(entries, version, snapshot_build(entries[version]) if snapshot else None)
     if info["build"] > 2_100_000_000:
@@ -100,26 +100,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--tag")
+    mode.add_argument("--release", action="store_true")
     mode.add_argument("--snapshot", action="store_true")
     parser.add_argument("--input", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / "build/distribution")
     parser.add_argument("--origin", default=os.getenv("DOWNLOAD_ORIGIN", ""))
-    parser.add_argument("--publish", action="store_true")
     args = parser.parse_args()
-    info = latest((ROOT / "CHANGELOG.md").read_text(encoding="utf8"), args.tag, args.snapshot)
-    if args.publish and (not args.input or not args.tag or os.getenv("GITHUB_EVENT_NAME") != "push"
-                         or os.getenv("GITHUB_REF") != "refs/tags/" + args.tag
-                         or os.getenv("GITHUB_REPOSITORY") != REPO):
-        parser.error("只允许在主仓库推送对应版本标签时发布")
+    info = latest((ROOT / "CHANGELOG.md").read_text(encoding="utf8"), args.tag, args.snapshot, args.release)
     if not args.input:
         for key in ("version", "build", "channel"):
             print(f"{key}={info[key]}")
         return
     result = assemble(info, args.input, args.output, args.origin)
     print(f"LMusic {info['version']} · {len(result['assets'])} 个下载文件 · {args.output}")
-    if args.publish:
-        from publish import publish
-        publish(result, args.output)
 
 
 if __name__ == "__main__":

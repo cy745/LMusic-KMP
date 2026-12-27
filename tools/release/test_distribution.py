@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-import subprocess
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -28,14 +28,18 @@ class DistributionTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.source = Path(temp.name)
         self.out = self.source / "out"
-        self.info = latest(LOG, "v1.2.0-beta.1")
+        self.prepare(latest(LOG, "v1.2.0-beta.1"))
+
+    def prepare(self, info):
+        self.info = info
+        version = info["version"]
         for key, (platform, suffix) in PACKAGES.items():
-            path = self.source / platform / f"LMusic-1.2.0-beta.1-{suffix}"
+            path = self.source / platform / f"LMusic-{version}-{suffix}"
             path.parent.mkdir(exist_ok=True)
             if key == "windows-x64-update":
                 self.update = path
                 with zipfile.ZipFile(path, "w") as archive:
-                    archive.writestr("nd-manifest", "com.lalilu.lmusic|2026122401|1.2.0-beta.1\n")
+                    archive.writestr("nd-manifest", f"com.lalilu.lmusic|{info['build']}|{version}\n")
                 self.write_metadata()
             else:
                 path.write_bytes(key.encode())
@@ -83,6 +87,8 @@ class DistributionTest(unittest.TestCase):
         self.assertEqual(latest(log, None), self.info)
         with self.assertRaisesRegex(ReleaseError, "Unreleased"):
             latest(log, "v1.2.0-beta.1")
+        with self.assertRaisesRegex(ReleaseError, "Unreleased"):
+            latest(log, release=True)
 
     def test_windows_digest_and_internal_version(self):
         with zipfile.ZipFile(self.update, "w") as archive:
@@ -94,20 +100,11 @@ class DistributionTest(unittest.TestCase):
             self.bundle()
 
     @patch("publish.gh")
-    @patch("publish.github")
-    def test_only_github_including_manifest(self, github, gh):
-        info = self.bundle()
-        gh.return_value = '[[{"tag_name":"snapshot","draft":false},{"tag_name":"v2.0.0","draft":true}]]'
-        publish.publish(info, self.out)
-        files = {item["name"]: item["sha256"] for item in info["assets"].values()}
-        files["latest.json"] = sha256(self.out / "latest.json")
-        github.assert_called_once_with("v1.2.0-beta.1", files, self.out / "notes.md", True)
-
-    @patch("publish.gh")
     def test_no_version_or_build_rollback(self, gh):
-        gh.return_value = '[[],[{"tag_name":"v1.2.0","draft":false}]]'
-        with self.assertRaisesRegex(ReleaseError, "回退"):
-            publish.check_previous(self.info)
+        for version in ("1.2.0", "1.2.0-beta.1"):
+            gh.return_value = json.dumps([[], [{"tag_name": "v" + version, "draft": False}]])
+            with self.assertRaisesRegex(ReleaseError, "回退"):
+                publish.check_previous(self.info)
         older = '[[{"tag_name":"v1.1.9","draft":false}]]'
         gh.side_effect = [older, '{"version":"1.1.9","build":2026122401}',
                           older, '{"version":"1.1.9","build":2026122301}']
@@ -115,23 +112,111 @@ class DistributionTest(unittest.TestCase):
             publish.check_previous(self.info)
         publish.check_previous(self.info)
 
-    @patch("publish.gh")
-    def test_public_retry_never_overwrites(self, gh):
-        view = '{"databaseId":1,"isDraft":false,"isPrerelease":true}'
-        assets = '[{"name":"test","digest":"sha256:abc"}]'
-        gh.side_effect = [view, assets, view, "[]"]
-        publish.github("v1.2.0-beta.1", {"test": "abc"}, self.out / "notes.md", True)
-        with self.assertRaisesRegex(ReleaseError, "不完整"):
-            publish.github("v1.2.0-beta.1", {"test": "abc"}, self.out / "notes.md", True)
-        self.assertEqual(gh.call_count, 4)
+    def draft(self, *, preview=True):
+        info = self.bundle()
+        draft = dict(id=42, tag_name="v" + info["version"], draft=True, target_commitish="abc",
+                     name="LMusic " + info["version"],
+                     body=(self.out / "notes.md").read_text("utf8"), prerelease=info["channel"] == "beta")
+        assets = [dict(name=p.name, state="uploaded", size=p.stat().st_size, digest="sha256:" + sha256(p))
+                  for p in self.out.iterdir() if p.name != "notes.md"]
+        if preview:
+            (self.out / "draft-id.txt").write_text(str(draft["id"]))
+        return draft, assets
 
-    @patch("publish.subprocess.check_output")
-    def test_github_draft_and_digest(self, gh):
-        view = '{"databaseId":1,"isDraft":true,"isPrerelease":false}'
-        assets = '[{"name":"test","digest":"sha256:abc"}]'
-        gh.side_effect = [subprocess.CalledProcessError(1, "gh"), "", view, "[]", "", assets, ""]
-        publish.github("v1.0.0", {"test": "abc"}, self.out / "notes.md", False)
-        self.assertIn("--latest", gh.call_args.args[0])
-        gh.side_effect = [view, assets]
-        with self.assertRaises(ReleaseError):
-            publish.github("v1.0.0", {"test": "def"}, self.out / "notes.md", False)
+    @patch("publish.gh")
+    def test_draft_uploads_only_missing_files_and_never_publishes(self, gh):
+        draft, assets = self.draft(preview=False)
+        gh.side_effect = ["[[]]", json.dumps(draft), "[]", "", json.dumps(assets)]
+        publish.distribute(self.out, self.info, "abc", confirm=False)
+        self.assertEqual((self.out / "draft-id.txt").read_text(), "42")
+        create = gh.call_args_list[1].args
+        self.assertIn("draft=true", create)
+        self.assertIn("target_commitish=abc", create)
+        self.assertIn("prerelease=true", create)
+        self.assertEqual(len(gh.call_args_list[3].args[3:]), 6)
+        gh.reset_mock()
+        gh.side_effect = [json.dumps([[draft]]), json.dumps(assets[1:]), "", json.dumps(assets)]
+        publish.distribute(self.out, self.info, "abc", confirm=False)
+        self.assertEqual(gh.call_args_list[2].args, ("release", "upload", draft["tag_name"],
+                                                    str(self.out / assets[0]["name"])))
+
+    @patch("publish.gh")
+    def test_confirm_uses_only_preview_and_publishes_the_same_draft(self, gh):
+        draft, assets = self.draft()
+        for item in assets:
+            if item["name"] != "latest.json":
+                (self.out / item["name"]).unlink()
+        gh.side_effect = [json.dumps([[draft]]), json.dumps(assets), "[]", "abc\n", ""]
+        publish.distribute(self.out, self.info, "abc", confirm=True)
+        self.assertEqual(gh.call_args.args, ("api", "--method", "PATCH", "repos/cy745/LMusic-KMP/releases/42",
+                                            "-F", "draft=false", "-f", "make_latest=false"))
+
+    @patch("publish.gh")
+    def test_stable_confirmation_marks_latest_and_rejects_wrong_manifest(self, gh):
+        self.prepare(latest(LOG.replace("-beta.1", ""), release=True))
+        draft, assets = self.draft()
+        with self.assertRaisesRegex(ReleaseError, "清单"):
+            publish.distribute(self.out, dict(self.info, build=2026122402), "abc", confirm=True)
+        gh.assert_not_called()
+        gh.side_effect = [json.dumps([[draft]]), json.dumps(assets), "[]", "abc", ""]
+        publish.distribute(self.out, self.info, "abc", confirm=True)
+        self.assertIn("make_latest=true", gh.call_args.args)
+
+    @patch("publish.gh")
+    def test_confirm_rejects_changed_draft_without_repairing_it(self, gh):
+        draft, assets = self.draft()
+        for changes in (dict(id=43), dict(target_commitish="other"), dict(prerelease=False),
+                        dict(name="edited"), dict(body="edited")):
+            gh.side_effect = [json.dumps([[dict(draft, **changes)]])]
+            with self.assertRaisesRegex(ReleaseError, "草稿"):
+                publish.distribute(self.out, self.info, "abc", confirm=True)
+        gh.side_effect = ["[[]]"]
+        with self.assertRaisesRegex(ReleaseError, "未找到"):
+            publish.distribute(self.out, self.info, "abc", confirm=True)
+        for changed in (assets[1:], assets + [dict(name="extra")],
+                        [dict(assets[0], state="starter"), *assets[1:]],
+                        [dict(assets[0], size=0), *assets[1:]],
+                        [dict(item, digest="sha256:bad") if item["name"] == "latest.json" else item for item in assets],
+                        [dict(assets[0], digest="sha256:bad"), *assets[1:]]):
+            gh.side_effect = [json.dumps([[draft]]), json.dumps(changed)]
+            with self.assertRaisesRegex(ReleaseError, "GitHub"):
+                publish.distribute(self.out, self.info, "abc", confirm=True)
+        gh.side_effect = [json.dumps([[draft]]), json.dumps(assets), '[{"ref":"refs/tags/v1.2.0-beta.1"}]']
+        with self.assertRaisesRegex(ReleaseError, "标签"):
+            publish.distribute(self.out, self.info, "abc", confirm=True)
+
+    @patch("publish.gh")
+    def test_confirm_rejects_stale_rerun(self, gh):
+        draft, assets = self.draft()
+        gh.side_effect = [json.dumps([[draft]]), json.dumps(assets), "[]", "new-commit"]
+        with self.assertRaisesRegex(ReleaseError, "main 已更新"):
+            publish.distribute(self.out, self.info, "abc", confirm=True)
+        gh.assert_called_with("api", f"repos/{publish.REPO}/git/ref/heads/main", "--jq", ".object.sha")
+
+    @patch("publish.gh")
+    def test_confirm_requires_successful_release_run_on_same_main_commit(self, gh):
+        run = dict(path=".github/workflows/release.yml", event="workflow_dispatch", head_branch="main",
+                   head_sha="abc", conclusion="success")
+        for value in ("", "0", "123/other"):
+            with self.assertRaisesRegex(ReleaseError, "运行 ID"):
+                publish.download_preview(value, "abc", self.out)
+        gh.assert_not_called()
+        for changes in (dict(path="other.yml"), dict(event="push"), dict(head_branch="dev"),
+                        dict(head_sha="def"), dict(conclusion="failure")):
+            gh.side_effect = [json.dumps(dict(run, **changes))]
+            with self.assertRaisesRegex(ReleaseError, "同一提交"):
+                publish.download_preview("123", "abc", self.out)
+        gh.side_effect = [json.dumps(run), ""]
+        publish.download_preview("123", "abc", self.out)
+        gh.assert_called_with("run", "download", "123", "--name", "release-preview", "--dir", str(self.out))
+
+    @patch("publish.gh")
+    @patch("sys.argv", ["publish.py", "--publish-run", "123"])
+    @patch("sys.stderr")
+    def test_refuses_tag_trigger_or_fork(self, stderr, gh):
+        env = dict(GITHUB_REF="refs/heads/main", GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REPOSITORY=publish.REPO)
+        for changes in (dict(GITHUB_EVENT_NAME="push"), dict(GITHUB_REF="refs/tags/v1.2.0"),
+                        dict(GITHUB_REPOSITORY="fork/LMusic-KMP")):
+            with patch.dict(os.environ, dict(env, **changes)), self.assertRaises(SystemExit):
+                publish.main()
+        gh.assert_not_called()

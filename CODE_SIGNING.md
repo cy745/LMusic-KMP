@@ -4,7 +4,7 @@ The Windows installer for LMusic 1.1.0 is unsigned. The following policy is prop
 
 ## Planned scope
 
-Only the final Windows x64 Setup executable built by the [release workflow](.github/workflows/release.yml) from a reviewed release tag is proposed for signing. We do not request separate signatures for third-party binaries, update archives or Snapshot builds.
+Only the final Windows x64 Setup executable built by the [release workflow](.github/workflows/release.yml) from a reviewed commit on `main` is proposed for signing. The release tag is created at that commit when the verified draft is published. We do not request separate signatures for third-party binaries, update archives or Snapshot builds.
 
 The workflow pins [SetupKit](https://github.com/cy745/setupkit-kmp) via the [Gradle version catalog](gradle/libs.versions.toml) and resolves both the plugin and runtime from Maven Central. The Windows build includes [Kotlin/Native dependency adaptations](target-overrides/README.md), a [Compose window patch](docs/patches/desktop-native-window-atomic-resize.patch) and a [source change to Okio](tools/windows-native-setup/player_okio.py) that allows shared reads of data.kres.
 
