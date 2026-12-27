@@ -1,23 +1,21 @@
-# 播放与媒体架构评估
+# 播放与媒体架构
 
-- `player-media-architecture-review.html`：离线阅读版，内嵌全部 SVG，提供决策摘要、UML 并排对照和完整报告；图可放大。
-- `player-media-architecture-review.md`：报告原稿，包含源码证据与外部资料链接。
-- `uml/`：12 张标准 UML 的 PlantUML 源文件。
-- `diagrams/`：对应 SVG 渲染结果。
-- `tools/render-report.mjs`：从 Markdown 与 SVG 生成 HTML，依赖 Node.js 与 marked。
+从一次选曲开始排查，先区分三个问题。用户想播放哪一项，媒体源能否提供有效内容，平台是否已开始输出声音。
 
-本报告基于 `8423ba72` 和需求讨论，不代表建议已实施或全部已经用户确认。
+| 问题 | 代码入口 | 责任 |
+| --- | --- | --- |
+| 队列、模式和播放意图 | [PlaybackCore](../../lplayer/playback-core/src/commonMain/kotlin/com/lalilu/playback/core/PlaybackCore.kt) | 决定当前项和后继，按选曲票据处理异步结果 |
+| 媒体身份和读取 | [lmedia-content](../../lmedia/lmedia-content/README.md) | 区分来源、内容版本和访问地址，按需读取并校验缓存 |
+| 平台播放和系统控制 | [lplayer](../../lplayer/README.md) | 将用户和系统命令交给核心，执行音频操作并回报实际状态 |
 
-重新生成 UML（本次使用 PlantUML 1.2025.2，自带 Smetana 布局，无需 Graphviz）：
+## 从命令到声音
 
-```sh
-java -Djava.awt.headless=true -jar /path/to/plantuml.jar -tsvg -charset UTF-8 -o ../diagrams docs/architecture/uml/*.puml
-```
+1. 在 [PlaybackContract](../../lplayer/playback-core/src/commonMain/kotlin/com/lalilu/playback/core/PlaybackContract.kt) 中找到对应命令。选曲、希望播放和实际发声是三个不同状态。替换队列后要显式请求播放。
+2. 解析和加载可以晚于下一次操作完成。回调携带当次 `LoadTicket`，定位还要核对 `seekId`。遇到快速切歌后进度回跳，先检查旧回调有没有覆盖新选择。
+3. 在线资源按[内容访问与缓存规则](content-access-cache.md)读取。只有实际连续可播放的范围能用于缓冲显示。
+4. Android 的 [MService](../../lplayer/src/androidMain/kotlin/com/lalilu/lplayer/service/MService.kt) 持有播放核心。[CoreSessionPlayer](../../lplayer/src/androidMain/kotlin/com/lalilu/lplayer/core/CoreSessionPlayer.kt) 向系统展示队列，[Media3CoreRuntime](../../lplayer/src/androidMain/kotlin/com/lalilu/lplayer/core/Media3CoreRuntime.kt) 执行[当前项与候选项的衔接](gapless-preloading.md)。
+5. [原生桌面](../../lplayer/src/desktopNativeMain/kotlin/com/lalilu/lplayer/playback/NativeDesktopPlayback.kt) 和 [iOS](../../lplayer/src/iosMain/kotlin/com/lalilu/lplayer/playback/AVPlayerPlayback.kt) 通过 [CorePlayback](../../lplayer/src/commonMain/kotlin/com/lalilu/lplayer/core/CorePlayback.kt) 接入共享核心。检查解码、缓冲或设备中断时，分别验证目标平台的引擎。
 
-重新生成 HTML：
+## 验证
 
-```sh
-node docs/architecture/tools/render-report.mjs /path/to/marked/lib/marked.esm.js
-```
-
-若 Node 可直接解析 `marked`，可以省略最后一个参数。所有生成在本地进行，不向外部渲染服务上传源码。HTML 文件可直接在浏览器打开；相对源码和 UML 链接需要保留目录结构。
+先看[播放行为约定](../player-requirements.md)和[核心模块测试](../../lplayer/playback-core/README.md)，再按[播放验收清单](../player-playback-acceptance.md)复测受影响的平台。

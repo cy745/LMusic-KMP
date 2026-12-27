@@ -15,8 +15,8 @@
 |------|------|
 | Android | Media3/ExoPlayer |
 | iOS | AVFoundation |
-| Desktop (JVM) | VLCJ |
-| Web | Web Audio API |
+| Windows、macOS、Linux | Kotlin/Native · [libVLC](src/desktopNativeMain/kotlin/com/lalilu/lplayer/playback/DesktopVlcEngine.kt) |
+| Web | [HTMLAudioElement](src/webMain/kotlin/com/lalilu/lplayer/playback/AudioPlayback.kt) |
 
 ## 依赖
 
