@@ -169,12 +169,6 @@ private fun com.lalilu.lmusic.screen.getScreenInfo(screen: com.lalilu.navigation
     - screen: UNKNOWN (interface or non-final class; concrete implementation unknown)
 
 @Composable
-public fun com.lalilu.lmusic.screen.rememberCustomSceneStrategy(): com.lalilu.lmusic.screen.CustomSceneStrategy<T of com.lalilu.lmusic.screen.rememberCustomSceneStrategy>
-  skippable: false
-  restartable: false
-  params:
-
-@Composable
 private fun com.lalilu.lmusic.settings.CornerCalibrationGuide(borderColor: androidx.compose.ui.graphics.Color, modifier: androidx.compose.ui.Modifier): kotlin.Unit
   skippable: true
   restartable: true
