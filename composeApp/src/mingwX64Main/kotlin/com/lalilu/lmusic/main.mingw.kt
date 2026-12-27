@@ -67,7 +67,9 @@ import kotlinx.coroutines.runBlocking
  *
  * Win32 保留系统窗框，标题栏覆盖在 Compose 内容上。
  */
+@OptIn(ExperimentalForeignApi::class)
 fun main(args: Array<String>) {
+    if (!WindowsSession.managed && com.lalilu.lmusic.win32.lm_reopen_player()) return
     WindowsSession.start(args)
     WindowsSession.run()
 }
@@ -125,10 +127,11 @@ private fun startDesktop(
             width = lm_initial_extent(1280, true).dp,
             height = lm_initial_extent(800, false).dp,
         )
-        val onClose: () -> Unit = remember { { exitApplication() } }
+        val tray = remember { DesktopTray { exitApplication() } }
 
         Window(
-            onCloseRequest = onClose,
+            onCloseRequest = tray.exit,
+            visible = !tray.hidden,
             title = "LMusic",
             state = windowState,
             undecorated = false,
@@ -143,22 +146,24 @@ private fun startDesktop(
             ) {
                 NativeWindowFrame(
                     state = windowState,
-                    onCloseRequest = onClose,
+                    onCloseRequest = tray::closeWindow,
                 ) {
                     val live = remember { mutableStateOf(promote == null) }
                     if (live.value) {
-                        ProvideDesktopScrollbars(onDragChanged = { draggingScrollbar.value = it }) {
-                            // Keep the page background outside the size gate and its fade, including during resize.
-                            AppTheme {
-                                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                                    ScreenModeHandler {
-                                        val content = if (WindowsSession.managed) Modifier.drawWithContent {
-                                            drawContent()
-                                            WindowsSession.drawn()
-                                        } else Modifier
-                                        AppContent(content)
+                        DesktopSession(tray) {
+                            ProvideDesktopScrollbars(onDragChanged = { draggingScrollbar.value = it }) {
+                                // Keep the page background outside the size gate and its fade, including during resize.
+                                AppTheme {
+                                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                                        ScreenModeHandler {
+                                            val content = if (WindowsSession.managed) Modifier.drawWithContent {
+                                                drawContent()
+                                                WindowsSession.drawn()
+                                            } else Modifier
+                                            AppContent(content)
+                                        }
+                                        WindowsSession.BindWindow(tray.exit)
                                     }
-                                    WindowsSession.BindWindow(onClose)
                                 }
                             }
                         }
@@ -184,5 +189,6 @@ private fun startDesktop(
                 }
             }
         }
+        TrayPanel(tray)
     }
 }

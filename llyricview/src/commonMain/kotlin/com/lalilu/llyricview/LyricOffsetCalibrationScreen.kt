@@ -167,8 +167,9 @@ private fun LyricOffsetCalibrationContent() {
         }
     }
 
-    LaunchedEffect(isPlaying, controller) {
-        if (!isPlaying || controller == null) return@LaunchedEffect
+    val active = com.lalilu.component.LocalWindowActive.current
+    LaunchedEffect(isPlaying, controller, active) {
+        if (!active || !isPlaying || controller == null) return@LaunchedEffect
         while (isActive && controller.state.value is LyricCalibrationAudioState.Playing) {
             withFrameNanos { positionMs = controller.currentPositionMs() }
         }

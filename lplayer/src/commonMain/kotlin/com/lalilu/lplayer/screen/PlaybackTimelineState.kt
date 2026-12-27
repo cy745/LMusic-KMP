@@ -422,8 +422,19 @@ internal fun rememberPlaybackTimelineState(
         state.onPlaybackKeyChanged(playbackKey)
     }
 
-    LifecycleResumeEffect(isPlaying) {
+    val active = com.lalilu.component.LocalWindowActive.current
+    var resuming by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(isPlaying, active) {
         val job = scope.launch {
+            if (!active) {
+                resuming = true
+                return@launch
+            }
+            if (resuming) {
+                resuming = false
+                state.onDragCancel()
+                state.accept(currentReadPosition(), currentReadDuration(), currentReadBufferedPosition(), isPlaying, MaxContinuityGapMs + 1)
+            }
             var lastFrameMs = 0L
             var lastSampleMs = 0L
             var samplePositionMs = currentReadPosition()

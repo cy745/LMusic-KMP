@@ -161,8 +161,12 @@ kotlin {
                     dependsOn("provisionSkikoDllDebugMingwX64")
                     environment("PATH", debugRuntime.get().asFile.absolutePath + ";" + System.getenv("PATH"))
                 }
+            tasks.matching { it.name == "cinteropLayeredMingwX64" }.configureEach {
+                inputs.file("src/nativeInterop/mingwX64/tray.h")
+            }
             compilations.getByName("main").cinterops.create("layered") {
                 definitionFile.set(file("src/nativeInterop/mingwX64/layered.def"))
+                includeDirs("src/nativeInterop/mingwX64")
                 // Only Win32 headers are needed. Passing the entire app classpath exceeds CreateProcess limits.
                 dependencyFiles = files()
             }
