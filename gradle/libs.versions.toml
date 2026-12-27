@@ -23,7 +23,6 @@ coil = "3.4.0"
 settings = "1.3.0"
 kermit = "2.0.8"
 sentry = "8.41.0"
-krpc = "0.9.1"
 ktor = "3.3.0"
 ktorfit = "2.7.2"
 ktorfit-compiler = "2.3.5"
@@ -41,7 +40,6 @@ human-readable = "2.0.0"
 xmlutil = "0.91.2"
 materialKolor = "4.0.4"
 vanniktech-publish = "0.35.0"
-jna = "5.18.1"
 startup-runtime = "1.2.0"
 reorderable = "3.0.0"
 turbine = "1.2.0"
@@ -50,7 +48,6 @@ konnection = "1.4.4"
 [libraries]
 setupkit-runtime = { module = "io.github.cy745.setupkit:setupkit-runtime", version.ref = "setupkit" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin-test" }
-kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin-test" }
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidx-core" }
@@ -71,8 +68,6 @@ kotlinx-browser = { module = "org.jetbrains.kotlinx:kotlinx-browser", version.re
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
 compose-ui-graphics = { module = "org.jetbrains.compose.ui:ui-graphics", version.ref = "composeMultiplatform" }
 compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "composeMultiplatform" }
-compose-material = { module = "org.jetbrains.compose.material:material", version.ref = "composeMultiplatform" }
-compose-material3 = { module = "org.jetbrains.compose.material:material3", version.ref = "composeMultiplatform" }
 compose-adaptive = { module = "org.jetbrains.compose.material3.adaptive:adaptive", version = "1.2.0-beta01" }
 androidx-window-core = { module = "androidx.window:window-core", version = "1.5.0" }
 compose-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
@@ -93,13 +88,11 @@ jbx-navigationevent-compose = { module = "androidx.navigationevent:navigationeve
 krouter-core = { module = "io.github.cy745.KRouter:core", version.ref = "krouter" }
 kermit = { module = "co.touchlab:kermit", version.ref = "kermit" }
 sentry-android = { module = "io.sentry:sentry-android", version.ref = "sentry" }
-sentry-java = { module = "io.sentry:sentry", version.ref = "sentry" }
 kotlin-logging = { module = "io.github.oshai:kotlin-logging", version = "7.0.3" }
 human-readable = { module = "nl.jacobras:Human-Readable", version.ref = "human-readable" }
 xmlutil-core = { module = "io.github.pdvrieze.xmlutil:core", version.ref = "xmlutil" }
 xmlutil-serialization = { module = "io.github.pdvrieze.xmlutil:serialization", version.ref = "xmlutil" }
 qrcode-kotlin = { module = "io.github.g0dkar:qrcode-kotlin", version = "4.5.0" }
-sonner = { module = "io.github.brdominguez:compose-sonner", version = "0.4.0" }
 materialKolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
@@ -108,7 +101,6 @@ diff-utils = { module = "io.github.petertrr:kotlin-multiplatform-diff", version 
 filekit-core = { module = "io.github.vinceglb:filekit-core", version.ref = "filekit" }
 filekit-dialogs = { module = "io.github.vinceglb:filekit-dialogs", version.ref = "filekit" }
 filekit-dialogs-compose = { module = "io.github.vinceglb:filekit-dialogs-compose", version.ref = "filekit" }
-filekit-coil = { module = "io.github.vinceglb:filekit-coil", version.ref = "filekit" }
 
 # koin
 koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
@@ -159,11 +151,8 @@ vlcj = { module = "uk.co.caprica:vlcj", version.ref = "vlcj" }
 rococoa-core = { module = "com.github.cy745.rococoa:core", version.ref = "rococoa" }
 rococoa-contrib = { module = "com.github.cy745.rococoa:contrib", version.ref = "rococoa" }
 rococoa-cocoa = { module = "com.github.cy745.rococoa:cocoa", version.ref = "rococoa" }
-jna-platform = { module = "net.java.dev.jna:jna-platform-jpms", version.ref = "jna" }
-jna = { module = "net.java.dev.jna:jna-jpms", version.ref = "jna" }
 
 # media3
-media3-common = { module = "androidx.media3:media3-common", version.ref = "media3" }
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
 
@@ -174,7 +163,6 @@ room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room
 sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 sqlite-web = { module = "androidx.sqlite:sqlite-web", version.ref = "sqlite" }
 paging-common = { module = "androidx.paging:paging-common", version.ref = "paging" }
-paging-runtime = { module = "androidx.paging:paging-runtime", version.ref = "paging" }
 paging-compose = { module = "androidx.paging:paging-compose", version.ref = "paging" }
 
 gradlePlugin-kotlin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
