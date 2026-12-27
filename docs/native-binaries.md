@@ -1,9 +1,16 @@
 # 原生二进制的来源与重建
 
-仓库里有若干平台绑定的原生二进制，它们**不在 Gradle 的常规依赖体系里**，因此只看仓库无法判断
-「这些字节从哪来、缺了什么」。本文记录每一份的来源与重建方式，避免再出现依赖缺失却无从追溯的情况。
+## 当前桌面发行包
 
-## 1. TagLib
+| 平台 | TagLib | VLC |
+| --- | --- | --- |
+| Windows x64 | [预编译库和重建说明](../lmedia/lmedia-core/src/nativeInterop/taglib/mingwX64/README.md) | 仓库内的音频精简包，见下文 |
+| macOS arm64 | [从固定版本构建](../tools/release/build-taglib.sh) | [准备运行库及插件](../tools/release/prepare-macos-frameworks.sh) |
+| Linux x64 | [从固定版本构建](../tools/release/build-taglib.sh) | [DEB 依赖系统运行库](../tools/release/prepare-deb.sh) |
+
+构建入口见[桌面开发指南](desktop-native-migration.md)，第三方许可见 [NOTICE](../NOTICE)。下文保留 JVM 资源和辅助工具的来源，供维护现有测试及重建二进制时参考。
+
+## TagLib（JVM 资源）
 
 位置：`lmedia/lmedia-core/src/jvmMain/resources/natives/`（按平台分目录，`NativeLoader` 按 `natives/<os>_<arch>/` 查找）
 
@@ -42,13 +49,15 @@ Windows 的 `tag.dll` 是 MSVC 构建、动态链接 zlib，导入表中记录�
 
 ### 重建 z.dll
 
+在安装了 CMake 和 Ninja 的 Visual Studio 2022 Developer PowerShell 中使用 x64 工具链，切换到空目录后执行以下命令。
+
 ```powershell
 # 1. 取上游源码（与 vcpkg 一致：madler/zlib v1.3.2）
 curl.exe -sL -o zlib.tar.gz https://api.github.com/repos/madler/zlib/tarball/v1.3.2
+New-Item -ItemType Directory -Path src
 tar -xf zlib.tar.gz --strip-components=1 -C src
 
 # 2. MSVC + CMake 构建共享库（产物名由上游固定为 z）
-call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
 cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON
 cmake --build build
 # 产物 build/z.dll → 复制到 windows_64/
@@ -57,18 +66,18 @@ cmake --build build
 ⚠️ `NativeLoader` 只抽取**被请求的那一个**库。因此 `TaglibWrapper` 会先显式加载 `z` / `zlib1`，
 把它们抽到与 `tag.dll` 相同的临时目录，之后才加载 `tag`——新增/更换依赖时需要同步这一处。
 
-## 2. VLC
+## VLC
 
-位置：`lplayer/src/jvmMain/assets/<os>/vlc/`（**不入库**，`.gitignore` 排除）
+位置：`composeApp/build/vlc/<os>/vlc/`（构建产物，不入库）
 
 由 `ir.mahozad.vlc-setup` 插件（fork：`cy745/vlc-setup`）在构建期下载并解压。重新生成：
 
 ```bash
-./gradlew :composeApp:vlcSetup
+./gradlew :composeApp:vlcSetup -Plalilu.enable.native.desktop=true -Plalilu.disable.ios.targets=true --no-configuration-cache
 ```
 
 ⚠️ `composeApp` 配置了 `shouldIncludeAllVlcFiles = true`。若资源是更早的 minimal 配置生成的，
-Windows 桌面会缺少 HTTP/HTTPS 与 callback-memory(imem) 插件，导致网络音源与内存字节流无法播放。
+从这些资源制作的 Windows 包会缺少 HTTP/HTTPS 与 callback-memory(imem) 插件，导致网络音源与内存字节流无法播放。
 判定方法：`plugins/access/` 下是否存在 `libhttp_plugin.dll` 与 `libimem_plugin.dll`。
 
 ### Windows Native 音频运行库
@@ -79,14 +88,14 @@ Windows 桌面会缺少 HTTP/HTTPS 与 callback-memory(imem) 插件，导致网�
 
 ```powershell
 python lplayer/src/nativeInterop/mingwX64/vlc/package-audio-vlc.py `
-  --vlc lplayer/src/jvmMain/assets/windows/vlc `
+  --vlc composeApp/build/vlc/windows/vlc `
   --sdk 'C:\SDK\vlc-3.0.21' `
   --output lplayer/src/nativeInterop/mingwX64/vlc/libvlc-3.0.21-windows-x64-audio.tar.gz
 ```
 
-`--vlc` 提供压缩后的 DLL，`--sdk` 提供对应版本的 `vlc-cache-gen.exe` 和许可文件。插件白名单在脚本中，打包和解包都保留插件时间戳，以便 VLC 识别 `plugins.dat`。
+`--vlc` 提供 VLC 运行库 DLL 和插件，`--sdk` 提供对应版本的 `vlc-cache-gen.exe` 和许可文件。插件白名单在脚本中，打包和解包都保留插件时间戳，以便 VLC 识别 `plugins.dat`。
 
-## 3. Rococoa
+## Rococoa（JVM 资源）
 
 位置：`lplayer/src/jvmMain/assets/macos/`（入库）
 
