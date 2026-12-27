@@ -56,3 +56,5 @@ internal fun createTrayIcon(window: ComposeNativeWindow, tray: DesktopTray): Tra
         ref.dispose()
     }
 }
+
+internal fun ComposeNativeWindow.mediaHandle(): COpaquePointer? = hwnd()

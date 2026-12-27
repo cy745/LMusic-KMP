@@ -22,6 +22,7 @@ import com.lalilu.lplayer.LPlayer
 import com.lalilu.lplayer.action.PlayerAction
 import com.lalilu.navigation.AppRouter
 import kotlinx.cinterop.*
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import org.koin.core.annotation.Factory
 import org.koin.core.annotation.Named
@@ -53,6 +54,8 @@ internal interface TrayIcon {
 }
 
 internal class DesktopTray(val exit: () -> Unit) {
+    lateinit var actions: CoroutineScope
+    var artwork by mutableStateOf<TrayArtwork?>(null)
     var main: ComposeNativeWindow? = null
     var icon: TrayIcon? = null
     var hidden by mutableStateOf(false)
@@ -120,7 +123,10 @@ internal fun panelBounds(x: Int, y: Int, left: Int, top: Int, width: Int, height
 @Composable
 internal fun ComposeWindowScope.DesktopSession(tray: DesktopTray, content: @Composable () -> Unit) {
     val icon = remember(window) { createTrayIcon(window, tray) }
+    val scope = rememberCoroutineScope()
+    BindDesktopMedia(window, tray)
     DisposableEffect(window) {
+        tray.actions = scope
         tray.main = window
         tray.icon = icon
         onDispose {

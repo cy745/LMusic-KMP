@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <CoreServices/CoreServices.h>
 #import "status.h"
 
 @interface LMStatus : NSObject
@@ -62,3 +63,5 @@ void lm_status_close(void *handle) {
     if (status.monitor) [NSEvent removeMonitor:status.monitor];
     if (status.item) [NSStatusBar.systemStatusBar removeStatusItem:status.item];
 }
+
+#import "media.m"

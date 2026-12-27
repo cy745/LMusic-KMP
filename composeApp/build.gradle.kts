@@ -141,15 +141,16 @@ kotlin {
             if (name == "macosArm64") {
                 val obj = layout.buildDirectory.file("native/status.o").get().asFile
                 val compile = tasks.register<Exec>("compileMacStatus") {
-                    inputs.files(bridge.resolve("status.m"), bridge.resolve("status.h"))
+                    inputs.files(bridge.resolve("status.m"), bridge.resolve("media.m"),
+                        bridge.resolve("status.h"), file("src/nativeInterop/media.h"))
                     outputs.file(obj)
                     doFirst { obj.parentFile.mkdirs() }
-                    commandLine("xcrun", "clang", "-arch", "arm64", "-fobjc-arc", "-O2", "-c",
+                    commandLine("xcrun", "clang", "-arch", "arm64", "-mmacosx-version-min=11.0", "-fobjc-arc", "-O2", "-c",
                         bridge.resolve("status.m"), "-o", obj)
                 }
                 binaries.all {
                     linkTaskProvider.configure { dependsOn(compile); inputs.file(obj) }
-                    linkerOpts(obj.absolutePath, "-framework", "AppKit")
+                    linkerOpts(obj.absolutePath, "-framework", "AppKit", "-framework", "MediaPlayer")
                 }
             }
             val rpath = if (name == "macosArm64") "@executable_path/../Frameworks" else "\$ORIGIN"
@@ -168,6 +169,18 @@ kotlin {
                 .configureEach {
                     linkerOpts("-Wl,--subsystem,windows", "-Wl,--entry,mainCRTStartup")
                 }
+            val obj = layout.buildDirectory.file("native/media.obj").get().asFile
+            val compile = tasks.register<Exec>("compileWindowsMedia") {
+                inputs.files("src/nativeInterop/media.h", "src/nativeInterop/mingwX64/media.cpp",
+                    "src/nativeInterop/mingwX64/media.cmd")
+                outputs.file(obj)
+                doFirst { obj.parentFile.mkdirs() }
+                commandLine("cmd.exe", "/d", "/c", "src\\nativeInterop\\mingwX64\\media.cmd", obj)
+            }
+            binaries.all {
+                linkTaskProvider.configure { dependsOn(compile); inputs.file(obj) }
+                linkerOpts(obj.absolutePath, "-lruntimeobject", "-lshlwapi")
+            }
             stageWindowsTaglibRuntime(this)
             stageWindowsVlcRuntime(this)
             // The bridge provisions Skia for the desktop executable. Native tests import the same DLL.
@@ -189,6 +202,18 @@ kotlin {
                 includeDirs("src/nativeInterop/mingwX64")
                 // Only Win32 headers are needed. Passing the entire app classpath exceeds CreateProcess limits.
                 dependencyFiles = files()
+            }
+        }
+
+    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
+        .matching { it.name in setOf("mingwX64", "macosArm64") }.configureEach {
+            compilations.getByName("main").apply {
+                defaultSourceSet.kotlin.srcDir("src/systemMediaMain/kotlin")
+                cinterops.create("media") {
+                    definitionFile.set(file("src/nativeInterop/media.def"))
+                    includeDirs("src/nativeInterop")
+                    dependencyFiles = files()
+                }
             }
         }
 

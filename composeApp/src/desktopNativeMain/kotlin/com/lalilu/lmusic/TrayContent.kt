@@ -47,15 +47,15 @@ internal fun trayPalette(seed: Color): TrayPalette {
     return TrayPalette(mix(Color(0xff101521), .18f), mix(Color.White, .44f))
 }
 
-internal data class TrayArtwork(val id: String, val bitmap: ImageBitmap, val palette: TrayPalette)
+internal data class TrayArtwork(val id: String, val bitmap: ImageBitmap, val palette: TrayPalette, val png: ByteArray?)
 
 @Composable
-internal fun rememberTrayArtwork(): TrayArtwork? {
+internal fun BindArtwork(tray: DesktopTray, encode: Boolean) {
     val sources = koinInject<PlatformMediaSource>()
-    var cover by remember { mutableStateOf<TrayArtwork?>(null) }
+    DisposableEffect(tray) { onDispose { tray.artwork = null } }
     LaunchedEffect(sources) {
         LPlayer.instance.systemArtworkRequests(sources).collectLatest { request ->
-            cover = null
+            tray.artwork = null
             if (request == null) return@collectLatest
             val context = PlatformContext.INSTANCE
             try {
@@ -63,18 +63,24 @@ internal fun rememberTrayArtwork(): TrayArtwork? {
                     ImageRequest.Builder(context).data(request).size(512).build()
                 )
                 val image = result.image ?: return@collectLatest
-                cover = withContext(Dispatchers.Default) {
+                tray.artwork = withContext(Dispatchers.Default) {
                     val bitmap = image.toBitmap().asComposeImageBitmap()
-                    TrayArtwork(request.audio.playbackId, bitmap, trayPalette(bitmap.themeColorOrNullLocal() ?: DefaultSeed))
+                    val png = if (encode) {
+                        val skia = org.jetbrains.skia.Image.makeFromBitmap(bitmap.asSkiaBitmap())
+                        try {
+                            skia.encodeToData()?.let { data -> try { data.bytes } finally { data.close() } }
+                        } finally { skia.close() }
+                    } else null
+                    TrayArtwork(request.audio.playbackId, bitmap,
+                        trayPalette(bitmap.themeColorOrNullLocal() ?: DefaultSeed), png)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                cover = null
+                tray.artwork = null
             }
         }
     }
-    return cover
 }
 
 private val DefaultSeed = Color(0xff8194d4)
@@ -96,7 +102,7 @@ internal fun TrayContent(tray: DesktopTray) {
     val next by remember { player.canSkipNext }.collectAsState(false)
     val mode by player.playbackMode.collectAsState()
     val id = song?.playbackId
-    val art = rememberTrayArtwork()?.takeIf { it.id == id }
+    val art = tray.artwork?.takeIf { it.id == id }
     val colors = art?.palette ?: trayPalette(DefaultSeed)
     val shape = RoundedCornerShape(17.dp)
     var submenu by remember { mutableStateOf(false) }
@@ -131,7 +137,7 @@ internal fun TrayContent(tray: DesktopTray) {
             if (playing) RemixIcon.Media.pauseFill else RemixIcon.Media.playFill, id != null,
             colors.accent, tray::togglePlayback)
         Transport(159, "下一首", RemixIcon.Media.skipForwardFill, next) { PlayerAction.SkipToNext.action() }
-        Favourite(id)
+        Favourite(id, tray.actions)
         DividerAt(160)
         MenuRow(166, RemixIcon.Business.windowLine, "显示主窗口", tray::restore)
         MenuRow(209, RemixIcon.Media.repeatLine, "播放模式", { submenu = !submenu }) {
@@ -191,10 +197,9 @@ private fun Transport(x: Int, label: String, icon: DrawableResource, enabled: Bo
 }
 
 @Composable
-private fun Favourite(id: String?) = key(id) {
+private fun Favourite(id: String?, scope: CoroutineScope) = key(id) {
     val repo = koinInject<PlaylistRepository>()
     val liked = if (id == null) null else remember { repo.isItemInFavourite(id) }.collectAsState(null).value
-    val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     Transport(274, if (liked == true) "取消喜欢" else "喜欢",
         if (liked == true) RemixIcon.HealthAndMedical.heart3Fill else RemixIcon.HealthAndMedical.heart3Line,

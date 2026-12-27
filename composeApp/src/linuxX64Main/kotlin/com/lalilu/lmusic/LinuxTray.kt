@@ -47,3 +47,8 @@ internal fun createTrayIcon(window: ComposeNativeWindow, tray: DesktopTray): Tra
         actions.forEach { it.dispose() }
     }
 }
+
+@androidx.compose.runtime.Composable
+internal fun BindDesktopMedia(window: ComposeNativeWindow, tray: DesktopTray) {
+    if (tray.panel != null) BindArtwork(tray, encode = false)
+}
