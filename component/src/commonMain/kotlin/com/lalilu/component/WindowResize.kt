@@ -13,6 +13,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 
+/** False only when the host is hidden or minimized. Losing focus still permits animation. */
+val LocalWindowActive = androidx.compose.runtime.compositionLocalOf { true }
+
 /** Set by desktop hosts that handle interactive edge resizing. */
 val LocalWindowResizeInProgress = staticCompositionLocalOf<MutableState<Boolean>?> { null }
 

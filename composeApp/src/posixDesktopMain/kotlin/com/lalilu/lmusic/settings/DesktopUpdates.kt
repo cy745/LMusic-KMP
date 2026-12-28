@@ -8,12 +8,7 @@ import kotlinx.coroutines.*
 import okio.FileSystem
 import okio.Path
 import okio.use
-import org.jetbrains.compose.resources.decodeToImageBitmap
 import kotlin.io.encoding.Base64
-
-@OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
-@Composable
-internal fun rememberUpdateIcon() = remember { Base64.decode(ANDROID_ICON).decodeToImageBitmap() }
 
 internal fun selectionTime(): String? = null
 internal fun openRepository() = openExternal(REPOSITORY)
@@ -25,7 +20,7 @@ private fun openExternal(path: String): Boolean {
 }
 
 @Composable
-internal fun BindDesktopUpdates() {
+internal fun BindDesktopUpdates(exit: () -> Unit) {
     if (DESKTOP_PACKAGE_BUILD == 0) return
     val scope = rememberCoroutineScope()
     DisposableEffect(Unit) {
@@ -37,7 +32,10 @@ internal fun BindDesktopUpdates() {
                     when {
                         intent == UpdateIntent.Recheck -> checkRelease()
                         step.canDownload -> transfer(checkNotNull(UpdateUi.candidate), intent)
-                        step.canOpenPackage -> openInstaller(checkNotNull(UpdateUi.candidate))
+                        step.canOpenPackage -> {
+                            openInstaller(checkNotNull(UpdateUi.candidate))
+                            if (UpdateUi.step == UpdateStep.PackageReady) exit()
+                        }
                         else -> checkRelease()
                     }
                 } catch (e: CancellationException) {

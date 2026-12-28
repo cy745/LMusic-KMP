@@ -11,6 +11,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.lalilu.component.LocalWindowActive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -111,6 +112,62 @@ class PlaybackTimelineRecompositionTest {
     }
 
     @Test
+    fun visibleDesktopKeepsSamplingWithoutFocusAndResyncsAfterHiding() = runComposeUiTest {
+        val owner = TestLifecycleOwner()
+        val active = mutableStateOf(true)
+        val playing = mutableStateOf(true)
+        val key = mutableStateOf<Any?>("a")
+        val duration = mutableStateOf(180_000L)
+        val source = PositionSource(0L)
+        val observation = TimelineObservation()
+        mainClock.autoAdvance = false
+        runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        setContent {
+            CompositionLocalProvider(
+                LocalPlaybackWhileUnfocused provides true,
+                LocalWindowActive provides active.value,
+            ) {
+                TimelineHost(owner, playing, key, duration, source, observation)
+            }
+        }
+        fun frames() = repeat(2) { mainClock.advanceTimeByFrame(); waitForIdle() }
+        frames()
+        val timeline = runOnIdle { observation.timeline!! }
+
+        runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.STARTED }
+        repeat(10) {
+            runOnUiThread { source.position += 16L }
+            mainClock.advanceTimeByFrame()
+            waitForIdle()
+        }
+        assertEquals(160L, runOnIdle { timeline.positionMs })
+        assertEquals(160L, runOnIdle { timeline.lyricPositionMs })
+        assertTrue(runOnIdle { timeline.progress > 0f })
+
+        // 最小化标志和生命周期可能先后到达，分别验证两种暂停条件。
+        runOnUiThread { active.value = false }
+        frames()
+        val minimizedReads = runOnIdle { source.reads }
+        runOnUiThread { source.position = 8_000L }
+        frames()
+        assertEquals(minimizedReads, runOnIdle { source.reads })
+        runOnUiThread { active.value = true }
+        frames()
+        assertEquals(8_000L, runOnIdle { timeline.positionMs })
+
+        // 窗口隐藏时原生帧泵停止，active 的变化可能没有经过重组。
+        runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        val hiddenReads = runOnIdle { source.reads }
+        runOnUiThread { source.position = 32_000L }
+        frames()
+        assertEquals(hiddenReads, runOnIdle { source.reads })
+        runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.STARTED }
+        frames()
+        assertEquals(32_000L, runOnIdle { timeline.positionMs })
+        assertEquals(32_000L, runOnIdle { timeline.lyricPositionMs })
+    }
+
+    @Test
     fun pausedLifecycleStopsPollingAndResyncsOnResume() = runComposeUiTest {
         val owner = TestLifecycleOwner()
         val playing = mutableStateOf(true)
@@ -124,7 +181,7 @@ class PlaybackTimelineRecompositionTest {
         repeat(2) { mainClock.advanceTimeByFrame(); waitForIdle() }
         val timeline = runOnIdle { observation.timeline!! }
 
-        runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.STARTED }
         repeat(2) { mainClock.advanceTimeByFrame(); waitForIdle() }
         val readsBeforePause = runOnIdle { source.reads }
         runOnUiThread { source.position = 9_000L }

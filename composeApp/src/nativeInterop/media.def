@@ -1,0 +1,3 @@
+package = com.lalilu.lmusic.media
+headers = media.h
+headerFilter = media.h

@@ -10,7 +10,7 @@ import com.lalilu.lplayer.components.ClickPart
 import com.lalilu.lplayer.components.SeekbarLayout
 import com.lalilu.lplayer.extensions.PlayMode
 
-/** 手机和大屏播放页共用的播放进度、切歌、播放模式交互。 */
+/** 手机播放页的播放进度、切歌、播放模式交互。 */
 @Composable
 internal fun PlayerTransportControls(
     modifier: Modifier = Modifier,

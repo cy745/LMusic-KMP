@@ -2,23 +2,14 @@
 
 package com.lalilu.lmusic.settings
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import com.lalilu.lmusic.ANDROID_ICON
 import com.lalilu.lmusic.DESKTOP_DOWNLOAD_ORIGIN
 import com.lalilu.lmusic.WindowsSession
 import io.ktor.client.engine.winhttp.WinHttp
-import kotlin.io.encoding.Base64
-import org.jetbrains.compose.resources.decodeToImageBitmap
 import kotlinx.cinterop.*
 import platform.windows.*
 
 internal val updateEngine = WinHttp
 internal val updateTarget = UpdateTarget.Windows
-
-@OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
-@Composable
-internal fun rememberUpdateIcon() = remember { Base64.decode(ANDROID_ICON).decodeToImageBitmap() }
 
 internal suspend fun checkWindowsRelease(installed: AppRelease) = updateClient().use {
     latestRelease(it, DESKTOP_DOWNLOAD_ORIGIN, "-beta." in installed.version)

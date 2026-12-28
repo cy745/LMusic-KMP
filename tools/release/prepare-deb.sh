@@ -10,7 +10,7 @@ chmod 755 "$root"
 install -m755 "$bin/composeApp.kexe" "$app/LMusic"
 cp "$bin/data.kres" "$app/"
 cp -L build/native/lib/libtag_c.so.2 "$app/"
-install -Dm644 composeApp/src/main/resources/icons/icon-linux-512.png "$root/usr/share/icons/hicolor/512x512/apps/lmusic.png"
+install -Dm644 composeApp/src/main/resources/icons/icon-desktop-512.png "$root/usr/share/icons/hicolor/512x512/apps/lmusic.png"
 cat > "$root/usr/share/applications/lmusic.desktop" <<EOF
 [Desktop Entry]
 Type=Application
