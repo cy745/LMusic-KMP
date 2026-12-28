@@ -71,6 +71,7 @@ import kotlinx.coroutines.runBlocking
 fun main(args: Array<String>) {
     if (!WindowsSession.managed && com.lalilu.lmusic.win32.lm_reopen_player()) return
     WindowsSession.start(args)
+    com.lalilu.lmusic.media.lm_use_launcher_identity(if (WindowsSession.managed) 1 else 0)
     WindowsSession.run()
 }
 

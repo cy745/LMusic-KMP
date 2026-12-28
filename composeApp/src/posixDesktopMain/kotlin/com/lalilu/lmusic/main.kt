@@ -61,8 +61,10 @@ fun main() {
                     while (true) {
                         if (tray.hidden) {
                             delay(3000)
-                            if (tray.hidden && tray.icon?.available != true) tray.restore()
+                            if (tray.hidden && tray.icon?.isAvailable() != true) tray.restore()
                         } else {
+                            // A restore can cancel a pending host check before hidden ever changes.
+                            this@nativeComposeApp.enableNextClose(window)
                             tray.minimized = SDL_GetWindowFlags(handle.reinterpret()) and SDL_WINDOW_MINIMIZED != 0uL
                             delay(300)
                         }
@@ -73,6 +75,14 @@ fun main() {
             TrayPanel(tray)
         }
     }
+}
+
+// desktop-native-window 1.13.0-2 dispatches close only once per WindowInstance.
+// Restoring from the tray reuses that instance, including its previous close flag.
+@Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
+private fun ApplicationScope.enableNextClose(window: com.compose.sdl.ComposeNativeWindow) {
+    (this as? com.compose.sdl.ApplicationScopeImpl)?.runtime?.windows
+        ?.firstOrNull { it.facade === window }?.closeDispatched = false
 }
 
 @Composable

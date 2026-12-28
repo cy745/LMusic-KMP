@@ -27,6 +27,7 @@ static inline bool lm_reopen_player(void) {
 
 typedef struct {
     NOTIFYICONDATAW data;
+    HICON largeIcon;
     UINT restart;
     bool registered;
     HWND relay;
@@ -109,8 +110,7 @@ static LRESULT CALLBACK lm_tray_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp,
     return DefSubclassProc(w, msg, wp, lp);
 }
 
-static inline LmTray *lm_tray_open(void *window, void *ctx, void (*event)(void *, int),
-                                    const void *pixels, int size) {
+static inline LmTray *lm_tray_open(void *window, void *ctx, void (*event)(void *, int)) {
     LmTray *t = calloc(1, sizeof(LmTray));
     if (!t) return NULL;
     HWND w = (HWND)window;
@@ -125,11 +125,17 @@ static inline LmTray *lm_tray_open(void *window, void *ctx, void (*event)(void *
     SetPropW(w, L"LMusic.Main", (HANDLE)1);
     t->data.uCallbackMessage = LM_TRAY_CALLBACK;
     lstrcpyW(t->data.szTip, L"LMusic");
-    ICONINFO info = {TRUE,0,0,CreateBitmap(size,size,1,1,NULL),CreateBitmap(size,size,1,32,pixels)};
-    t->data.hIcon = CreateIconIndirect(&info);
-    DeleteObject(info.hbmColor);
-    DeleteObject(info.hbmMask);
-    if (t->data.hIcon) lm_tray_add(t);
+    // The tray and window use the same multi-resolution resource as Explorer.
+    HINSTANCE app = GetModuleHandleW(NULL);
+    t->largeIcon = LoadImageW(app, MAKEINTRESOURCEW(1), IMAGE_ICON,
+                              GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
+    if (t->largeIcon) SendMessageW(w, WM_SETICON, ICON_BIG, (LPARAM)t->largeIcon);
+    t->data.hIcon = LoadImageW(app, MAKEINTRESOURCEW(1), IMAGE_ICON,
+                               GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
+    if (t->data.hIcon) {
+        SendMessageW(w, WM_SETICON, ICON_SMALL, (LPARAM)t->data.hIcon);
+        lm_tray_add(t);
+    }
     return t;
 }
 
@@ -144,7 +150,14 @@ static inline void lm_tray_close(LmTray *t) {
     KillTimer(t->data.hWnd, (UINT_PTR)t);
     if (t->relay) DestroyWindow(t->relay);
     Shell_NotifyIconW(NIM_DELETE, &t->data);
-    DestroyIcon(t->data.hIcon);
+    if (t->largeIcon) {
+        SendMessageW(t->data.hWnd, WM_SETICON, ICON_BIG, 0);
+        DestroyIcon(t->largeIcon);
+    }
+    if (t->data.hIcon) {
+        SendMessageW(t->data.hWnd, WM_SETICON, ICON_SMALL, 0);
+        DestroyIcon(t->data.hIcon);
+    }
     free(t);
 }
 
@@ -152,5 +165,14 @@ static inline void lm_panel_style(void *handle) {
     HWND w = handle;
     LONG_PTR style = GetWindowLongPtrW(w, GWL_EXSTYLE);
     SetWindowLongPtrW(w, GWL_EXSTYLE, (style & ~WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW);
+    // The CPU presentation path can be opaque. Clip the HWND itself to the
+    // 17 dp Compose corners, using the actual width (310 dp) even on small displays.
+    RECT bounds;
+    if (GetWindowRect(w, &bounds)) {
+        int width = bounds.right - bounds.left, height = bounds.bottom - bounds.top;
+        int diameter = MulDiv(width, 34, 310);
+        HRGN shape = CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
+        if (shape && !SetWindowRgn(w, shape, TRUE)) DeleteObject(shape);
+    }
     SetForegroundWindow(w);
 }

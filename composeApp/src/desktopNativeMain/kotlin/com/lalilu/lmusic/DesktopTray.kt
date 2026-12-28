@@ -18,12 +18,18 @@ import com.lalilu.common.kv.KVContext
 import com.lalilu.common.settings.SettingsGroup
 import com.lalilu.common.settings.settingsGroup
 import com.lalilu.component.LocalWindowActive
+import com.lalilu.lmusic.deeplink.PlayerBottomSheetCommand
+import com.lalilu.lmusic.deeplink.PlayerBottomSheetController
 import com.lalilu.lplayer.LPlayer
 import com.lalilu.lplayer.action.PlayerAction
+import com.lalilu.lplayer.screen.LocalPlaybackWhileUnfocused
 import com.lalilu.navigation.AppRouter
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.koin.core.annotation.Factory
 import org.koin.core.annotation.Named
 import sdl3.*
@@ -46,11 +52,22 @@ fun desktopSettings(): SettingsGroup = settingsGroup(
 }
 
 internal interface TrayIcon {
-    val available: Boolean
+    suspend fun isAvailable(): Boolean
     fun tooltip(text: String)
     fun close()
-    fun prepareHide(): Boolean = available
+    suspend fun prepareHide(): Boolean = isAvailable()
     fun restored() {}
+}
+
+// A timeout is not evidence that the desktop has lost its indicator host.
+// Retry only inconclusive probes, with a bounded fallback for a broken session bus.
+internal suspend fun probeTrayHost(query: suspend () -> Int): Boolean {
+    repeat(3) { attempt ->
+        if (attempt > 0) delay(100)
+        val status = query()
+        if (status >= 0) return status != 0
+    }
+    return false
 }
 
 internal class DesktopTray(val exit: () -> Unit) {
@@ -63,17 +80,24 @@ internal class DesktopTray(val exit: () -> Unit) {
     var minimized by mutableStateOf(false)
     var panel by mutableStateOf<PanelBounds?>(null)
 
+    private var closing: Job? = null
+
     fun closeWindow() {
-        val window = main?.rawSdlHandles()?.window
-        if (window == null || icon?.available != true || !DesktopPreferences.background.value ||
-            icon?.prepareHide() != true || !SDL_HideWindow(window.reinterpret())) {
-            exit()
-            return
+        if (closing?.isActive == true || hidden) return
+        val current = icon
+        if (main == null || current == null || !DesktopPreferences.background.value) return exit()
+        // Windows and macOS finish inline. Linux can suspend while querying D-Bus.
+        closing = actions.launch(start = CoroutineStart.UNDISPATCHED) {
+            val ready = current.prepareHide()
+            if (icon !== current) return@launch
+            val window = main?.rawSdlHandles()?.window
+            if (!ready || window == null || !SDL_HideWindow(window.reinterpret())) exit()
+            else hidden = true
         }
-        hidden = true
     }
 
     fun restore() {
+        closing?.cancel()
         panel = null
         val window = main?.rawSdlHandles()?.window?.reinterpret<cnames.structs.SDL_Window>() ?: return
         hidden = false
@@ -83,8 +107,10 @@ internal class DesktopTray(val exit: () -> Unit) {
         SDL_RaiseWindow(window)
     }
 
-    fun settings() {
+    fun settings(playerSheet: PlayerBottomSheetController) {
         restore()
+        // The panel scope is disposed on restore. Collapse from the main window instead.
+        actions.launch { playerSheet.execute(PlayerBottomSheetCommand.Collapse) }
         AppRouter.route("/settings").jump()
     }
 
@@ -142,7 +168,10 @@ internal fun ComposeWindowScope.DesktopSession(tray: DesktopTray, content: @Comp
         }
     }
     val active = !tray.hidden && !tray.minimized
-    CompositionLocalProvider(LocalWindowActive provides active) {
+    CompositionLocalProvider(
+        LocalWindowActive provides active,
+        LocalPlaybackWhileUnfocused provides true,
+    ) {
         Box(Modifier.fillMaxSize().drawWithContent { if (active) drawContent() }) { content() }
     }
 }

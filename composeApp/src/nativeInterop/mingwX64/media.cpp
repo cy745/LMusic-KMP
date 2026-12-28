@@ -4,6 +4,9 @@
 #include <systemmediatransportcontrolsinterop.h>
 #include <shcore.h>
 #include <shlwapi.h>
+#define NO_SHDOCVW_GUIDS // MinGW already provides CLSID_CUrlHistory via libuuid.
+#include <shlobj.h>
+#include <propkey.h>
 #include <wrl/client.h>
 #include <new>
 #include "../media.h"
@@ -13,6 +16,56 @@ using namespace ABI::Windows::Storage::Streams;
 using ABI::Windows::Foundation::ITypedEventHandler;
 using ABI::Windows::Foundation::TimeSpan;
 using Microsoft::WRL::ComPtr;
+
+// SetupKit shortcuts point to LMusic.exe, while the process owning SMTC lives
+// under versions/<build>/Player.exe. Use the Shell's existing ID for that exact
+// launcher, including custom install paths. Never register or alter a shortcut.
+static void useLauncherIdentity(const WCHAR *name, const WCHAR *launcher) {
+    ComPtr<IShellItem2> item;
+    if (FAILED(SHCreateItemFromParsingName(name, nullptr, IID_PPV_ARGS(&item)))) return;
+    static constexpr PROPERTYKEY target = INIT_PKEY_Link_TargetParsingPath;
+    PWSTR path = nullptr;
+    if (FAILED(item->GetString(target, &path))) return;
+    bool matches = path && CompareStringOrdinal(path, -1, launcher, -1, TRUE) == CSTR_EQUAL;
+    CoTaskMemFree(path);
+    PWSTR id = nullptr;
+    if (matches && SUCCEEDED(item->GetString(PKEY_AppUserModel_ID, &id))) {
+        if (id && *id) SetCurrentProcessExplicitAppUserModelID(id);
+        CoTaskMemFree(id);
+    }
+}
+
+static bool findLauncher(int managed, WCHAR *path) {
+    if (managed) {
+        DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+        if (!length || length >= MAX_PATH || !PathRemoveFileSpecW(path) ||
+            !PathRemoveFileSpecW(path) || !PathRemoveFileSpecW(path)) return false;
+    } else {
+        // A local development build can share the installed LMusic identity only
+        // when the default launcher and its exact Start menu entry both exist.
+        if (FAILED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, SHGFP_TYPE_CURRENT, path)) ||
+            !PathAppendW(path, L"Programs\\LMusic")) return false;
+    }
+    return PathAppendW(path, L"LMusic.exe") && PathFileExistsW(path);
+}
+
+void lm_use_launcher_identity(int managed) {
+    // Keep the shell name and its target in one buffer, off the stack so the
+    // MSVC object does not pull stack-cookie runtime helpers into MinGW.
+    static constexpr WCHAR prefix[] = L"shell:AppsFolder\\";
+    constexpr size_t offset = ARRAYSIZE(prefix) - 1;
+    auto name = static_cast<WCHAR *>(CoTaskMemAlloc((offset + MAX_PATH) * sizeof(WCHAR)));
+    if (!name) return;
+    WCHAR *path = name + offset;
+    if (findLauncher(managed, path)) {
+        CopyMemory(name, prefix, offset * sizeof(WCHAR));
+        HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        if (SUCCEEDED(hr) || hr == RPC_E_CHANGED_MODE) useLauncherIdentity(name, path);
+        if (SUCCEEDED(hr)) CoUninitialize();
+    }
+    CoTaskMemFree(name);
+}
+
 // Keep the object linkable by Kotlin/Native's MinGW linker without an MSVC C++ runtime.
 template<class Args, class Interface>
 class Handler final : public ITypedEventHandler<SystemMediaTransportControls*, Args*> {

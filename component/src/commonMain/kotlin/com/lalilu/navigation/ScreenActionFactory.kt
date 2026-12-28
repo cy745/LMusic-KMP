@@ -30,6 +30,7 @@ import org.jetbrains.compose.resources.DrawableResource
 @Immutable
 data class ActionContext(
     val isFullyExpanded: Boolean = false,
+    val iconOnly: Boolean = false,
     val onDismiss: () -> Unit = {}
 )
 

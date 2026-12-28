@@ -6,8 +6,12 @@ linkerOpts = /usr/lib/x86_64-linux-gnu/libdbus-1.so
 
 // An indicator library can create a tray even on desktops without an indicator host.
 static inline int lm_has_host(void) {
-    DBusConnection *bus = dbus_bus_get(DBUS_BUS_SESSION, NULL);
-    if (!bus) return 0;
+    // Do not block SDL's shared connection or change its disconnect policy.
+    DBusConnection *bus = dbus_bus_get_private(DBUS_BUS_SESSION, NULL);
+    if (!bus) return -1;
+    dbus_connection_set_exit_on_disconnect(bus, 0);
+    DBusError error = DBUS_ERROR_INIT;
+    int status = -1;
     const char *watcher = "org.kde.StatusNotifierWatcher";
     const char *property = "IsStatusNotifierHostRegistered";
     DBusMessage *call = dbus_message_new_method_call(watcher, "/StatusNotifierWatcher",
@@ -17,20 +21,26 @@ static inline int lm_has_host(void) {
         dbus_message_set_auto_start(call, 0);
         if (dbus_message_append_args(call, DBUS_TYPE_STRING, &watcher,
                 DBUS_TYPE_STRING, &property, DBUS_TYPE_INVALID)) {
-            DBusMessage *reply = dbus_connection_send_with_reply_and_block(bus, call, 300, NULL);
+            DBusMessage *reply = dbus_connection_send_with_reply_and_block(bus, call, 300, &error);
             if (reply) {
                 DBusMessageIter value, inner;
                 if (dbus_message_iter_init(reply, &value) &&
                         dbus_message_iter_get_arg_type(&value) == DBUS_TYPE_VARIANT) {
                     dbus_message_iter_recurse(&value, &inner);
-                    if (dbus_message_iter_get_arg_type(&inner) == DBUS_TYPE_BOOLEAN)
+                    if (dbus_message_iter_get_arg_type(&inner) == DBUS_TYPE_BOOLEAN) {
                         dbus_message_iter_get_basic(&inner, &visible);
+                        status = visible ? 1 : 0;
+                    }
                 }
                 dbus_message_unref(reply);
             }
         }
         dbus_message_unref(call);
     }
+    if (dbus_error_has_name(&error, DBUS_ERROR_SERVICE_UNKNOWN) ||
+            dbus_error_has_name(&error, DBUS_ERROR_NAME_HAS_NO_OWNER)) status = 0;
+    dbus_error_free(&error);
+    dbus_connection_close(bus);
     dbus_connection_unref(bus);
-    return visible;
+    return status;
 }

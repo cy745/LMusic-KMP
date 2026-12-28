@@ -8,12 +8,7 @@ import kotlinx.coroutines.*
 import okio.FileSystem
 import okio.Path
 import okio.use
-import org.jetbrains.compose.resources.decodeToImageBitmap
 import kotlin.io.encoding.Base64
-
-@OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
-@Composable
-internal fun rememberUpdateIcon() = remember { Base64.decode(ANDROID_ICON).decodeToImageBitmap() }
 
 internal fun selectionTime(): String? = null
 internal fun openRepository() = openExternal(REPOSITORY)

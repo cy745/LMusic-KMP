@@ -15,7 +15,7 @@ nativeDesktop {
     }
     windows {
         executable.set("LMusic.exe")
-        icon.set(rootProject.file("androidApp/src/main/res/mipmap-xxxhdpi/ic_launcher.png"))
+        icon.set(rootProject.file("composeApp/src/main/resources/icons/icon-desktop-512.png"))
         banner.set(file("banner.png"))
         publisher.set("LMusic")
         folder.set("LMusic")

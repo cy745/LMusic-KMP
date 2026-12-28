@@ -103,7 +103,7 @@ fun PlayingHeader(
     }
 }
 
-private fun <T> AnimatedContentTransitionScope<T>.slideTransition(
+internal fun <T> AnimatedContentTransitionScope<T>.slideTransition(
     duration: Int = 500,
     movement: Int = 200,
     transitionPercent: Float = 0.6f,

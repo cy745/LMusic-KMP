@@ -11,8 +11,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
+import com.lalilu.component.LocalWindowActive
 import com.lalilu.lmedia.domain.model.LAudio
 import com.lalilu.lplayer.LPlayer
 import kotlinx.coroutines.isActive
@@ -379,6 +383,9 @@ internal class PlaybackTimelineState(
  */
 internal fun timelineKeyOf(item: LAudio?): Any? = item?.id
 
+/** 桌面窗口失焦仍可能可见，其他宿主保持仅在 RESUMED 时采样。 */
+val LocalPlaybackWhileUnfocused = staticCompositionLocalOf { false }
+
 /**
  * 播放页时间轴的常规入口：曲目身份从 [item] 推导，时间、时长与缓冲都直接读 Playback 层。
  */
@@ -422,49 +429,65 @@ internal fun rememberPlaybackTimelineState(
         state.onPlaybackKeyChanged(playbackKey)
     }
 
-    val active = com.lalilu.component.LocalWindowActive.current
+    val active = LocalWindowActive.current
     var resuming by remember { mutableStateOf(false) }
-    LifecycleResumeEffect(isPlaying, active) {
-        val job = scope.launch {
-            if (!active) {
-                resuming = true
-                return@launch
-            }
-            if (resuming) {
-                resuming = false
-                state.onDragCancel()
-                state.accept(currentReadPosition(), currentReadDuration(), currentReadBufferedPosition(), isPlaying, MaxContinuityGapMs + 1)
-            }
-            var lastFrameMs = 0L
-            var lastSampleMs = 0L
-            var samplePositionMs = currentReadPosition()
+    fun startClock() = scope.launch {
+        if (!active) {
+            resuming = true
+            return@launch
+        }
+        if (resuming) {
+            resuming = false
+            state.onDragCancel()
+            state.accept(
+                currentReadPosition(), currentReadDuration(), currentReadBufferedPosition(),
+                isPlaying, MaxContinuityGapMs + 1,
+            )
+        }
+        var lastFrameMs = 0L
+        var lastSampleMs = 0L
+        var samplePositionMs = currentReadPosition()
 
-            // 动画必须逐帧推进，采样频率则可以独立降低：
-            // 暂停时若只在采样时推进一次，回正/切歌的缓动就会退化成 5fps 的阶梯。
-            while (isActive) {
-                withFrameMillis { frameTimeMs ->
-                    val dt = if (lastFrameMs == 0L) FirstFrameFallbackMs
-                    else frameTimeMs - lastFrameMs
-                    lastFrameMs = frameTimeMs
+        // 动画必须逐帧推进，采样频率则可以独立降低：
+        // 暂停时若只在采样时推进一次，回正/切歌的缓动就会退化成 5fps 的阶梯。
+        while (isActive) {
+            withFrameMillis { frameTimeMs ->
+                val dt = if (lastFrameMs == 0L) FirstFrameFallbackMs
+                else frameTimeMs - lastFrameMs
+                lastFrameMs = frameTimeMs
 
-                    val sampleDue = state.needsPositionSample || isPlaying ||
-                            frameTimeMs - lastSampleMs >= PausedPollIntervalMs
-                    if (sampleDue) {
-                        samplePositionMs = currentReadPosition()
-                        lastSampleMs = frameTimeMs
-                    }
-
-                    state.accept(
-                        enginePositionMs = samplePositionMs,
-                        engineDurationMs = currentReadDuration(),
-                        bufferedPositionMs = currentReadBufferedPosition(),
-                        isPlaying = isPlaying,
-                        dtMs = dt,
-                    )
+                val sampleDue = state.needsPositionSample || isPlaying ||
+                        frameTimeMs - lastSampleMs >= PausedPollIntervalMs
+                if (sampleDue) {
+                    samplePositionMs = currentReadPosition()
+                    lastSampleMs = frameTimeMs
                 }
+
+                state.accept(
+                    enginePositionMs = samplePositionMs,
+                    engineDurationMs = currentReadDuration(),
+                    bufferedPositionMs = currentReadBufferedPosition(),
+                    isPlaying = isPlaying,
+                    dtMs = dt,
+                )
             }
         }
-        onPauseOrDispose { job.cancel() }
+    }
+
+    if (LocalPlaybackWhileUnfocused.current) {
+        LifecycleStartEffect(isPlaying, active) {
+            val job = startClock()
+            onStopOrDispose {
+                job.cancel()
+                // 隐藏时可能连重组帧也暂停，不能只依赖 active 曾经变为 false。
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) resuming = true
+            }
+        }
+    } else {
+        LifecycleResumeEffect(isPlaying, active) {
+            val job = startClock()
+            onPauseOrDispose { job.cancel() }
+        }
     }
 
     return state

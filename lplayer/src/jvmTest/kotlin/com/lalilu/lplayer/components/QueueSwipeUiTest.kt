@@ -32,6 +32,64 @@ import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class QueueSwipeUiTest {
+    @Test fun padQueueOnlyShowsWorkingMenuWhenActionsOverflow() = runComposeUiTest {
+        var width by mutableStateOf(360.dp)
+        var next = 0
+        var removed = 0
+        setContent {
+            MaterialTheme {
+                PadQueueActions(PadQueueStyle(16.dp, Color.Cyan), width, mouse = true,
+                    hovered = true, swiping = false, current = false, random = false,
+                    next = { next++ }, remove = { removed++ })
+            }
+        }
+        onNodeWithContentDescription("更多").assertDoesNotExist()
+        onNodeWithContentDescription("下一首播放").performClick()
+        onNodeWithContentDescription("移出播放列表").performClick()
+        runOnIdle { width = 210.dp }
+        onNodeWithContentDescription("下一首播放").assertDoesNotExist()
+        onNodeWithContentDescription("更多").performClick()
+        onNodeWithText("下一首播放").performClick()
+        onNodeWithContentDescription("更多").performClick()
+        onNodeWithText("移出播放列表").performClick()
+        runOnIdle {
+            assertEquals(2, next)
+            assertEquals(2, removed)
+        }
+    }
+
+    @Test fun padQueueRevealsBothActionsAndProtectsCurrentSong() = runComposeUiTest {
+        var current by mutableStateOf(false)
+        var next = 0
+        var removed = 0
+        setContent {
+            MaterialTheme {
+                SwipeableQueueItem(Modifier.width(360.dp).background(Color(0xff393346)).testTag("row"),
+                    false, { next++ }, { removed++ }, pad = PadQueueStyle(16.dp, Color.Cyan),
+                    canPlayNext = !current) {
+                    Box(Modifier.fillMaxWidth().height(82.dp).background(Color.White.copy(.1f)))
+                }
+            }
+        }
+        val row = onNodeWithTag("row")
+        row.performTouchInput { down(centerLeft); moveTo(centerRight, 300) }
+        onNodeWithText("移出队列").assertIsDisplayed()
+        saveSwipe("pad-swipe-remove.png")
+        row.performTouchInput { up() }
+        waitForIdle()
+        row.performTouchInput { down(centerRight); moveTo(centerLeft, 300) }
+        onNodeWithText("下一首").assertIsDisplayed()
+        saveSwipe("pad-swipe-next.png")
+        row.performTouchInput { up() }
+        runOnIdle { current = true }
+        row.performTouchInput { down(centerRight); moveTo(centerLeft, 300); up() }
+        row.performTouchInput { down(centerLeft); moveTo(centerRight, 300); moveTo(centerLeft); up() }
+        runOnIdle {
+            assertEquals(1, next)
+            assertEquals(1, removed)
+        }
+    }
+
     @Test fun pendingIntentAddedDuringRebaseDoesNotBlockQueueUpdates() = runComposeUiTest {
         val songs = (0..29).map { LAudio(id = "$it", mediaSourceName = "local") }
         val original = songs.map { Item(it, "song:${it.id}") }

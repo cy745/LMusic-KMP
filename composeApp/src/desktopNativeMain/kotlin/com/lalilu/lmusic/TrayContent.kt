@@ -17,24 +17,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.toBitmap
 import com.lalilu.RemixIcon
+import com.lalilu.lmedia.MediaCoverRequest
 import com.lalilu.lmedia.domain.source.PlatformMediaSource
 import com.lalilu.lplayer.LPlayer
 import com.lalilu.lplayer.action.PlayerAction
+import com.lalilu.lplayer.components.loadCoverWithRetry
 import com.lalilu.lplayer.components.themeColorOrNullLocal
 import com.lalilu.lplayer.core.systemArtworkRequests
 import com.lalilu.lplayer.extensions.PlayMode
 import com.lalilu.lplayer.playback.PlaybackMode
 import com.lalilu.lplaylist.repository.PlaylistRepository
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.vectorResource
 import org.koin.compose.koinInject
+import com.lalilu.lmusic.deeplink.PlayerBottomSheetController
 
 internal data class TrayPalette(val background: Color, val accent: Color)
 
@@ -53,32 +58,39 @@ internal data class TrayArtwork(val id: String, val bitmap: ImageBitmap, val pal
 internal fun BindArtwork(tray: DesktopTray, encode: Boolean) {
     val sources = koinInject<PlatformMediaSource>()
     DisposableEffect(tray) { onDispose { tray.artwork = null } }
-    LaunchedEffect(sources) {
-        LPlayer.instance.systemArtworkRequests(sources).collectLatest { request ->
-            tray.artwork = null
-            if (request == null) return@collectLatest
-            val context = PlatformContext.INSTANCE
-            try {
-                val result = SingletonImageLoader.get(context).execute(
-                    ImageRequest.Builder(context).data(request).size(512).build()
-                )
-                val image = result.image ?: return@collectLatest
-                tray.artwork = withContext(Dispatchers.Default) {
-                    val bitmap = image.toBitmap().asComposeImageBitmap()
-                    val png = if (encode) {
-                        val skia = org.jetbrains.skia.Image.makeFromBitmap(bitmap.asSkiaBitmap())
-                        try {
-                            skia.encodeToData()?.let { data -> try { data.bytes } finally { data.close() } }
-                        } finally { skia.close() }
-                    } else null
-                    TrayArtwork(request.audio.playbackId, bitmap,
-                        trayPalette(bitmap.themeColorOrNullLocal() ?: DefaultSeed), png)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                tray.artwork = null
+    LaunchedEffect(tray, sources, encode) {
+        tray.collectArtwork(LPlayer.instance.systemArtworkRequests(sources),
+            SingletonImageLoader.get(PlatformContext.INSTANCE), encode)
+    }
+}
+
+internal suspend fun DesktopTray.collectArtwork(
+    requests: Flow<MediaCoverRequest?>,
+    loader: ImageLoader,
+    encode: Boolean,
+) {
+    requests.collectLatest { request ->
+        artwork = null
+        if (request == null) return@collectLatest
+        try {
+            val image = loader.loadCoverWithRetry(
+                ImageRequest.Builder(PlatformContext.INSTANCE).data(request).size(512).build()
+            ) ?: return@collectLatest
+            artwork = withContext(Dispatchers.Default) {
+                val bitmap = image.toBitmap().asComposeImageBitmap()
+                val png = if (encode) {
+                    val skia = org.jetbrains.skia.Image.makeFromBitmap(bitmap.asSkiaBitmap())
+                    try {
+                        skia.encodeToData()?.let { data -> try { data.bytes } finally { data.close() } }
+                    } finally { skia.close() }
+                } else null
+                TrayArtwork(request.audio.playbackId, bitmap,
+                    trayPalette(bitmap.themeColorOrNullLocal() ?: DefaultSeed), png)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            co.touchlab.kermit.Logger.w("Unable to prepare tray artwork", failure)
         }
     }
 }
@@ -96,6 +108,7 @@ private enum class TrayMode(val value: PlaybackMode, val preference: PlayMode, v
 @Composable
 internal fun TrayContent(tray: DesktopTray) {
     val player = LPlayer.instance
+    val playerSheet = koinInject<PlayerBottomSheetController>()
     val song by remember { player.queue.currentItemFlow() }.collectAsState(player.queue.currentItem())
     val playing by player.wantsToPlay.collectAsState()
     val previous by remember { player.canSkipPrevious }.collectAsState(false)
@@ -145,7 +158,7 @@ internal fun TrayContent(tray: DesktopTray) {
             Icon(vectorResource(RemixIcon.Arrows.arrowRightSLine), null,
                 Modifier.padding(start = 9.dp).size(16.dp), tint = White.copy(.72f))
         }
-        MenuRow(252, RemixIcon.System.settings2Line, "设置", tray::settings)
+        MenuRow(252, RemixIcon.System.settings2Line, "设置", { tray.settings(playerSheet) })
         DividerAt(305)
         MenuRow(312, RemixIcon.Device.shutDownLine, "退出 LMusic", tray.exit)
         if (submenu) {

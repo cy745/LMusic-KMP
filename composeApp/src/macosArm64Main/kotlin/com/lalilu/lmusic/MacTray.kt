@@ -13,7 +13,7 @@ internal fun configurePanel(window: ComposeNativeWindow) = lm_status_activate()
 
 internal fun createTrayIcon(window: ComposeNativeWindow, tray: DesktopTray): TrayIcon = object : TrayIcon {
     private val ref = StableRef.create(tray)
-    private val handle = lm_status_create(ref.asCPointer(), staticCFunction { context: COpaquePointer?, event: Int ->
+    private val handle = lm_status_create(DESKTOP_ICON, ref.asCPointer(), staticCFunction { context: COpaquePointer?, event: Int ->
         val host = context!!.asStableRef<DesktopTray>().get()
         when (event) {
             1 -> host.openPanel()
@@ -22,7 +22,7 @@ internal fun createTrayIcon(window: ComposeNativeWindow, tray: DesktopTray): Tra
         }
     })
 
-    override val available get() = lm_status_visible(handle) != 0
+    override suspend fun isAvailable() = lm_status_visible(handle) != 0
     override fun restored() = lm_status_activate()
     override fun tooltip(text: String) = lm_status_tip(handle, text)
     override fun close() {

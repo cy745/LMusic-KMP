@@ -61,6 +61,9 @@ private val compositionLogger = Logger.withTag("BlurBackground")
  */
 expect fun Bitmap.toImageBitmap(): ImageBitmap
 
+// Android 的硬件位图不能在软件 Canvas 上缩略取色。
+internal expect fun ImageRequest.Builder.readableCover()
+
 /**
  * 平台相关的封面背景入口。
  *
@@ -166,13 +169,15 @@ class BlurBackgroundViewModel : ViewModel() {
      */
     val errorState = mutableStateOf<Throwable?>(null)
 
+    internal val palette = mutableStateOf<CoverPalette?>(null)
     val bgColorState = MutableStateFlow<Color?>(null)
     val contentColorState = MutableStateFlow<Color?>(null)
 
     suspend fun loadImage(
         context: PlatformContext,
         imageData: Any?,
-        size: Int = 1200
+        size: Int = 1200,
+        sampleDisplayedCover: Boolean = false,
     ) = withContext(Dispatchers.Unconfined) {
         errorState.value = null
         if (imageData == null) {
@@ -194,7 +199,7 @@ class BlurBackgroundViewModel : ViewModel() {
             "开始加载封面 data=${imageData::class.simpleName} 当前显示=${lastDisplayed != null}"
         }
 
-        val paletteFetch = async(Dispatchers.io) {
+        val paletteFetch = if (sampleDisplayedCover) null else async(Dispatchers.io) {
             val request = ImageRequest.Builder(context)
                 .data(imageData)
                 .size(400)
@@ -220,6 +225,7 @@ class BlurBackgroundViewModel : ViewModel() {
             val request = ImageRequest.Builder(context)
                 .data(imageData)
                 .size(size)
+                .apply { if (sampleDisplayedCover) readableCover() }
                 .build()
 
             ensureActive()
@@ -261,8 +267,18 @@ class BlurBackgroundViewModel : ViewModel() {
             ?.toBitmap()
             ?.toImageBitmap()
 
+        // 大屏在显示前只对胜出的解码结果取色，加载慢、失败或被取消均保留上一张图的颜色。
+        val seed = if (sampleDisplayedCover && bitmap != null) withContext(Dispatchers.io) {
+            runCatching { bitmap.coverPalette() }.getOrElse { CoverPalette(Color.DarkGray) }
+        } else null
+        ensureActive()
         loadingState.value = null
         if (bitmap != null) {
+            if (seed != null) {
+                palette.value = seed
+                bgColorState.value = seed.base
+                contentColorState.value = Color.White
+            }
             logger.i { "封面就绪，替换当前封面（VM=#$instanceId）" }
             imageState.value = bitmap
         } else {
@@ -278,9 +294,13 @@ class BlurBackgroundViewModel : ViewModel() {
             errorState.value = failure
         }
 
-        paletteFetch.await()
+        paletteFetch?.await()
     }
 }
+
+/** 系统媒体控件和托盘与播放器共用重试策略，超时或仅有错误占位图时返回 null。 */
+suspend fun ImageLoader.loadCoverWithRetry(request: ImageRequest): coil3.Image? =
+    withTimeoutOrNull(LoadTimeout) { (fetchWithRetry(request) as? SuccessResult)?.image }
 
 /**
  * 在加载超时窗口内反复重试，直到拿到图片或窗口结束。
@@ -350,6 +370,7 @@ fun DefaultBlurBackground(
     imageData: () -> Any?,
     onColorPairFetched: (bgColor: Color, contentColor: Color) -> Unit,
     blurProgress: () -> Float,
+    onWidePalette: ((CoverPalette) -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier = modifier.clipToBounds()) {
         val context = LocalPlatformContext.current
@@ -358,6 +379,11 @@ fun DefaultBlurBackground(
         val vm = viewModel { BlurBackgroundViewModel() }
         LaunchedEffect(vm) { compositionLogger.i { "封面 VM 绑定到组合：#${vm.instanceId}" } }
         val windowInfo = LocalWindowInfo.current
+        val wideCover = onWidePalette != null
+        if (onWidePalette != null) {
+            val palette = vm.palette.value
+            if (palette != null) LaunchedEffect(palette) { onWidePalette(palette) }
+        }
 
         LaunchedEffect(Unit) {
             vm.bgColorState
@@ -369,8 +395,10 @@ fun DefaultBlurBackground(
             // loadImage 是结构化挂起任务：连续切歌时 LaunchedEffect 会取消上一张尚未完成的解码，
             // 过期任务不会再继续争用 CPU，也不会反过来覆盖最新歌曲
             // （唯一残留的是上一次的加载相位，见 BlurBackgroundViewModel.loadingState）。
-            val size = constraints.maxWidth.coerceAtMost(windowInfo.containerSize.width)
-            vm.loadImage(context = context, imageData = imageData(), size = size)
+            val windowWidth = windowInfo.containerSize.width.takeIf { it > 0 } ?: constraints.maxWidth
+            // 两种展示模式使用同一份足以铺开的封面，切换时无需重新加载。
+            val size = if (wideCover) windowWidth.coerceAtMost(2048) else minOf(windowWidth, constraints.maxWidth)
+            vm.loadImage(context, imageData(), size.coerceAtLeast(1), sampleDisplayedCover = wideCover)
         }
 
         // 加载中遮罩的归属引用。它必须活到淡出动画结束：如果直接读 loadingState 判断归属，

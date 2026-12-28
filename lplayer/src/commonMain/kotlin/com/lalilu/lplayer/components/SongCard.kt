@@ -1,44 +1,52 @@
 package com.lalilu.lplayer.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
-import androidx.compose.runtime.*
-import androidx.compose.ui.graphics.painter.Painter
-import com.lalilu.extensions.LocalSharedCoverHandoff
-import com.lalilu.extensions.rememberSharedCoverRequest
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import com.lalilu.lmedia.rememberMediaCoverRequest
+import com.lalilu.RemixIcon
+import com.lalilu.extensions.LocalSharedCoverHandoff
 import com.lalilu.extensions.SharedContext
 import com.lalilu.extensions.SharedMap
+import com.lalilu.extensions.rememberSharedCoverRequest
 import com.lalilu.extensions.rememberSharedMap
+import com.lalilu.lmedia.rememberMediaCoverRequest
 import com.lalilu.preview.PreviewPresets
 import com.lalilu.preview.preview
+import org.jetbrains.compose.resources.vectorResource
 
 
 @Composable
@@ -51,6 +59,10 @@ fun SongCard(
     extraText: String = "",
     enabled: Boolean = true,
     failureReason: String? = null,
+    pad: PadQueueStyle? = null,
+    showNowPlaying: Boolean = false,
+    titleColor: Color = MaterialTheme.colorScheme.onBackground,
+    actions: (@Composable (SharedMap) -> Unit)? = null,
     onClick: () -> Unit = {},
     onLongClick: ((SharedMap) -> Unit)? = null,
 ) = SharedContext(
@@ -64,31 +76,44 @@ fun SongCard(
         )
     )
 ) {
+    val compact = pad != null
     val interaction = remember { MutableInteractionSource() }
     val coverData = rememberMediaCoverRequest(imageData)
+    // 宽屏队列已有整行悬停动画，默认点击反馈会额外叠一层深色。
+    val feedback = if (compact) {
+        val pressed by interaction.collectIsPressedAsState()
+        val focused by interaction.collectIsFocusedAsState()
+        Modifier.drawBehind {
+            if (pressed || focused) drawRect(Color.White.copy(alpha = if (pressed) .12f else .08f))
+        }
+    } else Modifier
 
     Row(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.38f)
             .fillMaxWidth()
+            .then(feedback)
             .combinedClickable(
+                interactionSource = if (compact) interaction else null,
+                indication = if (compact) null else LocalIndication.current,
                 enabled = enabled,
                 onClick = onClick,
                 onLongClick = { onLongClick?.invoke(sharedMap) }
             )
-            .padding(16.dp)
+            .padding(horizontal = pad?.horizontalPadding ?: 16.dp, vertical = pad?.unit?.times(.78f) ?: 16.dp)
             .sharedBoundsV2("BOUND"),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(pad?.gap ?: 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
             modifier = Modifier,
-            tonalElevation = 2.dp,
-            shape = RoundedCornerShape(5.dp)
+            color = if (compact) Color.Transparent else MaterialTheme.colorScheme.surface,
+            tonalElevation = if (compact) 0.dp else 2.dp,
+            shape = RoundedCornerShape(pad?.unit?.times(.55f) ?: 5.dp)
         ) {
             RetainedSongCover(
                 modifier = Modifier
-                    .size(64.dp)
+                    .size(pad?.cover ?: 64.dp)
                     .aspectRatio(1f)
                     .sharedElementV2("COVER")
                     .combinedClickable(
@@ -102,22 +127,33 @@ fun SongCard(
                     ),
                 model = coverData,
                 identity = id,
+                fadeFirst = !compact,
             )
         }
 
         Column(
             modifier = Modifier
                 .weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(pad?.unit?.times(.32f) ?: 10.dp)
         ) {
-            Text(
-                modifier = Modifier.sharedBoundsV2("TITLE"),
-                text = title.ifBlank { "Unknown Title" },
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                fontWeight = FontWeight.Black,
-                fontSize = 14.sp,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (pad != null && showNowPlaying) {
+                    Icon(
+                        vectorResource(RemixIcon.Media.voiceprintLine), "当前播放",
+                        Modifier.padding(end = pad.unit * .3f).size(pad.unit * 1.25f), tint = pad.accent,
+                    )
+                }
+                Text(
+                    modifier = Modifier.sharedBoundsV2("TITLE"),
+                    text = title.ifBlank { "Unknown Title" },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = titleColor,
+                    maxLines = if (compact) 1 else Int.MAX_VALUE,
+                    overflow = if (compact) TextOverflow.Ellipsis else TextOverflow.Clip,
+                    fontWeight = if (compact) FontWeight.SemiBold else FontWeight.Black,
+                    fontSize = pad?.unit?.value?.sp ?: 14.sp,
+                )
+            }
 
             Row(modifier = Modifier.fillMaxWidth()) {
                 Text(
@@ -127,7 +163,10 @@ fun SongCard(
                         .weight(1f),
                     text = subtitle.ifBlank { "Unknown Artist" },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    fontSize = pad?.let { (it.unit.value * .83f).sp } ?: MaterialTheme.typography.bodySmall.fontSize,
+                    maxLines = if (compact) 1 else Int.MAX_VALUE,
+                    overflow = if (compact) TextOverflow.Ellipsis else TextOverflow.Clip,
+                    color = if (compact) Color.White else MaterialTheme.colorScheme.onBackground,
                 )
 
                 if (extraText.isNotBlank()) {
@@ -148,6 +187,7 @@ fun SongCard(
                 )
             }
         }
+        actions?.invoke(sharedMap)
     }
 }
 
@@ -171,7 +211,7 @@ private fun SongCardPreview() = preview {
 
 /** Only ready images become animation targets; a pending/failed replacement cannot erase the cover. */
 @Composable
-private fun RetainedSongCover(modifier: Modifier, model: Any?, identity: String) = key(identity) {
+private fun RetainedSongCover(modifier: Modifier, model: Any?, identity: String, fadeFirst: Boolean) = key(identity) {
     val context = LocalPlatformContext.current
     val pixels = with(LocalDensity.current) { 64.dp.roundToPx() }
     val request = remember(context, model, pixels) {
@@ -182,11 +222,11 @@ private fun RetainedSongCover(modifier: Modifier, model: Any?, identity: String)
     val result by loader.state.collectAsState()
     val success = result as? AsyncImagePainter.State.Success
     SideEffect { if (success != null) handoff?.displayed = success.result.memoryCacheKey }
-    RetainedSongCoverImage(success?.painter, modifier)
+    RetainedSongCoverImage(success?.painter, modifier, fadeFirst)
 }
 
 @Composable
-internal fun RetainedSongCoverImage(loaded: Painter?, modifier: Modifier = Modifier) {
+internal fun RetainedSongCoverImage(loaded: Painter?, modifier: Modifier = Modifier, fadeFirst: Boolean = true) {
     var ready by remember { mutableStateOf<Painter?>(null) }
     LaunchedEffect(loaded) { if (loaded != null) ready = loaded }
     AnimatedContent(
@@ -194,7 +234,8 @@ internal fun RetainedSongCoverImage(loaded: Painter?, modifier: Modifier = Modif
         modifier = modifier,
         transitionSpec = {
             // New image fades over an opaque old image, then the old layer is removed.
-            (fadeIn(tween(180)) togetherWith ExitTransition.KeepUntilTransitionsFinished)
+            val enter = if (!fadeFirst && initialState == null) EnterTransition.None else fadeIn(tween(180))
+            (enter togetherWith ExitTransition.KeepUntilTransitionsFinished)
                 .apply { targetContentZIndex = 1f }
         },
         label = "SongCover",

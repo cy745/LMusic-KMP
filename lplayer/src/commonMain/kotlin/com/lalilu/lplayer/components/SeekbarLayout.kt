@@ -787,7 +787,7 @@ private fun Modifier.combineDetectDrag(
         )
     }
 
-private fun Long.durationToTime(): String {
+internal fun Long.durationToTime(): String {
     val hour = this / 3600000
     val minute = this / 60000 % 60
     val second = this / 1000 % 60

@@ -2,9 +2,26 @@ package com.lalilu.lmusic
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import kotlinx.coroutines.test.runTest
 import kotlin.test.*
 
 class DesktopTrayTest {
+    @Test fun definitiveHostStatusIsCheckedOnce() = runTest {
+        for (status in listOf(0, 1)) {
+            var calls = 0
+            assertEquals(status == 1, probeTrayHost { calls++; status })
+            assertEquals(1, calls)
+        }
+    }
+
+    @Test fun transientTimeoutDoesNotLoseTrayAndPermanentFailureIsBounded() = runTest {
+        val responses = listOf(-1, 1).iterator()
+        assertTrue(probeTrayHost { responses.next() })
+        var calls = 0
+        assertFalse(probeTrayHost { calls++; -1 })
+        assertEquals(3, calls)
+    }
+
     @Test fun staysInsideWorkAreaAcrossDisplaysAndScaleFactors() {
         for ((width, height) in listOf(1920 to 1040, 1280 to 960, 300 to 225)) {
             for (scale in listOf(1f, 1.25f, 2f, 3f)) {

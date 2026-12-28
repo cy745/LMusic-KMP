@@ -5,6 +5,8 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.lalilu.lplayer.screen.LocalPadPlayerSheet
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -154,6 +156,8 @@ fun PlayerBottomSheetContent(
                 alpha = progress
             }
     ) {
-        playerScreen.invoke(this)
+        CompositionLocalProvider(LocalPadPlayerSheet provides bottomSheetState) {
+            playerScreen.invoke(this)
+        }
     }
 }
