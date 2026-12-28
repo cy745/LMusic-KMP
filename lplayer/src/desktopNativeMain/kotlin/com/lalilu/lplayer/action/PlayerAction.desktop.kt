@@ -15,10 +15,7 @@
  */
 package com.lalilu.lplayer.action
 
-/**
- * Kotlin/Native 桌面端：没有平台侧媒体会话/快捷键桥，
- * 动作直接交给 common 里的默认处理器执行，与 JVM 实现一致。
- */
+/** 桌面界面与系统媒体命令共用同一动作处理器。 */
 actual fun handlePlatformPlayerAction(action: PlayerAction) {
     defaultPlayerActionHandler(action)
 }

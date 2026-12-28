@@ -149,6 +149,7 @@ fun provideLikeAction(
     val pressedState = interactionSource.collectIsPressedAsState()
     val iconColor by animateColorAsState(
         targetValue = if (isLiked) Color(0xFFFF3C3C)
+        else if (actionContext.iconOnly) Color.White
         else MaterialTheme.colorScheme.onSurfaceVariant,
         label = ""
     )
@@ -160,7 +161,7 @@ fun provideLikeAction(
 
     Surface(
         modifier = Modifier,
-        color = iconColor.copy(0.15f),
+        color = if (actionContext.iconOnly) Color.Transparent else iconColor.copy(0.15f),
         shape = RectangleShape,
     ) {
         Row(
@@ -186,7 +187,7 @@ fun provideLikeAction(
                     role = Role.Checkbox,
                     interactionSource = interactionSource,
                     indication = null
-                ).padding(horizontal = 20.dp),
+                ).padding(horizontal = if (actionContext.iconOnly) 8.dp else 20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {

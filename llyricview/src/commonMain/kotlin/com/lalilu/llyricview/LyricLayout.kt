@@ -15,12 +15,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import co.touchlab.kermit.Logger
@@ -31,13 +42,13 @@ import com.lalilu.extensions.rememberLazyListAnimateScroller
 import com.lalilu.llyric.LyricItem
 import com.lalilu.llyric.findPlayingIndex
 import com.lalilu.llyricview.impl.LyricContentNormal
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import org.koin.compose.koinInject
 import org.koin.core.qualifier.named
-import kotlin.math.PI
-import kotlin.math.cos
 
 private data class LyricPageKey(
     val mediaKey: String?,
@@ -102,6 +113,7 @@ fun LyricLayout(
     isUserClickEnable: () -> Boolean = { false },
     isUserScrollEnable: () -> Boolean = { false },
     onPositionReset: () -> Unit = {},
+    padResetButtonBottom: Dp? = null,
     onItemClick: (LyricItem) -> Unit = {},
     onItemLongClick: (LyricItem) -> Unit = {},
 ) {
@@ -202,6 +214,7 @@ fun LyricLayout(
                     isUserClickEnable = isUserClickEnable,
                     isUserScrollEnable = isUserScrollEnable,
                     onPositionReset = onPositionReset,
+                    padResetButtonBottom = padResetButtonBottom,
                     onItemClick = onItemClick,
                     onItemLongClick = onItemLongClick,
                 )
@@ -224,6 +237,7 @@ private fun LyricPage(
     isUserClickEnable: () -> Boolean,
     isUserScrollEnable: () -> Boolean,
     onPositionReset: () -> Unit,
+    padResetButtonBottom: Dp?,
     onItemClick: (LyricItem) -> Unit,
     onItemLongClick: (LyricItem) -> Unit,
     modifier: Modifier = Modifier,
@@ -429,6 +443,14 @@ private fun LyricPage(
             density.run { screenConstraints.maxHeight.toDp() / 3f }
         }
 
+        val visible = active && preparedForFollowing && isUserScrollEnable()
+        val pad = padResetButtonBottom != null
+        val start = settings.value.containerPadding.calculateStartPadding(LocalLayoutDirection.current)
+        val bottom = padResetButtonBottom ?: 120.dp
+        val buttonSize = remember { mutableStateOf(IntSize.Zero) }
+        val progress = if (pad) animateFloatAsState(if (visible) 1f else 0f, label = "ResetVisibility") else null
+        val mask = if (progress == null) Modifier else Modifier.fadeBehindButton(start, bottom, buttonSize, progress)
+
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -437,7 +459,7 @@ private fun LyricPage(
                     top = heightSplit,
                     bottom = heightSplit,
                     easing = LyricFadeEdgeEasing,
-                ),
+                ).then(mask),
             userScrollEnabled = canInteract,
             contentPadding = PaddingValues(
                 top = heightSplit,
@@ -496,17 +518,9 @@ private fun LyricPage(
             contentColor = contentColor,
         )
 
-        AnimatedVisibility(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 120.dp)
-                .fillMaxWidth(),
-            enter = fadeIn() + slideIn { IntOffset(0, 100) },
-            exit = fadeOut() + slideOut { IntOffset(0, 100) },
-            visible = active && preparedForFollowing && isUserScrollEnable(),
-        ) {
+        val resetButton: @Composable (Modifier) -> Unit = { buttonModifier ->
             TextButton(
-                modifier = Modifier.wrapContentWidth(),
+                modifier = buttonModifier,
                 shape = RoundedCornerShape(8.dp),
                 colors = colors,
                 onClick = {
@@ -521,5 +535,55 @@ private fun LyricPage(
                 )
             }
         }
+        if (progress == null) {
+            AnimatedVisibility(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottom).fillMaxWidth(),
+                enter = fadeIn() + slideIn { IntOffset(0, 100) },
+                exit = fadeOut() + slideOut { IntOffset(0, 100) },
+                visible = visible,
+            ) {
+                resetButton(Modifier.wrapContentWidth())
+            }
+        } else if (visible || progress.value > 0f) {
+            // 退场时直到蒙版完全消失才移除按钮，二者只用同一个动画进度。
+            resetButton(
+                Modifier.align(Alignment.BottomStart).padding(start = start, bottom = bottom)
+                    .onSizeChanged { buttonSize.value = it }
+                    .graphicsLayer {
+                        alpha = progress.value.coerceIn(0f, 1f)
+                        translationY = (1f - alpha) * 100f
+                    }
+            )
+        }
+    }
+}
+
+/** 复用外侧 fadeEdge 的离屏层，仅减弱按钮下面的歌词，不改变列表尺寸或背景。 */
+fun Modifier.fadeBehindButton(
+    start: Dp,
+    bottom: Dp,
+    buttonSize: State<IntSize>,
+    progress: State<Float>,
+) = drawWithContent {
+    drawContent()
+    val button = buttonSize.value
+    val alpha = progress.value.coerceIn(0f, 1f)
+    if (alpha == 0f || button == IntSize.Zero) return@drawWithContent
+    val x = if (layoutDirection == LayoutDirection.Ltr) start.toPx() else size.width - start.toPx() - button.width
+    val y = size.height - bottom.toPx() - button.height + (1f - alpha) * 100f
+    // 由外向内渐隐，逐层扣除剩余不透明度的一部分，中心累计保留 12%。
+    var remaining = 1f
+    for (step in 1..12) {
+        val t = step / 12f
+        val spread = 16.dp.toPx() * (1f - t)
+        val keep = 1f - .88f * alpha * (t * t * (3f - 2f * t))
+        drawRoundRect(
+            Color.Black.copy(alpha = 1f - keep / remaining),
+            topLeft = Offset(x - spread, y - spread),
+            size = Size(button.width + 2 * spread, button.height + 2 * spread),
+            cornerRadius = CornerRadius(8.dp.toPx() + spread),
+            blendMode = BlendMode.DstOut,
+        )
+        remaining = keep
     }
 }

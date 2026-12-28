@@ -10,6 +10,8 @@ import androidx.compose.foundation.LocalScrollbarStyle
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -38,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -132,8 +135,19 @@ private fun ScrollbarThumb(
             unhoverColor = color.copy(alpha = 0.40f),
             hoverColor = color.copy(alpha = 0.75f),
         ),
-        // Transform the paint only. The thumb and track retain their full pointer hit area.
-        modifier = Modifier.fillMaxHeight().drawWithContent {
+        modifier = Modifier.fillMaxHeight().pointerInput(Unit) {
+            // Main pass runs after the thumb and track, before the enclosing sheet.
+            // Track paging leaves moves unconsumed. Keep this press even outside the track.
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                do {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    change.consume()
+                } while (change.pressed)
+            }
+        }.drawWithContent {
+            // Transform the paint only. The thumb and track retain their full pointer hit area.
             if (size.width > 0f) {
                 val edge = if (layoutDirection == LayoutDirection.Ltr) size.width else 0f
                 scale(width.toPx() / size.width, 1f, Offset(edge, 0f)) {

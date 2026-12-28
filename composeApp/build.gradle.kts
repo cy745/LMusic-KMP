@@ -102,7 +102,7 @@ kotlin {
                 commandLine(if (platform == "windows") "python" else "python3", "-X", "utf8", generator.asFile, distribution.get(), "--metadata", notes.asFile,
                     "--platform", platform)
             }.standardOutput.asBytes.map { Base64.getEncoder().encodeToString(it) }
-            val icon = rootProject.layout.projectDirectory.file("androidApp/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
+            val icon = layout.projectDirectory.file("src/main/resources/icons/icon-desktop-512.png")
             val generated = layout.buildDirectory.dir("generated/desktopPackage")
             val metadata = tasks.register("generateDesktopPackage") {
                 inputs.property("version", distribution)
@@ -122,7 +122,7 @@ kotlin {
                         internal const val DESKTOP_PACKAGE_BUILD = $build
                         internal const val DESKTOP_DOWNLOAD_ORIGIN = "${downloadOrigin.get()}"
                         internal val DESKTOP_NOTES = listOf("${release.get().chunked(30000).joinToString("\",\"")}").joinToString("")
-                        internal const val ANDROID_ICON = "$png"
+                        internal const val DESKTOP_ICON = "$png"
                         """.trimIndent()
                     )
                 }
@@ -132,6 +132,30 @@ kotlin {
 
     targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
         .matching { it.name in setOf("macosArm64", "linuxX64") }.configureEach {
+            val bridge = file("src/nativeInterop/$name")
+            compilations.getByName("main").cinterops.create("status") {
+                definitionFile.set(bridge.resolve("status.def"))
+                includeDirs(bridge)
+                dependencyFiles = files()
+            }
+            if (name == "macosArm64") {
+                tasks.matching { it.name == "cinteropStatusMacosArm64" }.configureEach {
+                    inputs.file(bridge.resolve("status.h"))
+                }
+                val obj = layout.buildDirectory.file("native/status.o").get().asFile
+                val compile = tasks.register<Exec>("compileMacStatus") {
+                    inputs.files(bridge.resolve("status.m"), bridge.resolve("media.m"),
+                        bridge.resolve("status.h"), file("src/nativeInterop/media.h"))
+                    outputs.file(obj)
+                    doFirst { obj.parentFile.mkdirs() }
+                    commandLine("xcrun", "clang", "-arch", "arm64", "-mmacosx-version-min=11.0", "-fobjc-arc", "-O2", "-c",
+                        bridge.resolve("status.m"), "-o", obj)
+                }
+                binaries.all {
+                    linkTaskProvider.configure { dependsOn(compile); inputs.file(obj) }
+                    linkerOpts(obj.absolutePath, "-framework", "AppKit", "-framework", "MediaPlayer")
+                }
+            }
             val rpath = if (name == "macosArm64") "@executable_path/../Frameworks" else "\$ORIGIN"
             binaries.all {
                 linkerOpts("-L" + rootDir.resolve("build/native/lib"), "-Wl,-rpath,$rpath")
@@ -148,6 +172,23 @@ kotlin {
                 .configureEach {
                     linkerOpts("-Wl,--subsystem,windows", "-Wl,--entry,mainCRTStartup")
                 }
+            val obj = layout.buildDirectory.file("native/media.obj").get().asFile
+            val resources = obj.resolveSibling("player.obj")
+            val version = providers.gradleProperty("lmusic.windows.version").orElse("")
+            val compile = tasks.register<Exec>("compileWindowsMedia") {
+                inputs.files("src/nativeInterop/media.h", "src/nativeInterop/mingwX64/media.cpp",
+                    "src/nativeInterop/mingwX64/media.cmd", "src/nativeInterop/mingwX64/resources.py",
+                    "src/main/resources/icons/icon-windows.ico")
+                inputs.property("version", version)
+                environment("LMUSIC_FILE_VERSION", version.get())
+                outputs.files(obj, resources)
+                doFirst { obj.parentFile.mkdirs() }
+                commandLine("cmd.exe", "/d", "/c", "src\\nativeInterop\\mingwX64\\media.cmd", obj)
+            }
+            binaries.all {
+                linkTaskProvider.configure { dependsOn(compile); inputs.files(obj, resources) }
+                linkerOpts(obj.absolutePath, resources.absolutePath, "-lruntimeobject", "-lshlwapi")
+            }
             stageWindowsTaglibRuntime(this)
             stageWindowsVlcRuntime(this)
             // The bridge provisions Skia for the desktop executable. Native tests import the same DLL.
@@ -161,10 +202,29 @@ kotlin {
                     dependsOn("provisionSkikoDllDebugMingwX64")
                     environment("PATH", debugRuntime.get().asFile.absolutePath + ";" + System.getenv("PATH"))
                 }
+            tasks.matching { it.name == "cinteropMediaMingwX64" }.configureEach {
+                inputs.file("src/nativeInterop/media.h")
+            }
+            tasks.matching { it.name == "cinteropLayeredMingwX64" }.configureEach {
+                inputs.file("src/nativeInterop/mingwX64/tray.h")
+            }
             compilations.getByName("main").cinterops.create("layered") {
                 definitionFile.set(file("src/nativeInterop/mingwX64/layered.def"))
+                includeDirs("src/nativeInterop/mingwX64")
                 // Only Win32 headers are needed. Passing the entire app classpath exceeds CreateProcess limits.
                 dependencyFiles = files()
+            }
+        }
+
+    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
+        .matching { it.name in setOf("mingwX64", "macosArm64") }.configureEach {
+            compilations.getByName("main").apply {
+                defaultSourceSet.kotlin.srcDir("src/systemMediaMain/kotlin")
+                cinterops.create("media") {
+                    definitionFile.set(file("src/nativeInterop/media.def"))
+                    includeDirs("src/nativeInterop")
+                    dependencyFiles = files()
+                }
             }
         }
 

@@ -33,6 +33,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.lalilu.WindowWrapper
+import com.lalilu.component.BottomSheetScaffold
+import com.lalilu.component.BottomSheetState
+import com.lalilu.component.BottomSheetValue
+import com.lalilu.component.rememberBottomSheetScaffoldState
+import com.lalilu.component.rememberBottomSheetState
 import com.lalilu.extensions.SharedContext
 import com.lalilu.packed.CoverTitleHeader
 import com.lalilu.packed.CoverTitleHeaderVisibility
@@ -285,6 +290,53 @@ class DesktopScrollbarsTest {
                 assertEquals(original, cell.getUnclippedBoundsInRoot())
             }
         }
+
+    @Test
+    fun fastThumbDragStaysInsideExpandedSheet() = dragInsideSheet(16f)
+
+    @Test
+    fun fastTrackDragStaysInsideExpandedSheet() = dragInsideSheet(50f)
+
+    private fun dragInsideSheet(startY: Float) = runDesktopComposeUiTest(width = 300, height = 440) {
+        val list = LazyListState()
+        lateinit var sheet: BottomSheetState
+        setContent {
+            Window {
+                sheet = rememberBottomSheetState(BottomSheetValue.Expanded)
+                BottomSheetScaffold(
+                    scaffoldState = rememberBottomSheetScaffoldState(sheet),
+                    sheetPeekHeight = 0.dp,
+                    sheetContent = {
+                        ScrollbarLazyColumn(Modifier.fillMaxSize().padding(start = 60.dp), list) {
+                            items(710) { Box(Modifier.fillMaxWidth().height(76.dp)) }
+                        }
+                    },
+                ) {}
+            }
+        }
+        val expanded = runOnIdle { sheet.requireOffset() }
+        onRoot().performMouseInput {
+            moveTo(Offset(292f, startY))
+            press()
+            moveTo(Offset(292f, 320f), delayMillis = 8L)
+            moveTo(Offset(260f, 400f), delayMillis = 8L)
+        }
+        runOnIdle {
+            assertEquals(expanded, sheet.requireOffset(), "Sheet moved before release")
+            assertTrue(list.firstVisibleItemIndex > 0)
+        }
+        onRoot().performMouseInput { release() }
+        runOnIdle { assertEquals(expanded, sheet.requireOffset()) }
+
+        // A new press beside the list can still collapse the sheet.
+        onRoot().performMouseInput {
+            moveTo(Offset(30f, 60f))
+            press()
+            moveTo(Offset(30f, 390f))
+            release()
+        }
+        runOnIdle { assertTrue(sheet.isCollapsed) }
+    }
 
     @Test
     fun draggingOutsideTrackStaysExpandedAndDisposalReleasesDrag() =

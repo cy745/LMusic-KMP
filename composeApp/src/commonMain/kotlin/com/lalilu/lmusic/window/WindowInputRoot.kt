@@ -19,6 +19,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInputModeManager
+import com.lalilu.lplayer.screen.LocalPadImmersion
+import com.lalilu.lplayer.screen.PadImmersion
 
 /**
  * Native hosts can report Keyboard for mouse clicks. Classify pointer presses as Touch
@@ -27,9 +29,10 @@ import androidx.compose.ui.platform.LocalInputModeManager
 @Composable
 internal fun WindowInputRoot(content: @Composable BoxScope.() -> Unit) {
     val input = remember { WindowInputModeManager() }
-    CompositionLocalProvider(LocalInputModeManager provides input) {
+    val rest = remember { PadImmersion() }
+    CompositionLocalProvider(LocalInputModeManager provides input, LocalPadImmersion provides rest) {
         Box(
-            modifier = Modifier.fillMaxSize()
+            modifier = rest.observeInput(Modifier.fillMaxSize())
                 .pointerInput(input) {
                     awaitPointerEventScope {
                         while (true) {

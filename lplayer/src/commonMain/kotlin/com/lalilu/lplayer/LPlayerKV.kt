@@ -12,5 +12,6 @@ object LPlayerKV : KVContext("lplayer") {
     val handleAudioFocus = obtain("handleAudioFocus", true)
     val historyPlaybackQueue = obtain("historyPlaybackQueue", "")
     val historyPositionResetRequested = obtain("historyPositionResetRequested", false)
+    val immersiveCover = obtain("immersiveCover", false)
     val playMode = obtain("playMode", PlayMode.ListRecycle.name)
 }

@@ -19,5 +19,5 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import com.materialkolor.ktx.themeColorOrNull
 
-internal fun ImageBitmap.themeColorOrNullLocal(maxColors: Int = 8): Color? =
+fun ImageBitmap.themeColorOrNullLocal(maxColors: Int = 8): Color? =
     themeColorOrNull(maxColors = maxColors)

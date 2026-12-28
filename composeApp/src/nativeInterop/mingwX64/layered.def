@@ -1,5 +1,5 @@
 package = com.lalilu.lmusic.win32
-linkerOpts = -lgdi32 -luser32 -lopengl32 -ldwmapi -lcomctl32 -ld3d11 -ldxguid
+linkerOpts = -lgdi32 -luser32 -lopengl32 -ldwmapi -lcomctl32 -ld3d11 -ldxguid -lshell32 -lole32 -luuid
 
 ---
 
@@ -13,6 +13,7 @@ linkerOpts = -lgdi32 -luser32 -lopengl32 -ldwmapi -lcomctl32 -ld3d11 -ldxguid
 #include <commctrl.h>
 #include <stdbool.h>
 #include <stdlib.h>
+#include "tray.h"
 
 #ifndef WM_GETDPISCALEDSIZE
 #define WM_GETDPISCALEDSIZE 0x02E4
@@ -66,6 +67,7 @@ static inline void lm_dwm_frame(HWND hwnd) {
 // its cached caption region can clip the newly committed bitmap to the old size.
 static inline void lm_caption_style(HWND hwnd, bool enabled) {
     LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    if (style & WS_POPUP) return; // The tray panel must stay undecorated.
     LONG_PTR next = enabled ? (style | WS_CAPTION | WS_SYSMENU) : (style & ~WS_CAPTION);
     if (style == next) return;
     SetWindowLongPtrW(hwnd, GWL_STYLE, next);

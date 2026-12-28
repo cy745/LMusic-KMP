@@ -81,7 +81,7 @@ jobs:
           ref: v1.13.0-2
           path: .compose-port
           persist-credentials: false
-      - name: Windows updater tests, native EXE and update ZIP
+      - name: Windows native tests, native EXE and update ZIP
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
@@ -89,7 +89,13 @@ jobs:
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and !$env:DOWNLOAD_ORIGIN) { throw 'Missing DOWNLOAD_ORIGIN' }
           ./tools/release/windows-deps.ps1
           ./tools/windows-native-setup/build.ps1 -Version $env:VERSION `
-            -GradleOptions @(':composeApp:mingwX64Test', '--tests', 'com.lalilu.lmusic.settings.Windows*')
+            -GradleOptions @(
+              ':composeApp:mingwX64Test',
+              '--tests', 'com.lalilu.lmusic.settings.Windows*',
+              '--tests', 'com.lalilu.lmusic.DesktopMediaTest',
+              '--tests', 'com.lalilu.lmusic.DesktopTrayTest',
+              '--tests', 'com.lalilu.lmusic.TrayArtworkTest'
+            )
           Copy-Item "build/release/$env:VERSION/*" -Destination outgoing -Include '*.exe','*.zip','*.json'
 
       - name: Android signed APK

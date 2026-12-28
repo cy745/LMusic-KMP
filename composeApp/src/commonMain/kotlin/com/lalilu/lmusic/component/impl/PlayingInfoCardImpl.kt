@@ -21,7 +21,9 @@ fun PlayingInfoCardImpl(
     val currentDuration = LPlayer.instance.currentDuration.collectAsState(0L)
     val currentPosition = remember { mutableStateOf(0L) }
 
-    LaunchedEffect(Unit) {
+    val active = com.lalilu.component.LocalWindowActive.current
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
         while (isActive) {
             withFrameMillis {
                 currentPosition.value = runCatching { LPlayer.instance.currentPosition() }

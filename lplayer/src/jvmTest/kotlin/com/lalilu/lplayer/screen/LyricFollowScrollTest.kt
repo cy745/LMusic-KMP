@@ -1,15 +1,31 @@
 package com.lalilu.lplayer.screen
 
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -21,14 +37,15 @@ import com.lalilu.llyric.LyricItem
 import com.lalilu.llyricview.LyricContent
 import com.lalilu.llyricview.LyricLayout
 import com.lalilu.llyricview.LyricSettings
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
-import kotlin.test.Test
 
 /**
  * 歌词列表跟随播放位置的端到端验证。
@@ -174,5 +191,101 @@ class LyricFollowScrollTest {
             onAllNodesWithText("line 60").fetchSemanticsNodes().isNotEmpty()
         }
         onNodeWithText("line 60").assertIsDisplayed()
+    }
+
+    private fun ComposeUiTest.setPadLyrics(
+        onDrawerDrag: (Float) -> Unit = {},
+        time: () -> Long,
+    ) {
+        val content = mutableStateOf<LyricContent>(LyricContent.Ready(key = "a", items = lyrics(80)))
+        setContent {
+            CompositionLocalProvider(LocalFontFamily provides FontFamily.Default) {
+                // 保留队列抽屉的横向手势，避免为测试引入实际播放服务。
+                Box(
+                    Modifier.size(360.dp, 640.dp)
+                        .draggable(rememberDraggableState(onDrawerDrag), Orientation.Horizontal)
+                ) {
+                    LyricPanel(
+                        currentTime = time,
+                        sampledPlaybackKey = { content.value.key },
+                        constraints = Constraints(maxWidth = 360, maxHeight = 640),
+                        lyricContent = content,
+                    )
+                }
+            }
+        }
+        waitForIdle()
+    }
+
+    @Test
+    fun padExitFloatsOverTheLowerLeftLyricsWithoutResizingTheList() =
+        runDesktopComposeUiTest(width = 1811, height = 946) {
+            val content = mutableStateOf<LyricContent>(LyricContent.Ready(key = "a", items = lyrics(80)))
+            setContent {
+                CompositionLocalProvider(LocalFontFamily provides FontFamily.Default) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+                        LyricPanel(
+                            modifier = Modifier.size(906.dp, 946.dp),
+                            currentTime = { 0L },
+                            sampledPlaybackKey = { content.value.key },
+                            constraints = Constraints(maxWidth = 906, maxHeight = 946),
+                            lyricContent = content,
+                        )
+                    }
+                }
+            }
+            val list = onNode(hasScrollAction())
+            val before = list.fetchSemanticsNode().boundsInRoot
+            list.performMouseInput { moveTo(center); scroll(2f) }
+            val exit = onNodeWithText("退出歌词滚动模式").assertIsDisplayed()
+            val bounds = exit.fetchSemanticsNode().boundsInRoot
+            assertTrue(bounds.left in 948f..952f && bounds.bottom in 832f..842f, "exit bounds = $bounds")
+            assertTrue(list.fetchSemanticsNode().boundsInRoot == before)
+            exit.performTouchInput { click() }
+            exit.assertDoesNotExist()
+        }
+
+    @Test
+    fun padWheelPausesFollowingUntilFiveSecondsAfterLastScroll() = runComposeUiTest {
+        val time = mutableStateOf(0L)
+        setPadLyrics { time.value }
+        val list = onNode(hasScrollAction())
+        val exit = onNodeWithText("退出歌词滚动模式")
+        fun scrollPosition() = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        val initialPosition = scrollPosition()
+        list.performMouseInput {
+            moveTo(center)
+            scroll(2f)
+        }
+        exit.assertIsDisplayed()
+        assertTrue(scrollPosition() > initialPosition)
+        runOnIdle { time.value = 60_000L }
+        mainClock.advanceTimeBy(3_000)
+        list.performMouseInput { scroll(2f) }
+        mainClock.advanceTimeBy(3_000)
+        exit.assertIsDisplayed()
+        onNodeWithText("line 60").assertDoesNotExist()
+        mainClock.advanceTimeBy(4_000)
+        exit.assertDoesNotExist()
+        onNodeWithText("line 60").assertIsDisplayed()
+    }
+
+    @Test
+    fun padFollowsPlaybackUntilVerticalDragOrLongPress() = runComposeUiTest {
+        val time = mutableStateOf(0L)
+        var drawerOffset = 0f
+        setPadLyrics(onDrawerDrag = { drawerOffset += it }) { time.value }
+        val list = onNode(hasScrollAction())
+        val exit = onNodeWithText("退出歌词滚动模式")
+        runOnIdle { time.value = 30_000L }
+        onNodeWithText("line 30").assertIsDisplayed()
+        list.performTouchInput { swipeLeft() }
+        assertTrue(drawerOffset < 0f)
+        exit.assertDoesNotExist()
+        list.performTouchInput { swipeUp() }
+        exit.assertIsDisplayed().performClick()
+        exit.assertDoesNotExist()
+        onNodeWithText("line 30").assertIsDisplayed().performTouchInput { longClick() }
+        exit.assertIsDisplayed()
     }
 }

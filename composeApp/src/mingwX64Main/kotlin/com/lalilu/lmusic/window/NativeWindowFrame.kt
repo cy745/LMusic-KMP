@@ -16,7 +16,10 @@
 
 package com.lalilu.lmusic.window
 
+import com.lalilu.lplayer.screen.LocalPadImmersion
+import com.lalilu.lplayer.screen.PadControls
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -45,11 +48,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -75,6 +77,7 @@ import androidx.compose.ui.window.WindowState
 import com.compose.sdl.ComposeNativeWindow
 import com.compose.sdl.ComposeWindowScope
 import com.lalilu.component.LocalWindowResizeInProgress
+import com.lalilu.lmusic.settings.desktopIcon
 import kotlin.math.roundToInt
 
 /** 自绘标题栏的高度（与 Windows 11 默认标题栏一致） */
@@ -122,7 +125,9 @@ fun ComposeWindowScope.NativeWindowFrame(
             CompositionLocalProvider(LocalPlatformWindowInsets provides insets) { content() }
             // Windows caption controls stay on the physical right even for RTL app content.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                WindowTitleBar(state, colors, title, chrome, onCloseRequest)
+                PadControls(LocalPadImmersion.current?.quiet == true) {
+                    WindowTitleBar(state, colors, title, chrome, onCloseRequest)
+                }
                 if (state.placement == WindowPlacement.Floating) {
                     WindowResizeBorders(window, chrome) { rect ->
                         window.applyWindowRectPx(rect.x, rect.y, rect.width, rect.height)
@@ -322,7 +327,7 @@ private fun ComposeWindowScope.WindowTitleBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(modifier = Modifier.width(12.dp))
-            AppLogoBadge()
+            Image(desktopIcon, null, Modifier.size(18.dp), filterQuality = FilterQuality.Medium)
             Spacer(modifier = Modifier.width(8.dp))
             val fps = window.fps
             BasicText(
@@ -402,49 +407,6 @@ private fun CaptionButton(
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(10.dp)) { drawGlyph(if (isClose && hovered) Color.White else colors.glyph) }
-    }
-}
-
-/** 应用图标：圆角方块 + 音符，配色取自应用图标里的珊瑚红 */
-@Composable
-private fun AppLogoBadge() {
-    Canvas(modifier = Modifier.size(18.dp)) {
-        val side = size.minDimension
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFFFF7A6B), Color(0xFFE0453F)),
-                start = Offset.Zero,
-                end = Offset(side, side),
-            ),
-            cornerRadius = CornerRadius(side * 0.28f),
-        )
-
-        // 八分音符：一条符杆 + 一个符头 + 一条符尾
-        val stroke = side * 0.09f
-        val headRadius = side * 0.13f
-        val stemTop = side * 0.26f
-        val stemBottom = side * 0.62f
-        val stemX = side * 0.60f
-
-        drawLine(
-            color = Color.White,
-            start = Offset(stemX, stemTop),
-            end = Offset(stemX, stemBottom),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = Color.White,
-            start = Offset(stemX, stemTop),
-            end = Offset(side * 0.80f, side * 0.30f),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round,
-        )
-        drawCircle(
-            color = Color.White,
-            radius = headRadius,
-            center = Offset(stemX - headRadius * 0.91f, stemBottom),
-        )
     }
 }
 
