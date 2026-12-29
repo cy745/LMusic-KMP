@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -73,9 +74,9 @@ internal fun PadButton(
 @Composable
 internal fun PadNowPlayingPanel(
     modifier: Modifier,
-    unit: Dp,
+    layout: PadPlayerLayout,
     quiet: Boolean,
-    titleOffset: () -> Dp,
+    immersionProgress: State<Float>,
     currentItem: LAudio?,
     isPlaying: Boolean,
     mode: PlaybackMode,
@@ -87,18 +88,23 @@ internal fun PadNowPlayingPanel(
     queueOpen: Boolean,
     onToggleQueue: () -> Unit,
 ) {
+    val unit = layout.unit
     val button = (unit * 2.5f).coerceIn(40.dp, 52.dp)
     val tool = (unit * 1.45f).coerceAtLeast(21.dp)
+    // 歌曲信息移到进度条前先让出位置，唤醒时也等文字移开再显现控件。
+    val lowerControls = Modifier.graphicsLayer {
+        alpha = (1f - immersionProgress.value * 4f).coerceIn(0f, 1f)
+    }
     Box(modifier) {
         Row(
-            Modifier.fillMaxWidth().offset(y = unit * (-1.1f * mix.value)).height(unit * 5f),
+            Modifier.fillMaxWidth().offset(y = -layout.metadataLift * mix.value).height(layout.metadataHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AnimatedContent(
                 currentItem?.let { it.title to it.subtitle } ?: ("LMusic" to "…"),
                 // 5 个单位定位右侧按钮。两行文字按字体实际高度测量，围绕同一中线排列。
                 modifier = Modifier.weight(1f).padding(end = 6.dp)
-                    .offset { IntOffset(0, titleOffset().roundToPx()) }
+                    .offset { IntOffset(0, (layout.sink * immersionProgress.value).roundToPx()) }
                     .wrapContentHeight(unbounded = true),
                 transitionSpec = { slideTransition(duration = 400, movement = 48) },
                 contentAlignment = Alignment.CenterStart,
@@ -146,14 +152,14 @@ internal fun PadNowPlayingPanel(
             }
         }
 
-        PadControls(quiet, Modifier.offset(y = unit * 6.55f)) {
+        PadControls(quiet, Modifier.offset(y = unit * 6.55f).then(lowerControls)) {
             PadSeekBar(
                 modifier = Modifier.fillMaxWidth().height(unit * 2.8f),
                 unit = unit, timeline = timeline, accent = accent,
             )
         }
 
-        PadControls(quiet, Modifier.align(Alignment.BottomCenter)) {
+        PadControls(quiet, Modifier.align(Alignment.BottomCenter).then(lowerControls)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

@@ -1,6 +1,7 @@
 package com.lalilu.lplayer.screen
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.InternalComposeUiApi
@@ -80,9 +81,10 @@ class PadPlayerUiTest {
         accept(20_000L, 100_000L, 0L, false, 16)
     }
 
-    private fun cover(): ImageBitmap {
-        val bitmap = ImageBitmap(320, 320)
+    private fun cover(width: Int = 320, markScale: Boolean = false): ImageBitmap {
+        val bitmap = ImageBitmap(width, 320)
         val canvas = Canvas(bitmap)
+        canvas.scale(width / 320f, 1f)
         val paint = Paint()
         paint.color = Color(0xFF258396)
         canvas.drawRect(0f, 0f, 320f, 320f, paint)
@@ -90,7 +92,46 @@ class PadPlayerUiTest {
         canvas.drawCircle(Offset(160f, 160f), 98f, paint)
         paint.color = Color(0xFF142939)
         canvas.drawRect(0f, 256f, 320f, 320f, paint)
+        if (markScale) {
+            paint.color = Color.Magenta
+            canvas.drawRect(144f, 0f, 176f, 8f, paint)
+            paint.color = Color.Green
+            canvas.drawRect(144f, 80f, 176f, 88f, paint)
+            canvas.drawRect(0f, 312f, 320f, 320f, paint)
+        }
         return bitmap
+    }
+
+    @Test
+    fun compactCoverReachesBelowArtist() {
+        val layout = PadPlayerLayout(1344.dp, 934.dp, topInset = 36.dp)
+        assertEquals(693f, layout.compactCoverHeight.value, 2f)
+    }
+
+    private fun quarterMarkerTop(pixels: PixelMap, x: Int): Int =
+        (0 until pixels.height / 3).first { y ->
+            val color = pixels[x, y]
+            color.green > .8f && color.red < .2f && color.blue < .2f
+        }
+
+    private fun assertCoverFraming(pixels: PixelMap, center: Float, artHeight: Int) {
+        // 用原图的上缘、1/4 高处和下缘区分等比缩放与单纯改变渐隐范围。
+        val marker = (0 until pixels.width / 2).filter { x ->
+            val color = pixels[x, 1]
+            color.red > .8f && color.blue > .8f && color.green < .2f
+        }
+        assertTrue(marker.isNotEmpty(), "页顶缺少封面上缘")
+        val x = marker[marker.size / 2]
+        assertEquals(center, x.toFloat(), 2f, "沉浸封面应与播放按钮居中对齐")
+        val quarter = pixels[x, artHeight * 84 / 320]
+        assertTrue(quarter.green > .8f && quarter.red < .2f && quarter.blue < .2f, "封面应等比缩放至 $artHeight，实测 $quarter")
+        val bottom = pixels[x, pixels.height - 2]
+        val green = bottom.green - maxOf(bottom.red, bottom.blue)
+        if (artHeight == pixels.height) {
+            assertTrue(green > .25f, "完全沉浸时应能看到封面下缘 $bottom")
+        } else {
+            assertTrue(green < .2f, "控件可见时页底不应残留封面下缘 $bottom")
+        }
     }
 
     private fun ImageBitmap.png() = Image.makeFromBitmap(asSkiaBitmap()).use { image ->
@@ -103,7 +144,89 @@ class PadPlayerUiTest {
     }
 
     @Test
-    fun brightAccentUsesTheColorfulRegionEvenWhenItIsSmaller() {
+    fun immersiveCoverFadesWithinItsEdgeAndMovesWithoutAnExtraClip() {
+        val owner = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            runDesktopComposeUiTest(width = 912, height = 540) {
+                val bitmap = ImageBitmap(320, 320)
+                val canvas = Canvas(bitmap)
+                canvas.drawRect(0f, 0f, 320f, 320f, Paint().apply { color = Color.White })
+                canvas.drawRect(312f, 50f, 320f, 70f, Paint().apply { color = Color.Magenta })
+                val data = bitmap.png()
+                var page by mutableStateOf(IntSize(912, 320))
+                val mix = mutableFloatStateOf(1f)
+                var loaded = false
+                setContent {
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                        Box(Modifier.fillMaxSize()) {
+                            Box(Modifier.size(page.width.dp, page.height.dp).background(Color.Black).testTag("player")) {
+                                PadCover(
+                                    layout = PadPlayerLayout(page.width.dp, page.height.dp),
+                                    mix = mix, sink = remember { mutableFloatStateOf(0f) },
+                                    coverData = { data }, onPalette = { loaded = true },
+                                )
+                            }
+                        }
+                    }
+                }
+                waitUntil(timeoutMillis = 5_000) { loaded }
+                waitForIdle()
+                val wide = onNodeWithTag("player").captureToImage().toPixelMap()
+                save("pad-ultrawide-edge")
+                val center = PadPlayerLayout(912.dp, 320.dp).wideCenter.value.toInt()
+                assertTrue(wide[center, 40].red > .97f)
+                // 画面两侧应有来自封面的柔光，图外不应有由最后一列像素拉出的紫色条纹。
+                assertTrue(wide[40, 40].red in .1f.. .85f)
+                assertTrue(wide[420, 40].red in .1f.. .85f)
+                for (x in 1..575) {
+                    assertTrue(kotlin.math.abs(wide[x, 40].red - wide[x - 1, 40].red) < .035f, "渐隐断层 x=$x")
+                    if (x >= center + 160) {
+                        assertEquals(wide[x, 60].red, wide[x, 60].green, .05f, "封面右缘被横向拉长 x=$x")
+                    }
+                }
+
+                runOnIdle { page = IntSize(720, 540) }
+                val layout = PadPlayerLayout(720.dp, 540.dp)
+                // 往返经过同一进度时都应保留主体，运动中的上缘与两侧逐渐融入背景。
+                for (progress in listOf(.6f, .4f, 0f, .4f, .6f)) {
+                    runOnIdle { mix.floatValue = progress }
+                    val frame = onNodeWithTag("player").captureToImage().toPixelMap()
+                    if (progress == 0f) {
+                        assertEquals(Color.Black, frame[15, 150])
+                        assertEquals(Color.White, frame[layout.center.value.toInt(), 150])
+                    } else {
+                        val axis = layout.center.value * (1f - progress) + layout.wideCenter.value * progress
+                        val side = layout.side.value * (1f - progress) + layout.compactCoverHeight.value * progress
+                        val top = (layout.artTop.value * (1f - progress)).toInt()
+                        val y = top + (side * .25f).toInt()
+                        val x = axis.toInt()
+                        assertTrue(frame[x, y].red > .97f, "切换中封面主体变淡 progress=$progress")
+                        assertTrue(frame[x, top + 1].red < .8f, "切换中封面上缘过硬 progress=$progress")
+                        val right = (axis + side / 2).toInt()
+                        val bottom = (top + side).toInt()
+                        for (i in -3..3) {
+                            assertTrue(kotlin.math.abs(frame[right + i, y].red - frame[right + i - 1, y].red) < .04f,
+                                "切换中封面右缘断层 progress=$progress")
+                            assertTrue(kotlin.math.abs(frame[x, bottom + i].red - frame[x, bottom + i - 1].red) < .04f,
+                                "切换中封面底部断层 progress=$progress")
+                        }
+                        for (offset in listOf(-.3f, .3f)) {
+                            val sample = (axis + side * offset).toInt()
+                            assertTrue(frame[sample, y].red > .45f, "封面被提前裁切 x=$sample progress=$progress")
+                        }
+                    }
+                }
+                save("pad-transition-frame")
+            }
+        } finally {
+            owner.viewModelStore.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun brightAccentUsesTheColorfulRegionEvenWhenItIsSmaller() = runDesktopComposeUiTest(64, 64) {
         val tile = ImageBitmap(64, 64)
         val canvas = Canvas(tile)
         val paint = Paint()
@@ -113,12 +236,15 @@ class PadPlayerUiTest {
         canvas.drawRect(0f, 0f, 25f, 64f, paint)
         val warm = tile.coverPalette()
         assertTrue(warm.base.blue > warm.base.green)
+        assertTrue(warm.feature.green > warm.feature.blue)
         assertTrue(warm.accent.red > .97f && warm.accent.green in .78f.. .88f && warm.accent.blue in .68f.. .77f)
         val cool = cover().coverPalette().accent
         assertTrue(cool.blue - cool.red > .2f)
         paint.color = Color.Gray
         canvas.drawRect(0f, 0f, 64f, 64f, paint)
-        val neutral = tile.coverPalette().accent
+        val gray = tile.coverPalette()
+        assertEquals(Color.Gray, gray.feature)
+        val neutral = gray.accent
         assertEquals(neutral.red, neutral.blue)
         assertEquals(neutral.green, neutral.blue)
     }
@@ -141,7 +267,7 @@ class PadPlayerUiTest {
     }
 
     @Test
-    fun hiddenWindowFreezesLightUntilTheVisiblePlayerIsPlayingAgain() = runDesktopComposeUiTest(240, 160) {
+    fun ambientLightOnlyMovesWhileWindowIsActiveAndMotionEnabled() = runDesktopComposeUiTest(240, 160) {
         val active = mutableStateOf(true)
         val moving = mutableStateOf(true)
         val palette = CoverPalette(Color.Blue, Color.Red, Color.Black)
@@ -195,7 +321,7 @@ class PadPlayerUiTest {
     }
 
     @Test
-    fun palettePreservesAreaSecondaryColorAndShadows() {
+    fun palettePreservesAreaSecondaryColorAndShadows() = runDesktopComposeUiTest(64, 64) {
         val palette = cover().coverPalette()
         assertTrue(palette.base.green > palette.base.red)
         assertTrue(palette.side.red > palette.side.green)
@@ -273,17 +399,52 @@ class PadPlayerUiTest {
     fun wideScreenCoverLyricsAndDrawer() = exercisePlayer(1811, 946)
 
     @Test
-    fun wideScreenIdleAndWake() = exercisePlayer(1811, 946, idleOnly = true)
+    fun wideScreenIdleAndWake() = exercisePlayer(1811, 946, idleOnly = true, wakeWithMouse = true)
+
+    @Test
+    fun mouseHoverDoesNotDelayImmersionAndFirstClickOnlyWakes() = runDesktopComposeUiTest(240, 160) {
+        val rest = PadImmersion()
+        var clicks = 0
+        setContent {
+            rest.Timer(enabled = true)
+            Box(rest.observeInput(Modifier.fillMaxSize())) {
+                Box(Modifier.fillMaxSize().testTag("target").clickable { clicks++ })
+            }
+        }
+        mainClock.autoAdvance = false
+        val target = onNodeWithTag("target")
+        target.performMouseInput { moveTo(center) }
+        mainClock.advanceTimeBy(9500)
+        assertFalse(rest.quiet)
+        target.performMouseInput { moveTo(topLeft) }
+        mainClock.advanceTimeBy(600)
+        assertTrue(rest.quiet, "鼠标移动不应延后自动沉浸")
+        target.performMouseInput { moveTo(center); click() }
+        mainClock.advanceTimeBy(100)
+        assertFalse(rest.quiet)
+        assertEquals(0, clicks, "唤醒点击不能穿透到下层")
+        target.performMouseInput { click() }
+        mainClock.advanceTimeBy(100)
+        assertEquals(1, clicks)
+    }
 
     @Test
     fun portraitTablet() = exercisePlayer(600, 960)
 
     @Test
-    fun shortDesktopWindow() = exercisePlayer(960, 420)
+    fun portraitTabletWithLandscapeCover() = exercisePlayer(600, 960, idleOnly = true, coverWidth = 480)
+
+    @Test
+    fun shortDesktopWindow() = exercisePlayer(960, 420, coverWidth = 240)
+
+    @Test
+    fun landscapeCutoutOnlyInsetsControlsAndSquareCover() =
+        exercisePlayer(1280, 589, leftInset = 70, bottomInset = 24)
 
     @Test
     fun scaledDesktopMetadataRemainsVisible() = exercisePlayer(
-        1080, 735, idleOnly = true, fontScale = 1.25f, firstTrack = LAudio("0", "Angles", "Ave Mujica", "local"),
+        1080, 735, idleOnly = true, fontScale = 1.25f, coverWidth = 480,
+        firstTrack = LAudio("0", "Angles", "Ave Mujica", "local"),
     )
 
     private fun ComposeUiTest.exerciseDrawer() {
@@ -425,7 +586,11 @@ class PadPlayerUiTest {
         width: Int,
         height: Int,
         idleOnly: Boolean = false,
+        wakeWithMouse: Boolean = false,
         fontScale: Float = 1f,
+        leftInset: Int = 0,
+        bottomInset: Int = 0,
+        coverWidth: Int = 320,
         firstTrack: LAudio = LAudio("0", "测试曲目 0", "演唱者 0", "local"),
     ) {
         val owner = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
@@ -445,8 +610,11 @@ class PadPlayerUiTest {
                 val lines = List(90) { LyricItem.NormalLyric(content = "第 $it 行歌词", time = it * 1000L, key = "line-$it") }
                 val content = mutableStateOf<LyricContent>(LyricContent.Ready("sample", items = lines))
                 val seed = mutableStateOf(Color.DarkGray)
+                val palette = mutableStateOf(CoverPalette(seed.value))
                 val immersive = mutableStateOf(false)
-                val cover = cover()
+                val playing = mutableStateOf(false)
+                val windowActive = mutableStateOf(true)
+                val cover = cover(coverWidth, markScale = true)
                 val data = cover.png()
                 val thumb = cover.asSkiaBitmap().asImage()
                 val requests = mutableListOf<Any>()
@@ -463,10 +631,14 @@ class PadPlayerUiTest {
                 setContent {
                     sheet = rememberBottomSheetState(BottomSheetValue.Expanded)
                     val systemBars = object : PlatformWindowInsets by LocalPlatformWindowInsets.current {
-                        override val statusBars = PlatformInsets(0, if (width == 960 || width == 1080) 36 else 0, 0, 0)
+                        override val statusBars = PlatformInsets(leftInset, if (width == 960 || width == 1080) 36 else 0, 0, 0)
+                        override val navigationBars = PlatformInsets(0, 0, 0, bottomInset)
+                        // Skiko 的 safeDrawing 直接读取 systemBars，测试替身需显式合并两个系统栏。
+                        override val systemBars = PlatformInsets(statusBars.left, statusBars.top, 0, navigationBars.bottom)
                     }
                     CompositionLocalProvider(
                         LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                        LocalWindowActive provides windowActive.value,
                         LocalPlatformWindowInsets provides systemBars,
                         LocalAsyncImagePreviewHandler provides thumbnails,
                         LocalPadPlayerSheet provides sheet,
@@ -474,11 +646,13 @@ class PadPlayerUiTest {
                         LocalInspectionMode provides true,
                         LocalFontFamily provides FontFamily.Default,
                         LocalSeedColor provides seed,
+                        LocalPadCoverPalette provides palette,
                         LocalMediaSourceStatuses provides status,
                     ) {
                         BottomSheetScaffold(
                             scaffoldState = rememberBottomSheetScaffoldState(sheet),
                             sheetPeekHeight = 0.dp,
+                            sheetShape = RectangleShape,
                             sheetContent = {
                                 PlayerScreenForPadContent(
                                     modifier = Modifier.testTag("player"),
@@ -486,7 +660,7 @@ class PadPlayerUiTest {
                                     coverData = { data },
                                     timeline = timeline,
                                     sampledPlaybackKey = { timeline.playbackKey },
-                                    isPlaying = remember { mutableStateOf(false) },
+                                    isPlaying = playing,
                                     lyricContent = content,
                                     queue = queue,
                                     pending = remember { mutableStateOf(null) },
@@ -499,8 +673,19 @@ class PadPlayerUiTest {
                 }
                 waitUntil(timeoutMillis = 5_000) { seed.value != Color.DarkGray }
                 waitForIdle()
+                assertEquals(palette.value.feature, seed.value)
                 save("pad-square-$width")
                 checkMetadataFits(firstTrack)
+                val topInset = if (width == 960 || width == 1080) 36.dp else 0.dp
+                val safe = PadPlayerLayout((width - leftInset).dp, (height - bottomInset).dp, topInset)
+                val axis = leftInset + safe.wideCenter.value
+                if (leftInset > 0) {
+                    val square = onNodeWithTag("player").captureToImage().toPixelMap()
+                    val x = (leftInset + safe.center.value - safe.side.value / 2).toInt()
+                    val y = (safe.artTop.value + safe.side.value / 2).toInt()
+                    assertEquals(Color(0xFF258396), square[x + 4, y])
+                    assertNotEquals(Color(0xFF258396), square[x - 4, y])
+                }
                 if (width == 960) {
                     val down = onNodeWithContentDescription("收起播放页").fetchSemanticsNode().boundsInRoot
                     assertTrue(down.top in 44f..52f, "应避开 36dp 标题栏并留间距，实测 $down")
@@ -508,16 +693,62 @@ class PadPlayerUiTest {
                 onNodeWithContentDescription("我喜欢").assertIsDisplayed()
                 mainClock.autoAdvance = false
                 onNodeWithContentDescription("切换至沉浸封面").performTouchInput { click() }
+                if (wakeWithMouse) onNodeWithTag("player").performMouseInput { moveTo(center) }
                 mainClock.advanceTimeBy(720)
                 onNodeWithContentDescription("切换至方形封面").assertIsDisplayed()
                 save("pad-immersive-$width")
                 checkMetadataFits(firstTrack)
+                val pixels = onNodeWithTag("player").captureToImage().toPixelMap()
+                val compactHeight = safe.compactCoverHeight.value.toInt()
+                assertCoverFraming(pixels, axis, compactHeight)
+                if (leftInset > 0) {
+                    // 柔光也必须覆盖挖孔区，不能从安全区起点突然开始绘图。
+                    for (x in 1..(leftInset + 1)) {
+                        val color = pixels[x, 12]
+                        val previous = pixels[x - 1, 12]
+                        assertEquals(previous.green, color.green, .025f, "安全区边缘有断层 x=$x")
+                        assertEquals(previous.blue, color.blue, .025f, "安全区边缘有断层 x=$x")
+                    }
+                    val down = onNodeWithContentDescription("收起播放页").fetchSemanticsNode().boundsInRoot
+                    assertTrue(down.left >= leftInset, "收起按钮应避开挖孔 $down")
+                    // 横穿封面橙色圆的边缘，右上角则只采样背景，避开歌词和按钮。
+                    val core = (axis - compactHeight * .15f).toInt()..axis.toInt()
+                    val coverLine = core.map { pixels[it, compactHeight * 3 / 10] }
+                    assertTrue(coverLine.any { it.red > .7f })
+                    val background = 900..1200 step 20
+                    var previous = pixels
+                    for (play in listOf(false, true, false)) {
+                        playing.value = play
+                        mainClock.advanceTimeBy(800)
+                        val frame = onNodeWithTag("player").captureToImage().toPixelMap()
+                        assertEquals(coverLine, core.map { frame[it, compactHeight * 3 / 10] }, "playing=$play，封面应固定")
+                        assertTrue(background.any { previous[it, 12] != frame[it, 12] }, "playing=$play，背景应继续流动")
+                        previous = frame
+                    }
+                    return@runDesktopComposeUiTest
+                }
                 // 大窗口下把十秒静置和整套抽屉手势分开渲染，避免软件绘制占满单次测试时限。
                 if (idleOnly || width != 1811) {
                     val artist = onNodeWithText(firstTrack.subtitle)
                     val initialArtist = artist.fetchSemanticsNode().boundsInRoot
                     mainClock.advanceTimeBy(8800)
                     onNodeWithContentDescription("我喜欢").assertIsDisplayed()
+                    if (width == 960) {
+                        // 放大尚未结束就唤醒。跟踪原图 1/4 处的绿色标记，不能跳到任一端点。
+                        fun markerY() = quarterMarkerTop(onNodeWithTag("player").captureToImage().toPixelMap(), axis.toInt())
+                        val start = quarterMarkerTop(pixels, axis.toInt())
+                        assertEquals(start, markerY(), "控件显示时封面不应漂移")
+                        mainClock.advanceTimeBy(720)
+                        val expanding = markerY()
+                        assertTrue(expanding in (start + 1) until height / 4, "放大中 $start -> $expanding")
+                        onNodeWithTag("player").performTouchInput { click(center) }
+                        mainClock.advanceTimeBy(96)
+                        val returning = markerY()
+                        assertTrue(returning in (start + 1) until expanding, "收回中 $expanding -> $returning")
+                        mainClock.advanceTimeBy(480)
+                        assertEquals(start, markerY())
+                        mainClock.advanceTimeBy(9000)
+                    }
                     mainClock.advanceTimeBy(1700)
                     onNodeWithContentDescription("我喜欢").assertDoesNotExist()
                     onNodeWithContentDescription("打开队列").assertDoesNotExist()
@@ -526,16 +757,41 @@ class PadPlayerUiTest {
                     assertTrue(restingArtist.top > initialArtist.top + 90f && restingArtist.bottom < height,
                         "$initialArtist -> $restingArtist")
                     save("pad-idle-$width")
+                    val fullCover = onNodeWithTag("player").captureToImage().toPixelMap()
+                    assertCoverFraming(fullCover, axis, height)
+                    if (width == 960) {
+                        mainClock.advanceTimeBy(2000)
+                        val settled = onNodeWithTag("player").captureToImage().toPixelMap()
+                        assertCoverFraming(settled, axis, height)
+                        assertEquals(quarterMarkerTop(fullCover, axis.toInt()), quarterMarkerTop(settled, axis.toInt()),
+                            "完全沉浸后封面不应漂移")
+                    }
                     checkMetadataFits(firstTrack)
-                    onNodeWithTag("player").performTouchInput { click(center) }
+                    if (wakeWithMouse) {
+                        onNodeWithTag("player").performMouseInput { moveTo(center + Offset(4f, 2f)) }
+                        val lyrics = onNode(hasScrollAction())
+                        lyrics.performMouseInput { moveTo(center); scroll(2f) }
+                        mainClock.advanceTimeBy(600)
+                        onNodeWithContentDescription("我喜欢").assertDoesNotExist()
+                        onNodeWithText("退出歌词滚动模式").assertDoesNotExist()
+                        assertCoverFraming(onNodeWithTag("player").captureToImage().toPixelMap(), axis, height)
+                        lyrics.performMouseInput { click(center) }
+                    } else {
+                        onNodeWithTag("player").performTouchInput { click(center) }
+                    }
                     mainClock.advanceTimeBy(600)
+                    assertCoverFraming(onNodeWithTag("player").captureToImage().toPixelMap(), axis, compactHeight)
                 }
                 mainClock.autoAdvance = true
                 onNodeWithContentDescription("我喜欢").assertIsDisplayed()
                 if (idleOnly) return@runDesktopComposeUiTest
                 if (width == 960) {
                     val image = onNodeWithTag("player").captureToImage().toPixelMap()
-                    assertEquals(image[128, 12], image[128, 42], "沉浸封面应在透明标题栏后连续铺满")
+                    // 在随居中封面移动的纯色区采样，避开中央定位标记和两侧渐隐。
+                    val sampleX = (axis - compactHeight * (coverWidth / 320f) * .1f).toInt()
+                    for (y in 0..42) {
+                        assertEquals(Color(0xFF258396), image[sampleX, y], "沉浸封面应在透明标题栏后连续铺满 y=$y")
+                    }
                 }
                 val lyrics = onNode(hasScrollAction())
                 val before = lyrics.fetchSemanticsNode().boundsInRoot
@@ -565,7 +821,12 @@ class PadPlayerUiTest {
                 }
                 onNodeWithContentDescription("收起队列").assertIsDisplayed()
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("测试曲目 1").fetchSemanticsNodes().isNotEmpty() }
-                if (width == 1811) checkQueueHover()
+                if (width == 1811) {
+                    // 逐帧比较悬停叠色时固定流动背景，避免底色变化干扰取样。
+                    runOnIdle { windowActive.value = false }
+                    checkQueueHover()
+                    runOnIdle { windowActive.value = true }
+                }
                 onNodeWithText("测试曲目 1").performMouseInput { moveTo(center) }
                 val more = onNodeWithContentDescription("更多")
                 val next = onNodeWithContentDescription("下一首播放")

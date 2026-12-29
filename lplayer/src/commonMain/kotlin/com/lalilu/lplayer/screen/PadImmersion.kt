@@ -73,15 +73,20 @@ class PadImmersion {
                             if (quiet) waking = true
                             held = true
                         }
-                        PointerEventType.Release -> held = event.changes.any { it.pressed }
-                        PointerEventType.Move -> if (event.changes.all { it.position == it.previousPosition }) continue
-                        PointerEventType.Scroll -> Unit
+                        PointerEventType.Release -> {
+                            if (!held) continue
+                            held = event.changes.any { it.pressed }
+                        }
+                        // 悬停移动不重置计时。完全沉浸时拦住滚轮，避免歌词进入滚动模式。
+                        PointerEventType.Move -> if (!waking) continue
+                        PointerEventType.Scroll -> if (quiet) {
+                            event.changes.forEach { it.consume() }
+                            continue
+                        }
                         else -> continue
                     }
                     // 唤醒用的第一次轻触不切歌、不定位歌词，也不下拉播放页。
-                    if (waking || quiet && event.type == PointerEventType.Scroll) {
-                        event.changes.forEach { it.consume() }
-                    }
+                    if (waking) event.changes.forEach { it.consume() }
                     if (!held) waking = false
                     wake()
                 }
