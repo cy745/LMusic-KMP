@@ -630,15 +630,16 @@ private class FakeWebDavClient(
     companion object {
         /** 按真实服务器行为展开：每个目录的响应都包含自身条目、直接子目录与其中的文件。 */
         fun treeOf(files: List<String>): Map<String, List<WebDavEntry>> {
-            val directories = sortedSetOf("/")
+            val directoryPaths = mutableSetOf("/")
             files.forEach { file ->
                 var current = "/"
                 file.trim('/').split('/').dropLast(1).forEach { segment ->
                     current = if (current == "/") "/$segment/" else "$current$segment/"
-                    directories += current
+                    directoryPaths += current
                 }
             }
 
+            val directories = directoryPaths.sorted()
             return directories.associateWith { directory ->
                 val self = WebDavEntry(path = directory, isDirectory = true)
                 val subDirectories = directories
