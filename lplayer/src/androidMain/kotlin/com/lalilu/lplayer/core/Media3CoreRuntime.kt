@@ -7,7 +7,13 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.Util
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.extractor.DefaultExtractorsFactory
 import com.lalilu.playback.core.*
 import kotlinx.coroutines.*
 
@@ -27,20 +33,27 @@ class Media3CoreRuntime(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val player = ExoPlayer.Builder(context.applicationContext,
         renderersFactory ?: ContinuousAudioRenderersFactory(context))
-        .apply { dataSourceFactory?.let { factory ->
-            val extractors = cachedBufferTimeline?.extractors ?: androidx.media3.extractor.DefaultExtractorsFactory()
-            val fallback = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(factory, extractors)
-            // Default progressive loading checks only every 1 MiB, which can read an entire short
-            // candidate despite the 5-second target. Check at the cache's bounded transport chunk.
-            val progressive = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(factory, extractors)
-                .setLoadErrorHandlingPolicy(ContentLoadErrorPolicy())
-                .setContinueLoadingCheckIntervalBytes(com.lalilu.lmedia.content.RangeContentCache.DECODER_READ)
-            setMediaSourceFactory(object : androidx.media3.exoplayer.source.MediaSource.Factory by fallback {
-                override fun createMediaSource(item: MediaItem): androidx.media3.exoplayer.source.MediaSource =
-                    if (item.localConfiguration?.uri?.scheme == "lmusic-content") progressive.createMediaSource(item)
-                    else fallback.createMediaSource(item)
+        .apply {
+            val factory = dataSourceFactory ?: DefaultDataSource.Factory(context.applicationContext)
+            val extractors = cachedBufferTimeline?.extractors ?: DefaultExtractorsFactory()
+            val fallback = DefaultMediaSourceFactory(factory, extractors)
+            // The FLAC extension queues decoded PCM. Media3 checks load control in compressed
+            // bytes, so its default 1 MiB interval can expand beyond the heap on silent tracks.
+            fun progressive() = ProgressiveMediaSource.Factory(factory, extractors)
+                .setContinueLoadingCheckIntervalBytes(8 * 1024)
+            val ordinary = progressive()
+            val cached = progressive().setLoadErrorHandlingPolicy(ContentLoadErrorPolicy())
+            setMediaSourceFactory(object : MediaSource.Factory by fallback {
+                override fun createMediaSource(item: MediaItem): MediaSource {
+                    val config = item.localConfiguration ?: return fallback.createMediaSource(item)
+                    return when {
+                        config.uri.scheme == "lmusic-content" -> cached
+                        Util.inferContentTypeForUriAndMimeType(config.uri, config.mimeType) == C.CONTENT_TYPE_OTHER -> ordinary
+                        else -> fallback
+                    }.createMediaSource(item)
+                }
             })
-        } }
+        }
         .build().apply { preloadConfiguration = ExoPlayer.PreloadConfiguration(5_000_000) }
     private var owner: LoadTicket? = null
     private var loaded: LoadTicket? = null
