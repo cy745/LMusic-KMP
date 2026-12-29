@@ -14,6 +14,9 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -78,28 +81,61 @@ class LoopbackRangeProxyTest {
         }
     }
 
+    @Test
+    fun `seeks past a stalled prefix without mixing distant bytes into the cache`() = runTest {
+        val data = ByteArray(512 * 1024) { (it % 251).toByte() }
+        val resume = CountDownLatch(1)
+        withHttpOrigin(data = data, resume = resume) { url, requests ->
+            try {
+                assertContentEquals(data.copyOf(100), get(url, "bytes=0-99").body)
+                val seek = get(url, "bytes=400000-400999")
+                assertEquals(206, seek.status)
+                assertEquals("bytes 400000-400999/${data.size}", seek.contentRange)
+                assertContentEquals(data.copyOfRange(400000, 401000), seek.body)
+                assertEquals(listOf("bytes=0-", "bytes=400000-400999"), requests.toList())
+            } finally {
+                resume.countDown()
+            }
+            assertContentEquals(data, get(url, "bytes=0-").body)
+            assertEquals(2, requests.size)
+        }
+    }
+
     // 旧缓存可能只有 .part 文件，没有总长度；上游可能从断点返回 206，或在 EOF 返回 416。
     private suspend fun withHttpOrigin(
         cached: Int = 0,
         partial: Boolean = true,
         chunked: Boolean = false,
+        data: ByteArray = payload,
+        resume: CountDownLatch? = null,
         check: suspend (String, List<String>) -> Unit,
     ) {
         val requests = CopyOnWriteArrayList<String>()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val executor = Executors.newFixedThreadPool(2)
+        server.executor = executor
         server.createContext("/stream") { exchange ->
             exchange.use {
                 val header = it.requestHeaders.getFirst("Range")
                 requests.add(header)
                 val start = if (partial) header.substringAfter('=').substringBefore('-').toInt() else 0
-                if (start >= payload.size) {
-                    it.responseHeaders.add("Content-Range", "bytes */${payload.size}")
+                if (start >= data.size) {
+                    it.responseHeaders.add("Content-Range", "bytes */${data.size}")
                     it.sendResponseHeaders(416, -1)
                 } else {
-                    val size = payload.size - start
-                    if (partial) it.responseHeaders.add("Content-Range", "bytes $start-${payload.lastIndex}/${payload.size}")
+                    val end = if (partial) header.substringAfter('-').toIntOrNull() ?: data.lastIndex else data.lastIndex
+                    val size = end - start + 1
+                    if (partial) it.responseHeaders.add("Content-Range", "bytes $start-$end/${data.size}")
                     it.sendResponseHeaders(if (partial) 206 else 200, if (chunked) 0 else size.toLong())
-                    it.responseBody.write(payload, start, size)
+                    if (resume != null && start == 0) {
+                        val prefix = 128 * 1024
+                        it.responseBody.write(data, 0, prefix)
+                        it.responseBody.flush()
+                        resume.await(10, TimeUnit.SECONDS)
+                        it.responseBody.write(data, prefix, size - prefix)
+                    } else {
+                        it.responseBody.write(data, start, size)
+                    }
                 }
             }
         }
@@ -111,12 +147,13 @@ class LoopbackRangeProxyTest {
             server.start()
             backend.register("testkey", CachedOrigin("http://127.0.0.1:${server.address.port}/stream"))
             val base = proxy.start()
-            if (cached > 0) store.appendBytes("testkey", payload.copyOf(cached))
+            if (cached > 0) store.appendBytes("testkey", data.copyOf(cached))
             check("$base/audio/testkey", requests)
         } finally {
             proxy.stop()
             backend.close()
             server.stop(0)
+            executor.shutdownNow()
             root.deleteRecursively()
         }
     }
@@ -285,6 +322,7 @@ class LoopbackRangeProxyTest {
         val response = get("$base/audio/testkey", "bytes=0-99")
         assertEquals(206, response.status, "播放不应被后台下载挡住")
         assertContentEquals(payload.copyOfRange(0, 100), response.body)
+        assertEquals(100L, cache.filledSize("testkey"), "上游必须仍在等待，避免把整首命中当成边下边播")
 
         // 放行上游：剩下的字节继续补完，缓存最终是完整前缀
         gate.complete(Unit)
@@ -396,7 +434,7 @@ class LoopbackRangeProxyTest {
             target: UpstreamTarget,
             start: Long,
             endInclusive: Long?,
-            onSize: (Long?) -> Unit,
+            onResponse: (Long?, Boolean) -> Unit,
             onChunk: suspend (ByteArray) -> Unit,
         ) {
             entered.complete(Unit)
@@ -404,12 +442,13 @@ class LoopbackRangeProxyTest {
             if (failing) throw IllegalStateException("上游不可用")
             fetched += start to endInclusive
             val payload = payloads.getValue(target.token.substringAfterLast('/').removeSuffix(".flac"))
-            onSize(payload.size.toLong())
+            onResponse(payload.size.toLong(), true)
             val last = (endInclusive ?: (payload.size - 1L)).coerceAtMost(payload.size - 1L)
             var position = start
             while (position <= last) {
                 if (position >= start + blockAfterBytes) gate?.await()
-                val size = minOf(4096L, last - position + 1L).toInt()
+                val untilGate = if (position == start) blockAfterBytes else Long.MAX_VALUE
+                val size = minOf(4096L, last - position + 1L, untilGate).toInt()
                 onChunk(payload.copyOfRange(position.toInt(), position.toInt() + size))
                 position += size
             }

@@ -88,7 +88,7 @@ internal class HttpRangeUpstream(
         target: UpstreamTarget,
         start: Long,
         endInclusive: Long?,
-        onSize: (Long?) -> Unit,
+        onResponse: (Long?, Boolean) -> Unit,
         onChunk: suspend (ByteArray) -> Unit,
     ) {
         val origin = mutex.withLock { origins[target.token] }
@@ -105,7 +105,7 @@ internal class HttpRangeUpstream(
             if (response.status == HttpStatusCode.RequestedRangeNotSatisfiable &&
                 target.totalSize <= 0 && start > 0 && contentRange.equals("bytes */$start", ignoreCase = true)
             ) {
-                onSize(start)
+                onResponse(start, false)
                 return@execute
             }
             if (!response.status.isSuccess()) {
@@ -117,7 +117,7 @@ internal class HttpRangeUpstream(
             // 照单全收会把"文件开头"写进缓存中间位置，整份缓存从此错位。
             if (start > 0L && response.status != HttpStatusCode.PartialContent) {
                 if (target.totalSize <= 0 && fullLength == start) {
-                    onSize(start)
+                    onResponse(start, false)
                     return@execute
                 }
                 throw IllegalStateException("上游不支持 Range")
@@ -130,10 +130,10 @@ internal class HttpRangeUpstream(
                 )
             }
             // 206 的 Content-Length 仅代表本次分段，不一定等于整首长度。
-            onSize(
-                if (response.status == HttpStatusCode.PartialContent && contentRangeStart == start) {
-                    RangeHeader.totalSizeFromContentRange(contentRange)?.takeIf { it > start }
-                } else fullLength
+            val partial = response.status == HttpStatusCode.PartialContent && contentRangeStart == start
+            onResponse(
+                if (partial) RangeHeader.totalSizeFromContentRange(contentRange)?.takeIf { it > start } else fullLength,
+                partial,
             )
             val channel = response.bodyAsChannel()
             var received = 0L

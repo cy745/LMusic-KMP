@@ -54,13 +54,13 @@ internal interface RangeUpstream {
 
     /**
      * 从远端拉取 `[start, endInclusive]`（闭区间；[endInclusive] 为 null 表示到文件末尾），
-     * 先通过 [onSize] 回报文件总长度（未知为 null），再按到达顺序回调 [onChunk]。
+     * 先通过 [onResponse] 回报文件总长度（未知为 null）及是否实际返回了请求区间，再回调 [onChunk]。
      */
     suspend fun fetch(
         target: UpstreamTarget,
         start: Long,
         endInclusive: Long?,
-        onSize: (Long?) -> Unit,
+        onResponse: (total: Long?, supportsRanges: Boolean) -> Unit,
         onChunk: suspend (ByteArray) -> Unit,
     )
 }
@@ -71,8 +71,7 @@ internal interface RangeUpstream {
  * 播放器只会看到 `http://127.0.0.1:<port>/audio/<key>`，凭据留在这一侧；字节边转发边写进本地
  * 缓存，于是"听过的部分"自动变成离线缓存与后续元数据提取的输入。
  *
- * 缓存是只追加的前缀：请求落在已缓存区间内直接读本地；落在后面则先补齐中间那段（写进缓存但不
- * 发给播放器，因为播放器没要），再把请求区间边下边发。
+ * 缓存是只追加的前缀。跳转超过缓存进度且上游支持分段时，单独读取目标区间，不打断顺序下载。
  */
 @OptIn(ExperimentalTime::class)
 internal class LoopbackRangeProxy(
@@ -96,6 +95,9 @@ internal class LoopbackRangeProxy(
 
         /** 等下载推进的轮询间隔：播放器读超时是 8 秒，这个粒度远小于它。 */
         private const val READ_WAIT_POLL_MILLIS = 50L
+
+        /** 短距离跳转优先复用顺序下载，避免频繁探测触发重复请求。 */
+        private const val SEEK_GRACE_MILLIS = 300L
 
         /** 等上游首字节的上限：超过它就先回一个明确的失败，而不是让播放器干等到自己超时。 */
         private const val FIRST_BYTE_TIMEOUT_MILLIS = 4_000L
@@ -149,6 +151,8 @@ internal class LoopbackRangeProxy(
         var readers: Int = 0
         var error: Throwable? = null
         val responseSize = CompletableDeferred<Long?>()
+        @kotlin.concurrent.Volatile
+        var supportsRanges = false
     }
 
     /** 启动代理并返回基地址；重复调用返回同一地址。 */
@@ -295,27 +299,22 @@ internal class LoopbackRangeProxy(
                     if (target.totalSize > 0L) "${target.totalSize}B" else "上游结束"
             }
             val startedAt = clock()
-            val sink = cache.openAppendSink(key)
-            var written = 0L
             var nextReport = PROGRESS_STEP_BYTES
-            try {
-                upstream.fetch(target, cached, endInclusive = null, onSize = { size ->
+            cache.appendStream(key, cached) { append ->
+                upstream.fetch(target, cached, endInclusive = null, onResponse = { size, supportsRanges ->
+                    entry.supportsRanges = supportsRanges
                     total = total ?: size
                     entry.responseSize.complete(total)
                 }) { bytes ->
-                    sink.write(bytes)
-                    written += bytes.size
+                    val filled = append(bytes)
                     // 边下边报进度：提取要能在 1MB / 30% 这些早期节点就介入，
                     // 不能等整个请求结束（整首一次请求就再没有"中间时刻"了）
-                    if (cached + written >= nextReport) {
-                        nextReport = (cached + written) / PROGRESS_STEP_BYTES * PROGRESS_STEP_BYTES +
+                    if (filled >= nextReport) {
+                        nextReport = filled / PROGRESS_STEP_BYTES * PROGRESS_STEP_BYTES +
                             PROGRESS_STEP_BYTES
                         onCacheProgress(key)
                     }
                 }
-                sink.flush()
-            } finally {
-                sink.close()
             }
             cache.touch(key, total)
             logger.i {
@@ -403,7 +402,8 @@ internal class LoopbackRangeProxy(
                 if (head) response.header(HttpHeaders.ContentLength, range.length)
             }
             val entry = if (head) null else reader ?: acquireForRead(key, target).also { reader = it }
-            if (entry != null && !awaitRangeReady(key, range?.start ?: 0L, entry)) {
+            val mode = entry?.let { awaitRangeReady(key, range?.start ?: 0L, it) }
+            if (entry != null && mode == ReadMode.FAILED) {
                 respond(upstreamStatusOf(entry.error))
                 return
             }
@@ -418,7 +418,16 @@ internal class LoopbackRangeProxy(
                 ?.let { raw -> runCatching { ContentType.parse(raw) }.getOrNull() }
                 ?: ContentType.Application.OctetStream
             respondBytesWriter(contentType = contentType, status = status, contentLength = range?.length) {
-                if (range != null) {
+                if (range != null && mode == ReadMode.DIRECT) {
+                    var remaining = range.length
+                    upstream.fetch(target, range.start, range.endInclusive, onResponse = { size, partial ->
+                        check(partial && (size == null || size == total)) { "跳转时上游区间或长度已变化" }
+                    }) { bytes ->
+                        check(bytes.size <= remaining) { "上游返回超出请求区间的数据" }
+                        writeFully(bytes)
+                        remaining -= bytes.size
+                    }
+                } else if (range != null) {
                     serveRange(key, range, entry, this)
                 } else {
                     streamFromCache(key, 0L..Long.MAX_VALUE, entry.job, this)
@@ -463,19 +472,19 @@ internal class LoopbackRangeProxy(
         }
     }
 
-    /**
-     * 等这次请求需要的第一个字节落盘（或确认上游已经失败）。
-     *
-     * 超时就按失败回给播放器：与其让它读一个迟迟不来数据的 206 然后超时，不如立刻给个明确的错误。
-     */
-    private suspend fun awaitRangeReady(key: String, start: Long, entry: Download): Boolean {
-        val deadline = clock() + FIRST_BYTE_TIMEOUT_MILLIS
+    private enum class ReadMode { CACHE, DIRECT, FAILED }
+
+    private suspend fun awaitRangeReady(key: String, start: Long, entry: Download): ReadMode {
+        val started = clock()
         while (true) {
-            if (cache.filledSize(key) > start) return true
-            if (!entry.job.isActive) return cache.filledSize(key) > start
-            if (clock() >= deadline) {
+            val filled = cache.filledSize(key)
+            if (filled > start) return ReadMode.CACHE
+            if (!entry.job.isActive) return if (cache.filledSize(key) > start) ReadMode.CACHE else ReadMode.FAILED
+            val elapsed = clock() - started
+            if (start > filled && entry.supportsRanges && elapsed >= SEEK_GRACE_MILLIS) return ReadMode.DIRECT
+            if (elapsed >= FIRST_BYTE_TIMEOUT_MILLIS) {
                 logger.w { "等上游首字节超时 key=$key start=$start" }
-                return false
+                return ReadMode.FAILED
             }
             delay(READ_WAIT_POLL_MILLIS)
         }
