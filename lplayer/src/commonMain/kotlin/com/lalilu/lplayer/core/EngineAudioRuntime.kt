@@ -180,7 +180,8 @@ class EngineAudioRuntime(
     override fun setPlaying(ticket: LoadTicket, playing: Boolean, transition: VolumeTransition) {
         if (owner != ticket) return
         val unchangedIntent = desiredPlaying == playing
-        if (playing && !unchangedIntent) playRevision++
+        // A seek can finish between polls. Each play request needs a fresh Started observation.
+        if (playing) playRevision++
         desiredPlaying = playing
         if (unchangedIntent && fading?.isActive == true && transition != VolumeTransition.Immediate) return
         fading?.cancel()

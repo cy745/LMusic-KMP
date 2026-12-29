@@ -175,6 +175,23 @@ class CorePlaybackTest {
         assertEquals(PlayIntent.Pause, f.playback.core.state.value.intent)
     }
 
+    @Test fun seekBetweenObservationTicksRestoresPlayingWithoutAnEngineRestart() = runTest {
+        val f = fixture()
+        f.playback.updatePlaylist(f.songs, 0, true)
+        advanceTimeBy(101)
+        assertTrue(f.playback.isPlaying.value)
+
+        // The decoder remains playing for the entire seek, so polling never sees a stop.
+        for (position in listOf(750L, 250L)) {
+            f.playback.seekTo(position)
+            advanceTimeBy(101)
+            assertEquals(position, f.playback.currentPosition())
+            assertEquals(Phase.Playing, f.playback.core.state.value.phase)
+            assertFalse(f.playback.isLoading.value)
+            assertTrue(f.playback.isPlaying.value)
+        }
+    }
+
     @Test fun systemPresentationTracksPausedSeekAndResetsPositionOnSelection() = runTest {
         val f = fixture()
         val snapshots = mutableListOf<SystemMediaSnapshot>()
