@@ -6,6 +6,11 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import com.lalilu.LocalSeedColor
+import com.lalilu.lplayer.components.CoverPalette
+import com.lalilu.lplayer.screen.LocalPadCoverPalette
 import com.lalilu.lplayer.screen.LocalPadPlayerSheet
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -42,6 +47,9 @@ fun PlayerBottomSheetScaffold(
         bottom = navigatorBar.calculateBottomPadding()
     )
     val bottomSheetScaffoldState = rememberBottomSheetScaffoldState(bottomSheetState)
+    // 小卡片复用播放页实际显示的封面取色，避免为缩略图再次读像素。
+    val seed = LocalSeedColor.current
+    val palette = remember { mutableStateOf(CoverPalette(seed.value)) }
 
     BottomSheetScaffold(
         modifier = modifier.fillMaxSize(),
@@ -51,7 +59,9 @@ fun PlayerBottomSheetScaffold(
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
         sheetPeekHeight = 0.dp,
-        sheetContent = playerContent,
+        sheetContent = {
+            CompositionLocalProvider(LocalPadCoverPalette provides palette) { playerContent() }
+        },
         sheetShape = RectangleShape,
         content = { paddingValues ->
             Box(modifier = Modifier.fillMaxSize()) {
@@ -90,6 +100,7 @@ fun PlayerBottomSheetScaffold(
                     })
 
                     PlayingInfoCardImpl(
+                        feature = palette.value.feature,
                         modifier = Modifier
                             .draggable(
                                 state = draggable2DState,
