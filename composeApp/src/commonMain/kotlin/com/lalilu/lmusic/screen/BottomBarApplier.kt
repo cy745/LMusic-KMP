@@ -18,10 +18,9 @@
 
 package com.lalilu.lmusic.screen
 
-import androidx.compose.foundation.background
+import com.lalilu.themeBackground
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -145,7 +144,7 @@ fun BottomBarApplier(
     }
     val playerContent = remember {
         movableContentOf<@Composable () -> Unit> { postContent ->
-            Box(modifier = Modifier.background(color = MaterialTheme.colorScheme.background)) {
+            Box(modifier = Modifier.themeBackground()) {
                 playerScreen.Content()
                 postContent()
             }

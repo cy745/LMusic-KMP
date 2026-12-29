@@ -1,5 +1,6 @@
 package com.lalilu.lmedia.component
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -117,7 +118,7 @@ internal fun SongTableHeader(
                         val hot = (hovered || keyboardFocus) && drag.active == null
                         val descending = selection?.descending(field)
                         val sortable = sorter?.supportedActions?.any { it.key() == field.sortKey } == true
-                        val tint = if (hot) colors.primary else colors.onSurfaceVariant
+                        val tint = if (hot) animateThemeColor(colors.primary).value else colors.onSurfaceVariant
                         val order = if (field.fixed || field !in movable) Modifier else Modifier
                             .semantics { contentDescription = field.label + "，拖动换序" }
                             .moveKeys(field, movable, vertical = false) { target, after ->
@@ -138,7 +139,7 @@ internal fun SongTableHeader(
                         Row(
                             Modifier.fillMaxWidth().height(32.dp)
                                 .clip(RoundedCornerShape(5.dp))
-                                .background(if (active || hot) colors.primary.copy(alpha = .11f) else Color.Transparent)
+                                .background(if (active || hot) animateThemeColor(colors.primary).value.copy(alpha = .11f) else Color.Transparent)
                                 .semantics {
                                     stateDescription = when (descending) {
                                         true -> "降序"
@@ -169,7 +170,7 @@ internal fun SongTableHeader(
             }
             Box(columns.coverWidth().width(64.dp), contentAlignment = Alignment.CenterEnd) {
                 IconButton(onClick = { open = true }, modifier = Modifier.size(36.dp)) {
-                    val tint = if (open) colors.primary else colors.onSurfaceVariant
+                    val tint = if (open) animateThemeColor(colors.primary).value else colors.onSurfaceVariant
                     Canvas(Modifier.size(18.dp).semantics { contentDescription = "显示列" }) {
                         for (i in 0..2) {
                             val y = size.height * (i + 1) / 4
@@ -190,7 +191,7 @@ internal fun SongTableHeader(
 
 @Composable
 private fun SortIndicator(descending: Boolean?, hot: Boolean) {
-    val color = MaterialTheme.colorScheme.primary
+    val color = animateThemeColor(MaterialTheme.colorScheme.primary).value
     val rotation by animateFloatAsState(if (descending == true) 180f else 0f, columnTween())
     val opacity by animateFloatAsState(if (descending != null) 1f else if (hot) .78f else 0f, columnTween())
     Canvas(Modifier.size(14.dp).graphicsLayer { rotationZ = rotation; alpha = opacity }) {
@@ -266,7 +267,7 @@ private fun ColumnDivider(
         contentAlignment = Alignment.Center
     ) {
         Spacer(Modifier.width(1.dp).height(16.dp)
-            .background(if (hovered || pending != null) colors.primary else colors.outlineVariant))
+            .background(if (hovered || pending != null) animateThemeColor(colors.primary).value else colors.outlineVariant))
     }
 }
 
@@ -389,7 +390,7 @@ private fun MenuOption(
     Row(
         modifier.fillMaxWidth().height(optionHeight).clip(RoundedCornerShape(4.dp))
             .hoverable(source)
-            .background(if (hovered || drag != null) colors.primary.copy(alpha = .11f) else Color.Transparent)
+            .background(if (hovered || drag != null) animateThemeColor(colors.primary).value.copy(alpha = .11f) else Color.Transparent)
             .then(if (hasGrip) Modifier else action)
             .graphicsLayer { alpha = drag?.reveal ?: 1f },
         verticalAlignment = Alignment.CenterVertically
@@ -400,7 +401,7 @@ private fun MenuOption(
             Text(label, Modifier.weight(1f), color = colors.onSurface, style = MaterialTheme.typography.bodySmall)
             if (hint.isNotEmpty()) ColumnHint(hint)
             if (checked == true) {
-                Icon(vectorResource(RemixIcon.System.checkLine), null, Modifier.size(16.dp), tint = colors.primary)
+                Icon(vectorResource(RemixIcon.System.checkLine), null, Modifier.size(16.dp), tint = animateThemeColor(colors.primary).value)
             }
         }
     }
@@ -470,7 +471,7 @@ private fun DragChip(
         horizontalArrangement = Arrangement.spacedBy(gap)
     ) {
         Icon(vectorResource(RemixIcon.Editor.draggable), null, Modifier.size(grip), tint = colors.onSurfaceVariant)
-        Text(field.label, color = colors.primary,
+        Text(field.label, color = animateThemeColor(colors.primary).value,
             style = if (vertical) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelMedium)
         if (descending != null) SortIndicator(descending, false)
     }

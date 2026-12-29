@@ -18,7 +18,7 @@ package com.lalilu.lmusic.screen
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
+import com.lalilu.themeBackground
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -74,8 +74,8 @@ internal fun NavSideApplier(
                 close = backStack::closeVisit,
                 open = backStack::openPin,
                 modifier = sidebarModifier.width(240.dp).fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.background)
-                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.1f))
+                    .themeBackground()
+                    .themeBackground(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.1f))
                     .statusBarsPadding().padding(top = 8.dp, bottom = bottomBar() + 8.dp),
             )
         }

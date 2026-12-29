@@ -16,6 +16,7 @@
 
 package com.lalilu.component
 
+import com.lalilu.animateThemeColor
 import androidx.annotation.FloatRange
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -438,8 +439,8 @@ fun ModalBottomSheetLayout(
                 ),
             shape = sheetShape,
             shadowElevation = sheetElevation,
-            color = sheetBackgroundColor,
-            contentColor = sheetContentColor
+            color = animateThemeColor(sheetBackgroundColor).value,
+            contentColor = animateThemeColor(sheetContentColor).value
         ) {
             Column(content = sheetContent)
         }

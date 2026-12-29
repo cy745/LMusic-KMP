@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.graphics.Color
 import com.lalilu.RemixIcon
 import com.lalilu.extensions.GlobalToaster
 import com.lalilu.extensions.ItemSelector
@@ -33,6 +32,7 @@ import com.lalilu.lplaylist.entity.LPlaylist
 import com.lalilu.lplaylist.lplaylist.generated.resources.Res
 import com.lalilu.lplaylist.lplaylist.generated.resources.playlist_action_add_to_playlist
 import com.lalilu.lplaylist.repository.PlaylistRepository
+import com.lalilu.navigation.smartbar.SmartBarColors
 import com.lalilu.navigation.*
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -62,7 +62,7 @@ data class PlaylistAddToScreen(
             val confirmAction = ScreenAction.Static(
                 title = { stringResource(Res.string.playlist_action_add_to_playlist) },
                 icon = { RemixIcon.System.checkLine },
-                color = { Color(0xFF008521) },
+                color = { SmartBarColors.Confirm },
                 onAction = { context ->
                     context.onDismiss()
 

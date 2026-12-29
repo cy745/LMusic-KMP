@@ -1,5 +1,7 @@
 package com.lalilu.lalbum.component
 
+import com.lalilu.themeBackground
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -150,7 +152,7 @@ fun AlbumCoverCard(
     )
 
     val borderColor = if (isPressed)
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+        animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(alpha = 0.4f)
     else
         MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)
 
@@ -169,7 +171,7 @@ fun AlbumCoverCard(
                 )
             )
             .alpha(pressedAlpha)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+            .themeBackground(MaterialTheme.colorScheme.surfaceContainerLow),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -190,7 +192,7 @@ fun AlbumCoverCard(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.06f))
+                    .background(animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(alpha = 0.06f))
             )
         }
     }

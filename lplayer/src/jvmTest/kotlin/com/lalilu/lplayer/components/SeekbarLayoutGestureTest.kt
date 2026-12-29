@@ -1,8 +1,15 @@
 package com.lalilu.lplayer.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -10,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
@@ -29,6 +37,33 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalTestApi::class)
 class SeekbarLayoutGestureTest {
+
+    @Test
+    fun idleTrackUsesOnlyTheOriginalTwentyPercentGrayMask() = runComposeUiTest {
+        setContent {
+            Column {
+                for (dark in listOf(false, true)) {
+                    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+                        SeekbarLayout(
+                            modifier = Modifier.size(300.dp, 56.dp)
+                                .background(if (dark) Color.Black else Color.White)
+                                .testTag("track-$dark"),
+                            durationMs = { 200_000L },
+                        )
+                    }
+                }
+            }
+        }
+        for (dark in listOf(false, true)) {
+            val pixels = onNodeWithTag("track-$dark").captureToImage().toPixelMap()
+            val center = pixels[pixels.width / 2, pixels.height / 2]
+            // 0x33646464 在黑、白底上分别合成为 RGB 20 和 224。
+            val expected = (if (dark) 20f else 224f) / 255f
+            for (channel in listOf(center.red, center.green, center.blue)) {
+                assertEquals(expected, channel, 1f / 255f)
+            }
+        }
+    }
 
     private fun timeline(
         durationMs: Long = 200_000L,

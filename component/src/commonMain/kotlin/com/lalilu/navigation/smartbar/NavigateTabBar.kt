@@ -16,8 +16,8 @@
 
 package com.lalilu.navigation.smartbar
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -84,13 +84,10 @@ fun NavigateItem(
     isSelected: () -> Boolean = { false },
     onClick: () -> Unit = {},
     onLongClick: () -> Unit = {},
-    baseColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    baseColor: Color = MaterialTheme.colorScheme.primary,
     unSelectedColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
 ) {
-    val iconTintColor = animateColorAsState(
-        targetValue = if (isSelected()) baseColor else unSelectedColor,
-        label = "iconTint"
-    )
+    val iconTintColor = animateThemeColor(if (isSelected()) baseColor else unSelectedColor)
 
     Surface(
         color = Color.Transparent,

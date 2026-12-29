@@ -1,5 +1,6 @@
 package com.lalilu.lmusic.screen
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -49,7 +50,7 @@ internal fun SidebarGrid(
     Box(modifier.fillMaxWidth().height((height - 4.dp).coerceAtLeast(0.dp)).testTag("sidebar-${row.key}")) {
         if (slot != null) {
             Spacer(Modifier.offset { geometry.offset(slot) }.size(side).testTag("sidebar-slot")
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(7.dp)))
+                .background(animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(alpha = 0.12f), RoundedCornerShape(7.dp)))
         }
         row.tiles.forEachIndexed { index, tile ->
             key(tile.key) {

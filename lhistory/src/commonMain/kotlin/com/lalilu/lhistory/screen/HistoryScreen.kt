@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,7 +49,7 @@ data object HistoryScreen : Screen, ScreenInfoFactory, ScreenActionFactory {
         return remember(vm, toaster, scope) {
             listOf(ScreenAction.Static(
                 title = { "清除记录" }, subTitle = { "长按清除全部历史与收听统计" },
-                icon = { RemixIcon.System.deleteBinLine }, color = { Color(0xFFF5381D) },
+                icon = { RemixIcon.System.deleteBinLine }, color = { MaterialTheme.colorScheme.error },
                 longClick = { true }, onAction = { context ->
                     if (!clearing) {
                         clearing = true

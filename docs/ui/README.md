@@ -2,6 +2,8 @@
 
 [侧边栏导航规则](sidebar-navigation.md)单独维护，包含导航栈操作和对应测试。
 
+[封面主题、SmartBar 与播放进度条规范](cover-theme.md)列出颜色入口、过渡方式、手势边界和回归用例。
+
 ## 曲库加载与空状态
 
 - [LibraryQueryState](../../component/src/commonMain/kotlin/com/lalilu/extensions/LibraryQueryState.kt) 保留最后一次成功结果。查询键改变时取消旧请求，重试时重新订阅查询链。

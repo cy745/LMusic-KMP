@@ -16,6 +16,7 @@
 
 package com.lalilu.lsettings.component.preferences
 
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -85,7 +86,7 @@ fun <T : Any> MultiSelectPreferenceRow(
         Text(
             text = "${pref.value.size} / ${pref.options.size}",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary
+            color = animateThemeColor(MaterialTheme.colorScheme.primary).value
         )
     }
 

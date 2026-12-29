@@ -16,6 +16,7 @@
 
 package com.lalilu.lsettings.component.preferences
 
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -81,7 +82,7 @@ fun TextPreferenceRow(
         Text(
             text = pref.value.ifBlank { "未设置" },
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary
+            color = animateThemeColor(MaterialTheme.colorScheme.primary).value
         )
     }
 

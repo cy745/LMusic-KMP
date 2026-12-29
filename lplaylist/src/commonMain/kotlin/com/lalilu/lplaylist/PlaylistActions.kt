@@ -57,6 +57,8 @@ import com.lalilu.common.ext.requestFor
 import com.lalilu.extensions.GlobalToaster
 import com.lalilu.lmedia.domain.model.LAudio
 import com.lalilu.lplaylist.repository.PlaylistRepository
+import com.lalilu.navigation.smartbar.SmartBarColors
+import com.lalilu.navigation.smartbar.animateActionColor
 import com.lalilu.navigation.AppRouter
 import com.lalilu.navigation.smartbar.ActionIconButton
 import com.lalilu.navigation.ScreenAction
@@ -75,7 +77,7 @@ fun provideAddToPlaylistAction(
 ): ScreenAction.Static = ScreenAction.Static(
     title = { "添加到歌单" },
     icon = { RemixIcon.Media.playListAddLine },
-    color = { Color(0xFF24A800) },
+    color = { SmartBarColors.AddToPlaylist },
     onAction = { context ->
         context.onDismiss()
         val items = selectedItems()
@@ -92,7 +94,7 @@ fun provideAddToPlaylistAction(
 fun provideAddSongToPlaylistAction(
     @org.koin.core.annotation.InjectedParam mediaId: String,
 ) = ScreenAction.Dynamic { context ->
-    ActionIconButton(context, "添加到歌单", RemixIcon.Media.playListAddLine) {
+    ActionIconButton(context, "添加到歌单", RemixIcon.Media.playListAddLine, color = SmartBarColors.AddToPlaylist) {
         context.onDismiss()
         AppRouter.route("/playlist/add")
             .with("mediaIds", listOf(mediaId))
@@ -108,7 +110,7 @@ fun provideAddToFavouriteAction(
 ): ScreenAction.Static = ScreenAction.Static(
     title = { "添加到我喜欢" },
     icon = { RemixIcon.HealthAndMedical.heart3Line },
-    color = { MaterialTheme.colorScheme.primary },
+    color = { SmartBarColors.Favorite },
     onAction = { context ->
         val items = selectedItems().map { it.playbackId }
         if (items.isEmpty()) {
@@ -147,12 +149,12 @@ fun provideLikeAction(
     val interactionSource: MutableInteractionSource = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     val pressedState = interactionSource.collectIsPressedAsState()
-    val iconColor by animateColorAsState(
-        targetValue = if (isLiked) Color(0xFFFF3C3C)
-        else if (actionContext.iconOnly) Color.White
-        else MaterialTheme.colorScheme.onSurfaceVariant,
-        label = ""
-    )
+    val iconColor = if (actionContext.iconOnly) {
+        // 宽屏播放页的图标始终叠在深色封面上。
+        animateColorAsState(if (isLiked) Color(0xFFFF3C3C) else Color.White).value
+    } else {
+        animateActionColor(if (isLiked) SmartBarColors.Favorite else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     val scaleValue by animateFloatAsState(
         animationSpec = SpringSpec(dampingRatio = Spring.DampingRatioMediumBouncy),
         targetValue = if (pressedState.value) 1.2f else 1f,

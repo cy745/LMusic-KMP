@@ -1,5 +1,6 @@
 package com.lalilu.lmedia.dialog
 
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -118,7 +119,7 @@ private fun GroupIdJumperDialogContent(
                     shape = RoundedCornerShape(4.dp),
                     selected = it == GroupId.None,
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)
+                        containerColor = animateThemeColor(MaterialTheme.colorScheme.surface).value.copy(alpha = 0.8f)
                     ),
                     onClick = { onSelectItem(it) },
                     label = {

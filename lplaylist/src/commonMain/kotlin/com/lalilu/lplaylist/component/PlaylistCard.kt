@@ -17,8 +17,8 @@
 package com.lalilu.lplaylist.component
 
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -53,13 +53,12 @@ fun PlaylistCard(
     onClick: (LPlaylist) -> Unit = {},
     onLongClick: (LPlaylist) -> Unit = {},
 ) {
-    val bgColor by animateColorAsState(
-        targetValue = when {
+    val bgColor by animateThemeColor(
+        when {
             isDragging() -> MaterialTheme.colorScheme.onBackground.copy(0.25f)
-            isSelected() -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+            isSelected() -> MaterialTheme.colorScheme.primaryContainer
             else -> MaterialTheme.colorScheme.onBackground.copy(0.05f)
-        },
-        label = ""
+        }
     )
 
     Row(

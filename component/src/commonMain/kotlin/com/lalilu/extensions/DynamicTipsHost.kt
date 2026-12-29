@@ -1,5 +1,6 @@
 package com.lalilu.extensions
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
@@ -61,7 +62,7 @@ fun DynamicTipsHost(
                 modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 16.dp)
                     .testTag("dynamic_tips"),
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.background,
+                color = animateThemeColor(MaterialTheme.colorScheme.background).value,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)),
                 shadowElevation = 0.dp,
                 tonalElevation = 0.dp,

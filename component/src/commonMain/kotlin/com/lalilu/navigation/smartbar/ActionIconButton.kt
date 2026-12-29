@@ -20,16 +20,17 @@ fun ActionIconButton(
     color: Color = MaterialTheme.colorScheme.onBackground,
     onClick: () -> Unit,
 ) {
-    Surface(onClick = onClick, color = color.copy(alpha = 0.15f)) {
+    val tint = animateActionColor(color)
+    Surface(onClick = onClick, color = tint.copy(alpha = 0.15f)) {
         Row(
             modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(vectorResource(icon), contentDescription = title,
-                modifier = Modifier.size(24.dp), tint = color)
+                modifier = Modifier.size(24.dp), tint = tint)
             if (context.isFullyExpanded) {
-                Text(title, color = color, style = MaterialTheme.typography.labelLarge)
+                Text(title, color = tint, style = MaterialTheme.typography.labelLarge)
             }
         }
     }

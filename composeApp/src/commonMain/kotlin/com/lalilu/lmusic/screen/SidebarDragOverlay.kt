@@ -1,5 +1,6 @@
 package com.lalilu.lmusic.screen
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -111,7 +112,7 @@ private fun InsertionHint(state: SidebarDragState, marker: SidebarMarker, showLa
     }
     val y = (slot.offset + slot.size * marker.fraction).roundToInt()
     val group = (marker.drop as? SidebarDrop.Inside)?.group
-    val color = MaterialTheme.colorScheme.primary
+    val color = animateThemeColor(MaterialTheme.colorScheme.primary).value
     Canvas(Modifier.fillMaxWidth().offset { IntOffset(0, y) }.height(2.dp).testTag("sidebar-insertion")) {
         val start = Offset((if (group == null) 13.dp else 33.dp).toPx(), 0f)
         drawLine(color, start, Offset(size.width - 13.dp.toPx(), 0f), 2.dp.toPx())
@@ -142,7 +143,7 @@ private fun CombineHint(top: Int, height: Int, targetTitle: String) {
         contentAlignment = if (below) Alignment.BottomEnd else Alignment.TopEnd,
     ) {
         // Draw the stroke behind the label that straddles the edge.
-        Spacer(Modifier.matchParentSize().border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)))
+        Spacer(Modifier.matchParentSize().border(1.5.dp, animateThemeColor(MaterialTheme.colorScheme.primary).value, RoundedCornerShape(8.dp)))
         DestinationLabel(
             "与此元素组合",
             Modifier.padding(end = 8.dp).offset(y = if (below) 10.dp else (-10).dp),
@@ -156,19 +157,19 @@ private fun DestinationLabel(text: String, modifier: Modifier = Modifier, target
     val colors = MaterialTheme.colorScheme
     Row(
         modifier.widthIn(max = if (targetTitle == null) 120.dp else 192.dp).height(20.dp)
-            .background(colors.primary, RoundedCornerShape(5.dp)).padding(horizontal = 7.dp),
+            .background(animateThemeColor(colors.primary).value, RoundedCornerShape(5.dp)).padding(horizontal = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text, Modifier.testTag("sidebar-destination"),
-            color = colors.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+            color = animateThemeColor(colors.onPrimary).value, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
             lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         // A straight vertical drag can completely cover the target's own title.
         if (!targetTitle.isNullOrBlank()) {
             Text(
                 " · $targetTitle", Modifier.weight(1f, fill = false),
-                color = colors.onPrimary, fontSize = 11.sp, lineHeight = 20.sp,
+                color = animateThemeColor(colors.onPrimary).value, fontSize = 11.sp, lineHeight = 20.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }

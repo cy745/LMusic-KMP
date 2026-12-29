@@ -1,5 +1,7 @@
 package com.lalilu.lplayer.components
 
+import com.lalilu.themeBackground
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -99,7 +101,7 @@ internal fun SwipeableQueueItem(
                     }
                 }
             } else {
-                val color = if (removing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                val color = if (removing) MaterialTheme.colorScheme.error else animateThemeColor(MaterialTheme.colorScheme.primary).value
                 Row(Modifier.matchParentSize().background(color.copy(alpha = .10f)).padding(horizontal = 20.dp),
                     horizontalArrangement = if (removing) Arrangement.Start else Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically) {
@@ -168,7 +170,7 @@ internal fun SwipeableQueueItem(
             }
         }) {
             Box(Modifier.offset { IntOffset(offset.roundToInt(), 0) }
-                .then(if (compact) Modifier else Modifier.background(MaterialTheme.colorScheme.background))) { content(this@BoxWithConstraints, dragging || offset != 0f) }
+                .then(if (compact) Modifier else Modifier.themeBackground())) { content(this@BoxWithConstraints, dragging || offset != 0f) }
         }
     }
 }

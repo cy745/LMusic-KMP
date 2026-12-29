@@ -1,5 +1,6 @@
 package com.lalilu.lplayer.components
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -107,7 +108,7 @@ fun SongCard(
     ) {
         Surface(
             modifier = Modifier,
-            color = if (compact) Color.Transparent else MaterialTheme.colorScheme.surface,
+            color = if (compact) Color.Transparent else animateThemeColor(MaterialTheme.colorScheme.surface).value,
             tonalElevation = if (compact) 0.dp else 2.dp,
             shape = RoundedCornerShape(pad?.unit?.times(.55f) ?: 5.dp)
         ) {

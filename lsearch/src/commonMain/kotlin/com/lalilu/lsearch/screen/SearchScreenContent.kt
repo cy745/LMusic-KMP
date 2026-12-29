@@ -1,5 +1,6 @@
 package com.lalilu.lsearch.screen
 
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -401,7 +402,7 @@ private fun SearchResultHeader(
                     Text(
                         text = stringResource(Res.string.search_more),
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary
+                        color = animateThemeColor(MaterialTheme.colorScheme.primary).value
                     )
                 }
             }

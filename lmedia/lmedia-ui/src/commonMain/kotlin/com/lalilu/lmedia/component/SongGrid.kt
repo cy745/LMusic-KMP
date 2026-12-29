@@ -1,5 +1,7 @@
 package com.lalilu.lmedia.component
 
+import com.lalilu.themeBackground
+import com.lalilu.animateThemeColor
 import com.lalilu.lmedia.sortable.SortManager
 import androidx.compose.animation.core.Transition
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -107,7 +109,7 @@ fun SongGrid(
         // 单独更新表头，避免把逐帧变化的列宽和拖动状态捕获到整个网格的内容中。
         val columnHeader: @Composable () -> Unit = {
             if (rowLayout != null) {
-                val color = MaterialTheme.colorScheme.background
+                val color = animateThemeColor(MaterialTheme.colorScheme.background).value
                 SongTableHeader(
                     layout = rowLayout.table.value,
                     motion = rowLayout,
@@ -246,7 +248,7 @@ private fun SongGroupHeader(
             Modifier.widthIn(min = 64.dp)
                 .height(IntrinsicSize.Max)
                 .clip(shape)
-                .background(colors.surfaceContainerLow)
+                .themeBackground(colors.surfaceContainerLow)
                 .border(1.dp, colors.onSurface.copy(alpha = 0.1f), shape)
                 .clickable(onClick = onClick)
         ) {
@@ -264,7 +266,7 @@ private fun SongGroupHeader(
                     .padding(vertical = 12.dp)
                     .padding(start = 6.dp)
                     .width(2.dp)
-                    .background(colors.primary, RoundedCornerShape(50))
+                    .background(animateThemeColor(colors.primary).value, RoundedCornerShape(50))
             )
         }
     }

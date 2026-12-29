@@ -1,5 +1,6 @@
 package com.lalilu.lhome.extensions
 
+import com.lalilu.animateThemeColor
 import android.app.SearchManager
 import android.content.ComponentName
 import android.content.Context
@@ -72,7 +73,7 @@ class MusicTagContent : SlotContent {
                 }
             },
             colors = ButtonDefaults.elevatedButtonColors(),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(0.08f)),
+            border = BorderStroke(1.dp, animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(0.08f)),
             shape = RoundedCornerShape(4.dp),
         ) {
             Text(text = "音乐标签编辑")

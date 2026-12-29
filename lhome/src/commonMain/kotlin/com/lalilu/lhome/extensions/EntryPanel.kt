@@ -1,5 +1,6 @@
 package com.lalilu.lhome.extensions
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -93,14 +94,14 @@ private fun EntryItem(
     )
 
     val borderColor = if (isPressed)
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+        animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(alpha = 0.4f)
     else
         MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)
 
     val containerColor = if (isPressed)
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
+        animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(alpha = 0.06f)
     else
-        MaterialTheme.colorScheme.surfaceContainerLow
+        animateThemeColor(MaterialTheme.colorScheme.surfaceContainerLow).value
 
     Box(
         modifier = Modifier

@@ -1,8 +1,5 @@
 package com.lalilu.lplayer.screen
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontFamily
+import com.lalilu.animateThemeColor
 import com.lalilu.LMusicTheme
 import com.lalilu.LocalSeedColor
 import kotlin.test.Test
@@ -30,6 +28,29 @@ import kotlin.test.assertNotEquals
 
 @OptIn(ExperimentalTestApi::class)
 class PlayerBackgroundColorRecompositionTest {
+    @Test
+    fun grayArtworkKeepsBothThemesNeutral() = runComposeUiTest {
+        val dark = mutableStateOf(false)
+        lateinit var seed: MutableState<Color>
+        var primary = Color.Unspecified
+        setContent {
+            LMusicTheme(isDarkTheme = dark.value, globalFontFamily = FontFamily.Default) {
+                seed = LocalSeedColor.current
+                val color = MaterialTheme.colorScheme.primaryContainer
+                SideEffect { primary = color }
+            }
+        }
+        runOnIdle { seed.value = Color.Gray }
+        val light = runOnIdle { primary }
+        runOnIdle { dark.value = true }
+        val night = runOnIdle { primary }
+        assertNotEquals(light, night)
+        for (color in listOf(light, night)) {
+            assertEquals(color.red, color.green)
+            assertEquals(color.green, color.blue)
+        }
+    }
+
     @Test
     fun appThemeSeedChangeCommitsOnceWhileThePlayerBackgroundKeepsAnimating() = runComposeUiTest {
         lateinit var seed: MutableState<Color>
@@ -98,13 +119,7 @@ private class CommitCounter {
 
 @Composable
 private fun BackgroundHost(counter: CommitCounter) {
-    // 与 PlayerScreen 当前实现保持一致：背景色在页面组合作用域内做局部弹簧过渡，
-    // 动画 State 只在绘制期读取，因此逐帧动画不会让宿主重组。
-    val background = animateColorAsState(
-        targetValue = MaterialTheme.colorScheme.primaryContainer,
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "PlayerBackgroundColor",
-    )
+    val background = animateThemeColor(MaterialTheme.colorScheme.primaryContainer)
     SideEffect { counter.count++ }
     Box(Modifier.testTag("background").size(40.dp).drawBehind { drawRect(background.value) })
 }

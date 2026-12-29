@@ -1,5 +1,6 @@
 package com.lalilu.lhome.component
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -100,7 +101,7 @@ fun RecommendGroupCard(
                         text = title.firstOrNull()?.toString() ?: title,
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = animateThemeColor(MaterialTheme.colorScheme.primary).value
                     )
                 }
 

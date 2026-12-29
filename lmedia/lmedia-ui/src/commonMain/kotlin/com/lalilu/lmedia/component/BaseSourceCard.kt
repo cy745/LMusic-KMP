@@ -1,5 +1,6 @@
 package com.lalilu.lmedia.component
 
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +24,7 @@ fun BaseSourceCard(
     actionContent: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
-    val accentColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+    val accentColor = animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(alpha = 0.55f)
 
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Column(

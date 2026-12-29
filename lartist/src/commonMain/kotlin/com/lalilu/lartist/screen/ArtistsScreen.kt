@@ -12,6 +12,7 @@ import com.lalilu.lartist.lartist.generated.resources.artist_screen_title
 import com.lalilu.lartist.viewmodel.ArtistsAction
 import com.lalilu.lartist.viewmodel.ArtistsVM
 import com.lalilu.lmedia.dialog.SortPanelDialog
+import com.lalilu.navigation.smartbar.SmartBarColors
 import com.lalilu.navigation.*
 import com.lalilu.navigation.smartbar.CancellableInputerBarPanel
 import org.jetbrains.compose.resources.stringResource
@@ -49,7 +50,7 @@ data class ArtistsScreen(
             val sortAction = ScreenAction.Static(
                 title = { "排序" },
                 icon = { RemixIcon.Editor.sortDesc },
-                color = { Color(0xFF1793FF) },
+                color = { SmartBarColors.Sort },
                 onAction = { vm.intent(ArtistsAction.ToggleSortPanel) }
             )
             val searchAction = ScreenAction.Static(
@@ -59,7 +60,7 @@ data class ArtistsScreen(
                     if (keyword.isNotBlank()) "搜索中： $keyword" else null
                 },
                 icon = { RemixIcon.System.search2Line },
-                color = { Color(0xFF8BC34A) },
+                color = { SmartBarColors.Search },
                 dotColor = {
                     if (state.searchKeyWord.isNotBlank()) Color.Red else null
                 },

@@ -1,8 +1,6 @@
 package com.lalilu.lplayer.screen
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import com.lalilu.animateThemeColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -53,11 +51,7 @@ class PlayerScreen : Screen, ScreenMetadataFactory, ScreenInfoFactory {
             isPlaying = isPlaying.value,
             item = currentItem.value,
         )
-        val backgroundColor = animateColorAsState(
-            targetValue = MaterialTheme.colorScheme.primaryContainer,
-            animationSpec = spring(stiffness = Spring.StiffnessLow),
-            label = "PlayerBackgroundColor",
-        )
+        val backgroundColor = animateThemeColor(MaterialTheme.colorScheme.primaryContainer)
 
         PlayerScreenContent(
             currentItem = currentItem,

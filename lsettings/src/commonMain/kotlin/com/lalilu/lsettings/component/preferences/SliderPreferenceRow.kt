@@ -16,6 +16,7 @@
 
 package com.lalilu.lsettings.component.preferences
 
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -83,7 +84,7 @@ fun SliderPreferenceRow(
         Text(
             text = pref.valueLabel(localValue),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary
+            color = animateThemeColor(MaterialTheme.colorScheme.primary).value
         )
         Slider(
             modifier = Modifier.padding(top = 2.dp)
