@@ -21,6 +21,25 @@ private const val ERROR = 7
 private val scheme = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
 private val library by lazy { checkNotNull(lm_vlc_open()) { "Cannot load libVLC 3" } }
 
+// The cache proxy URL has no extension. Keep the original format hint for these streams.
+internal fun isOggSource(source: MediaData, extra: Map<String, String>?): Boolean {
+    fun String?.isOggPath(): Boolean {
+        val path = this?.substringBefore('?')?.substringBefore('#') ?: return false
+        return path.endsWith(".ogg", true) || path.endsWith(".oga", true)
+    }
+    return when (source) {
+        is MediaData.Bytes -> source.bytes.run {
+            size >= 4 && this[0] == 0x4f.toByte() && this[1] == 0x67.toByte() &&
+                this[2] == 0x67.toByte() && this[3] == 0x53.toByte()
+        }
+        is MediaData.Url -> source.url.isOggPath() || extra?.get("path").isOggPath() ||
+            extra?.get("suffix")?.trim()?.removePrefix(".")?.lowercase() in setOf("ogg", "oga")
+    }
+}
+
+internal fun oggSeekFraction(targetMs: Long, durationMs: Long): Float? =
+    if (durationMs > 0) (targetMs.coerceIn(0, durationMs).toDouble() / durationMs).toFloat() else null
+
 // A stream may reject a seek or land on a distant keyframe. Keep playing at the actual position.
 internal suspend fun seekVlc(seekable: Boolean, seek: () -> Unit, settled: () -> Boolean) {
     if (!seekable) return
@@ -42,6 +61,7 @@ internal class DesktopVlcEngine(
     private var callback: VlcCallbackSource? = null
     private var watch: Job? = null
     private var data: MediaData? = null
+    private var seekByPosition = false
     private var volume = 1f
 
     override fun canHandle(mediaData: MediaData, audio: LAudio) = true
@@ -54,6 +74,8 @@ internal class DesktopVlcEngine(
             val vlc = checkNotNull(lm_vlc_instance(library)) { "VLC audio plugins could not be initialized" }
             instance = vlc
             data = mediaData
+            seekByPosition = kotlin.native.Platform.osFamily == kotlin.native.OsFamily.WINDOWS &&
+                isOggSource(mediaData, audio.extra)
             val source = when (mediaData) {
                 is MediaData.Bytes -> VlcCallbackSource(mediaData.bytes)
                 is MediaData.Url -> content?.takeIf { it.descriptor(mediaData.url) != null }
@@ -124,9 +146,15 @@ internal class DesktopVlcEngine(
     override suspend fun seekTo(positionMs: Long) {
         val native = player ?: return
         val target = positionMs.coerceAtLeast(0)
+        val api = library.pointed
         seekVlc(
-            seekable = library.pointed.media_player_is_seekable_fn!!(native) != 0,
-            seek = { library.pointed.media_player_set_time_fn!!(native, target) },
+            seekable = api.media_player_is_seekable_fn!!(native) != 0,
+            seek = {
+                // VLC 3 can use Vorbis nominal bitrate for time seeks and overshoot even past EOF.
+                val fraction = if (seekByPosition) oggSeekFraction(target, api.media_player_get_length_fn!!(native)) else null
+                if (fraction != null) api.media_player_set_position_fn!!(native, fraction)
+                else api.media_player_set_time_fn!!(native, target)
+            },
             settled = { player != native || abs(currentPosition() - target) <= 500 },
         )
     }

@@ -44,6 +44,8 @@
 
 遇到下载问题，可从 [GitHub Releases](https://github.com/cy745/LMusic-KMP/releases) 获取对应文件。安装前请核对来源和 [签名说明](CODE_SIGNING.md)。
 
+在 Windows 上，如果网络歌曲拖动进度后回到开头，或部分 Ogg Vorbis 歌曲跳错位置、直接切到下一首，请升级到 1.1.5 或更高版本。未缓存的部分仍需音源支持分段读取才能直接跳转。
+
 ## 从源码运行
 
 以 Android 为例，准备 JDK 21、Android SDK 和一台已连接的设备或模拟器。
