@@ -25,11 +25,23 @@ python -B -X utf8 tools/windows-native-setup/test_windows_build.py
 | 文件 | 用途 |
 | --- | --- |
 | LMusic-1.0.0-Windows-x64-Setup.exe | 面向用户的完整安装程序 |
-| LMusic-1.0.0-Windows-x64.zip | 应用内升级包，原样上传，禁止重新压缩 |
+| LMusic-1.0.0-Windows-x64.zip | 完整便携版，安装版升级也使用同一份文件，禁止重新压缩 |
 | lmusic-windows-x64.json | 版本、构建号、发布日期、三类日志、ZIP 长度和 SHA-256 |
 | notes.md | Windows 本地说明，统一发布时重新汇总所有平台的日志 |
 
-按[统一发布规范](../release/README.md)执行。CI 用本地 Windows JSON 检查升级包，再把 EXE 和 ZIP 写入全平台清单。公开发布只使用统一标签 `v<版本>`。
+按[统一发布规范](../release/README.md)执行。CI 用本地 Windows JSON 检查便携包，再把 EXE 和 ZIP 写入全平台清单。公开发布只使用统一标签 `v<版本>`。
+
+CI 还会完整解压 ZIP，在包含中文和空格的临时目录中无参数启动播放器，检查本地曲库创建和进程存活。可用以下命令在 Windows 复测。
+
+```powershell
+./tools/windows-native-setup/test_portable.ps1 -ZipPath ./build/release/1.0.0/LMusic-1.0.0-Windows-x64.zip
+```
+
+### 使用便携版
+
+选择明确标记为便携版的 ZIP，将所有文件解压到可写目录后双击 `Player.exe`。程序在旁边的 `data` 目录保存设置、曲库数据库和缓存。音乐文件仍在原位置，换盘符后可能需要重新指定媒体目录。升级前退出程序，将新版解压到新目录，再把原来的 `data` 整个复制过去。便携版不执行安装版的自动更新流程。
+
+SetupKit 生成的 `update.zip` 包含完整程序和运行库。发布时只分发这一份完整 ZIP，保留 `nd-manifest` 校验清单，不嵌套或另发增量包。直接运行和安装版启动器传入会话参数时分别走便携和安装模式。旧版 1.1.4 等未标记为便携版的 ZIP 只能供安装版更新使用。
 
 安装版通过 `latest.json` 获取 `windows-x64-update`。构建时可设置环境变量 `DOWNLOAD_ORIGIN` 为 Cloudflare 的 HTTPS 根域名，未配置时只使用 GitHub 正式版。仅识别旧清单的客户端需先手动下载安装包。升级 ZIP 上限为 512 MiB。SDK 校验长度与 SHA-256，用户确认后重启并验证。当前无独立发布签名，摘要仅用于核对下载内容。
 

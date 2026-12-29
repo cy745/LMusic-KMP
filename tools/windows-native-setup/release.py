@@ -20,6 +20,8 @@ def parse_changelog(text: str, target_version: str, platform: str = "windows") -
     release = metadata(parse(text), target_version, int(snapshot) if snapshot else None)
     # Keep the Windows client's existing schema and unlabelled string lists.
     data = {key: release[key] for key in ("version", "build", "date")}
+    if "summary" in release:
+        data["summary"] = release["summary"]
     data.update(size=0, sha256="")
     for field, items in release["changelog"].items():
         data[field] = [item["text"] for item in items if platform in item["platforms"]]
@@ -28,6 +30,8 @@ def parse_changelog(text: str, target_version: str, platform: str = "windows") -
 
 def render_notes(metadata: dict) -> str:
     lines = [f"# LMusic {metadata['version']} ({metadata['date']})", ""]
+    if metadata.get("summary"):
+        lines.extend([metadata["summary"], ""])
     for category, field in FIELDS.items():
         items = metadata[field]
         if not items:
@@ -57,12 +61,24 @@ def build_release(version: str, input_dir: Path, output_dir: Path, changelog: Pa
             raise ReleaseError(f"缺少输入文件: {required}")
 
     if not 0 < update.stat().st_size <= 512*1024*1024:
-        raise ReleaseError("更新包超过 512 MiB")
+        raise ReleaseError("便携包大小异常或超过 512 MiB")
     with zipfile.ZipFile(update) as bundle:
+        # SetupKit calls the full application image update.zip. The same bytes
+        # must work standalone and pass installed clients' manifest checks.
+        required = {"Player.exe", "data.kres", "icudtl.dat", "skiko-windows-x64.dll",
+                    "tag.dll", "tag_c.dll", "z.dll", "vlc/libvlc.dll", "vlc/libvlccore.dll",
+                    "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"}
+        missing = required - {entry.filename for entry in bundle.infolist() if entry.file_size}
+        if missing:
+            raise ReleaseError(f"便携包缺少运行文件: {sorted(missing)}")
+        for name in bundle.namelist():
+            path = name.replace("\\", "/").lower()
+            if path.startswith("data/") or path.endswith((".zip", "-setup.exe", "-setup-x64.exe")):
+                raise ReleaseError(f"便携包不应包含 {name}")
         with bundle.open("nd-manifest") as manifest:
             expected = f"com.lalilu.lmusic|{metadata['build']}|{version}\n"
             if manifest.readline(256) != expected.encode("ascii"):
-                raise ReleaseError("更新包与应用、版本号或构建号不匹配")
+                raise ReleaseError("便携包与应用、版本号或构建号不匹配")
     output_dir.mkdir(parents=True, exist_ok=True)
     exe_target = output_dir / f"LMusic-{version}-Windows-x64-Setup.exe"
     zip_target = output_dir / f"LMusic-{version}-Windows-x64.zip"
@@ -72,6 +88,7 @@ def build_release(version: str, input_dir: Path, output_dir: Path, changelog: Pa
                 raise ReleaseError(f"输出路径是目录: {target}")
             shutil.copyfile(source, target)
 
+    metadata["portable"] = True
     metadata["size"] = zip_target.stat().st_size
     metadata["sha256"] = _sha256(zip_target)
     (output_dir / "lmusic-windows-x64.json").write_text(

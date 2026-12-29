@@ -9,12 +9,13 @@
 | 平台 | 正式版 | Snapshot |
 | --- | --- | --- |
 | Windows | `LMusic-1.0.0-Windows-x64-Setup.exe` | `LMusic-snapshot-da7a030-Windows-x64-Setup.exe` |
+| Windows 便携版 | `LMusic-1.0.0-Windows-x64.zip` | `LMusic-snapshot-da7a030-Windows-x64-Portable.zip` |
 | macOS | `LMusic-1.0.0-macOS-arm64.dmg` | `LMusic-snapshot-da7a030-macOS-arm64.dmg` |
 | Android | `LMusic-1.0.0-Android.apk` | `LMusic-snapshot-da7a030-Android.apk` |
 | Linux | `LMusic-1.0.0-Linux-x64.deb` | `LMusic-snapshot-da7a030-Linux-x64.deb` |
 | iOS | 暂不发布 | `LMusic-snapshot-da7a030-iOS.ipa` |
 
-Beta 示例为 `LMusic-1.1.0-beta.1-Android.apk`。Windows 应用内升级仍用 `LMusic-1.0.0-Windows-x64.zip`。CI 上传前整理文件名，保留已签名包的内容和签名。Snapshot 标签会滚动更新，分享时使用 [Snapshot 发布页](https://github.com/cy745/LMusic-KMP/releases/tag/snapshot)。
+Beta 示例为 `LMusic-1.1.0-beta.1-Android.apk`。Windows 安装版升级与便携版共用唯一的完整 ZIP，保留正式版文件名和 `windows-x64-update` 键以兼容旧客户端。下载页仅将带 `portable: true` 标记的正式版 ZIP 展示为便携版。CI 上传前整理文件名，保留已签名包的内容和签名。Snapshot 标签会滚动更新，分享时使用 [Snapshot 发布页](https://github.com/cy745/LMusic-KMP/releases/tag/snapshot)。
 
 ## 日常开发
 
@@ -77,7 +78,7 @@ Windows 签名尚未启用。下载页的 [Code signing policy](../../CODE_SIGNI
 
 macOS CI 先用小程序验证 Developer ID 和 Apple 时间戳服务，再签名 TagLib 和 VLC。全部通过后才链接主程序。单次签名限时 20 秒，仅当时间戳服务明确报告不可用时，按 3、10、30 秒间隔重试当前文件。超时、其他错误或重试耗尽均终止该平台构建。应用和 DMG 同样要求时间戳，DMG 公证和验证限时 15 分钟。
 
-日常改动合入 `dev`。推送代码后自动构建 Snapshot，手动运行默认只生成 `snapshot-preview`，不发布、不通知、不上传 TestFlight。单独指定 TestFlight 重试任务时仅重试分发。Snapshot 沿用最新归档版本名，下载文件用提交号区分。内部构建号从最新归档提交起，按提交日期和父提交中的最大编号顺增，跨日从 01 开始，同一提交重跑不变。请勿改写 `dev` 历史。Windows、Android、macOS 和 Linux 共用该编号，Linux 包版本附加 `+构建号`。用户可下载后覆盖安装，随后升级到下一正式版。只公开安装包，更新 ZIP 和清单仅用于校验，不进入正式更新渠道。
+日常改动合入 `dev`。推送代码后自动构建 Snapshot，手动运行默认只生成 `snapshot-preview`，不发布、不通知、不上传 TestFlight。单独指定 TestFlight 重试任务时仅重试分发。Snapshot 沿用最新归档版本名，下载文件用提交号区分。内部构建号从最新归档提交起，按提交日期和父提交中的最大编号顺增，跨日从 01 开始，同一提交重跑不变。请勿改写 `dev` 历史。Windows、Android、macOS 和 Linux 共用该编号，Linux 包版本附加 `+构建号`。用户可下载后覆盖安装，随后升级到下一正式版。公开安装包和 Windows 便携 ZIP，清单仅用于校验，不进入正式更新渠道。
 
 下载页在请求时读取 GitHub Releases，发布 Snapshot 后等待页面缓存刷新即可。仅当 `dev` 上的 `release-page/`、`CODE_SIGNING.md` 或部署工作流本身有变更时自动部署到 Vercel。需要单独重部署时手动运行 [Deploy Snapshot Page](../../.github/workflows/deploy-snapshot-page.yml)。
 
@@ -90,7 +91,7 @@ Windows 构建从 Maven Central 获取版本目录中指定的 SetupKit 插件�
 
 | 平台 | 发布产物和版本 |
 | --- | --- |
-| Windows x64 | [原生安装 EXE 和升级 ZIP](../windows-native-setup/README.md)，检查 ZIP 内版本、构建号和包摘要 |
+| Windows x64 | [原生安装 EXE 和便携 ZIP](../windows-native-setup/README.md)，检查 ZIP 内版本、构建号和包摘要 |
 | Android | 正式签名 APK，版本名使用完整版本，版本代码使用构建号 |
 | macOS arm64 | 签名并公证的 DMG，应用版本使用三段数字，构建号区分 beta |
 | Linux x64 | DEB，预发布包版本使用 `~beta.N` |

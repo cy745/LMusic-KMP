@@ -111,15 +111,27 @@ test("missing release and unavailable service have separate states", async () =>
     }
   }
 });
+test("Windows ZIP is offered only when explicitly marked portable", () => {
+  const data = structuredClone(stable);
+  const asset = data.assets["windows-x64-update"];
+  assert.ok(!stableRelease(data).items.some((item) => item.name === asset.name));
+  asset.portable = true;
+  const items = stableRelease(data).items.filter((item) => item.name.endsWith(".zip"));
+  assert.equal(items.length, 1);
+  assert.match(items[0].format, /便携/);
+  assert.equal(items[0].url, "https://lmusic.lalilu.cn/releases/1.2.3/" + asset.name);
+});
 test("Snapshot links keep the exact CI filenames for all five platforms", () => {
   const names = [
     "Windows-x64-Setup.exe",
+    "Windows-x64-Portable.zip",
     "macOS-arm64.dmg",
     "Android.apk",
     "Linux-x64.deb",
     "iOS.ipa",
   ].map((suffix) => `LMusic-snapshot-${sha.slice(0, 7)}-${suffix}`);
   const assets = names.map((name) => ({ name, size: 123 }));
+  assets.push({ name: "update.zip", size: 456 });
   const { items } = snapshotRelease({ ...snapshot, assets: assets.reverse() });
   assert.deepEqual(items.map((item) => item.name), names);
   assert.deepEqual(

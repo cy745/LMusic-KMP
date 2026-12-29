@@ -276,7 +276,7 @@ kotlin {
             desktop.dependsOn(roomMain)
             desktop.kotlin.srcDir("src/updateMain/kotlin")
             desktop.dependencies {
-                if (desktop.name == "linuxX64Main") implementation("org.jetbrains.kotlinx:atomicfu:0.28.0")
+                implementation("org.jetbrains.kotlinx:atomicfu:0.28.0")
                 implementation(if (desktop.name == "linuxX64Main") libs.ktor.client.curl else libs.ktor.client.darwin)
                 implementation(libs.sqlite.bundled)
                 implementation(libs.kotlinx.serialization)
@@ -284,6 +284,7 @@ kotlin {
             }
         }
         findByName("mingwX64Main")?.dependencies {
+            implementation("org.jetbrains.kotlinx:atomicfu:0.28.0")
             implementation(libs.setupkit.runtime)
             implementation(libs.kotlinx.serialization)
             implementation("androidx.sqlite:sqlite-framework:2.7.0-alpha02")

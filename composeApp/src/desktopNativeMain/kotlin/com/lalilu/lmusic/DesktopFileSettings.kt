@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
 import okio.FileSystem
 import okio.Path
 
-internal class LinuxSettings(private val file: Path) : Settings {
+internal class DesktopFileSettings(private val file: Path) : Settings {
     private val fs = FileSystem.SYSTEM
     private val lock = SynchronizedObject()
     private val values = if (fs.exists(file)) {

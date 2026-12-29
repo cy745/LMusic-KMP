@@ -5,7 +5,7 @@ package com.lalilu.lmusic.impl
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import androidx.sqlite.driver.NativeSQLiteDriver
-import com.lalilu.lmusic.windowsAppData
+import com.lalilu.lmusic.windowsDataDirectory
 import com.lalilu.lmusic.WindowsSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -13,7 +13,7 @@ import platform.windows.*
 
 @PublishedApi
 internal fun windowsDatabasePath(name: String): String {
-    val directory = windowsAppData().trimEnd('\\', '/') + "\\LMusic\\db\\native"
+    val directory = (windowsDataDirectory() / "db" / "native").toString()
     val result = SHCreateDirectoryExW(null, directory, null)
     check(result == ERROR_SUCCESS || result == ERROR_ALREADY_EXISTS) {
         "Cannot create Room database directory '$directory' ($result)"

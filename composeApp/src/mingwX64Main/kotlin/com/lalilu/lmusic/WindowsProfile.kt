@@ -49,4 +49,13 @@ internal fun windowsAppData(local: Boolean = false): String = memScoped {
     }
 }
 
-internal fun desktopCacheDirectory(): Path = windowsAppData(local = true).toPath() / "LMusic" / "desktop-cache"
+internal fun executableDirectory(): Path = memScoped {
+    val path = allocArray<kotlinx.cinterop.UShortVar>(32768)
+    check(GetModuleFileNameW(null, path, 32768u) in 1u..32767u)
+    checkNotNull(path.toKString().toPath().parent)
+}
+
+internal fun windowsDataDirectory(local: Boolean = false): Path =
+    WindowsSession.portableData ?: (windowsAppData(local).toPath() / "LMusic")
+
+internal fun desktopCacheDirectory(): Path = windowsDataDirectory(local = true) / "desktop-cache"

@@ -55,8 +55,8 @@ def notes(info):
                 lines.append(f"- [{scope}] {item['text']}")
     lines.extend(["", "### 下载", ""])
     for key, asset in info["assets"].items():
-        if key != "windows-x64-update":
-            lines.append(f"- {asset['name']} · [Cloudflare]({asset['cloudflare']}) · [GitHub]({asset['github']})")
+        label = "Windows 便携版（全部解压后运行 `Player.exe`） · " if asset.get("portable") else ""
+        lines.append(f"- {label}{asset['name']} · [Cloudflare]({asset['cloudflare']}) · [GitHub]({asset['github']})")
     lines.extend(["", f"[Code signing policy](https://github.com/{REPO}/blob/v{info['version']}/CODE_SIGNING.md)"])
     return "\n".join(lines) + "\n"
 
@@ -79,15 +79,17 @@ def assemble(info, source, output, origin):
                            cloudflare=f"{origin}/releases/{version}/{name}",
                            github=f"https://github.com/{REPO}/releases/download/v{version}/{name}")
 
+    # Keep the old key and filename for already-installed Windows clients.
     update = assets["windows-x64-update"]
     win = json.loads((source / "windows/lmusic-windows-x64.json").read_bytes())
-    if (update["size"] > 512 * 1024 * 1024
+    if (win.get("portable") is not True or update["size"] > 512 * 1024 * 1024
             or any(win[k] != info[k] for k in ("version", "build", "date"))
             or any(win[k] != update[k] for k in ("size", "sha256"))):
-        raise ReleaseError("Windows 更新包与构建清单不一致")
+        raise ReleaseError("Windows 便携包与构建清单不一致")
     with zipfile.ZipFile(output / update["name"]) as archive, archive.open("nd-manifest") as manifest:
         if manifest.readline(256) != f"com.lalilu.lmusic|{info['build']}|{version}\n".encode():
-            raise ReleaseError("Windows 更新包与归档版本不一致")
+            raise ReleaseError("Windows 便携包与归档版本不一致")
+    update["portable"] = True
 
     result = dict(info, assets=assets)
     data = (dump_json(result) + "\n").encode()

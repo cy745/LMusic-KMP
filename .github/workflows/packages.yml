@@ -81,7 +81,7 @@ jobs:
           ref: v1.13.0-2
           path: .compose-port
           persist-credentials: false
-      - name: Windows native tests, native EXE and update ZIP
+      - name: Windows native tests, setup EXE and portable ZIP
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
@@ -96,7 +96,10 @@ jobs:
               '--tests', 'com.lalilu.lmusic.DesktopTrayTest',
               '--tests', 'com.lalilu.lmusic.TrayArtworkTest'
             )
-          Copy-Item "build/release/$env:VERSION/*" -Destination outgoing -Include '*.exe','*.zip','*.json'
+          $dist = "build/release/$env:VERSION"
+          $base = "$dist/LMusic-$env:VERSION-Windows-x64"
+          & ./tools/windows-native-setup/test_portable.ps1 -ZipPath "$base.zip"
+          Copy-Item -LiteralPath "$base-Setup.exe", "$base.zip", "$dist/lmusic-windows-x64.json" -Destination outgoing -ErrorAction Stop
 
       - name: Android signed APK
         if: matrix.platform == 'android'

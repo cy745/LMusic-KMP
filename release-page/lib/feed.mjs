@@ -2,6 +2,7 @@ const repo = "https://github.com/cy745/LMusic-KMP";
 const cdn = "https://lmusic.lalilu.cn";
 const packagesByPlatform = [
   ["windows-x64", "Windows", "Windows-x64-Setup.exe", "x64 · EXE"],
+  ["windows-x64-update", "Windows", "Windows-x64.zip", "x64 · 便携 ZIP"],
   ["macos-arm64", "macOS", "macOS-arm64.dmg", "Apple 芯片 · DMG"],
   ["android", "Android", "Android.apk", "Android 7+ · APK"],
   ["linux-x64", "Linux", "Linux-x64.deb", "x64 · DEB"],
@@ -33,6 +34,7 @@ export function stableRelease(data, mirror = true) {
   const items = packagesByPlatform.flatMap(([key, os, suffix, format]) => {
     const asset = assets[key];
     if (!asset) return [];
+    if (key === "windows-x64-update" && asset.portable !== true) return [];
     const name = "LMusic-" + version + "-" + suffix;
     if (asset.name !== name) throw new Error("Unexpected release file");
     const url = mirror
@@ -81,6 +83,7 @@ export function stableRelease(data, mirror = true) {
 const snapshots = {
   msi: ["Windows", "x64 · MSI"],
   exe: ["Windows", "x64 · EXE"],
+  zip: ["Windows", "x64 · 便携 ZIP"],
   dmg: ["macOS", "DMG"],
   apk: ["Android", "APK"],
   deb: ["Linux", "x64 · DEB"],
@@ -96,6 +99,7 @@ export function snapshotRelease(data) {
         (state && state !== "uploaded") ||
         typeof name !== "string" ||
         !/^[\w.-]+$/.test(name) ||
+        (ext === "zip" && !/^LMusic-snapshot-[0-9a-f]{7}-Windows-x64-Portable\.zip$/.test(name)) ||
         !name.toLowerCase().endsWith("." + ext)
       )
         continue;
