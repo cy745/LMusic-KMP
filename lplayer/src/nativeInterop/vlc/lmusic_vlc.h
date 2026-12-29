@@ -38,6 +38,7 @@ typedef void (*lm_close_cb)(void *);
     X(int64_t, media_player_get_time, (void *)) \
     X(int64_t, media_player_get_length, (void *)) \
     X(void, media_player_set_time, (void *, int64_t)) \
+    X(void, media_player_set_position, (void *, float)) \
     X(int, audio_get_track, (void *)) \
     X(int, audio_set_volume, (void *, int))
 
