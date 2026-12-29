@@ -16,6 +16,8 @@
 
 package com.lalilu.lmusic.settings
 
+import com.lalilu.themeBackground
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -142,7 +144,7 @@ private fun DisplayCornerSettingsContent() {
     ScrollbarLazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .themeBackground(),
         contentPadding = PaddingValues(bottom = smartBarHeight() + 24.dp),
     ) {
         item(key = "corner_preview") {
@@ -207,7 +209,7 @@ private fun DisplayCornerPreview(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(shape)
-                .background(MaterialTheme.colorScheme.background)
+                .themeBackground()
                 .border(width = 2.dp, color = borderColor, shape = shape)
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -283,7 +285,7 @@ private fun CornerRadiusControl(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = animateThemeColor(MaterialTheme.colorScheme.surfaceContainer).value,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
@@ -313,7 +315,7 @@ private fun CornerRadiusControl(
                     text = value.dpLabel(),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = animateThemeColor(MaterialTheme.colorScheme.primary).value,
                 )
             }
 

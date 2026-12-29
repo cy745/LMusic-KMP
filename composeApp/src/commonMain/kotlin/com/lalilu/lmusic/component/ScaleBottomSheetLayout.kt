@@ -2,7 +2,6 @@ package com.lalilu.lmusic.component
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -90,7 +89,6 @@ fun ScaleBottomSheetLayout(
             modifier = modifier.fillMaxSize(),
             sheetState = bottomSheetState,
             sheetShape = RectangleShape,
-            sheetContentColor = MaterialTheme.colorScheme.background,
             scrimColor = Color.Black.copy(0.3f),
             sheetContent = {
                 Box(modifier = Modifier) {

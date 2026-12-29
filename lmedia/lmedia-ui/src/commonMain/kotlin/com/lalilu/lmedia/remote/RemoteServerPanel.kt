@@ -1,5 +1,6 @@
 package com.lalilu.lmedia.remote
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -141,7 +142,7 @@ private fun SharedSourceOption(
     onClick: () -> Unit,
 ) {
     val indicatorColor = if (selected) {
-        MaterialTheme.colorScheme.primary
+        animateThemeColor(MaterialTheme.colorScheme.primary).value
     } else {
         MaterialTheme.colorScheme.outline
     }

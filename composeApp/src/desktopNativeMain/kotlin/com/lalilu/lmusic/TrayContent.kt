@@ -28,7 +28,7 @@ import com.lalilu.lmedia.domain.source.PlatformMediaSource
 import com.lalilu.lplayer.LPlayer
 import com.lalilu.lplayer.action.PlayerAction
 import com.lalilu.lplayer.components.loadCoverWithRetry
-import com.lalilu.lplayer.components.themeColorOrNullLocal
+import com.lalilu.lplayer.components.coverPalette
 import com.lalilu.lplayer.core.systemArtworkRequests
 import com.lalilu.lplayer.extensions.PlayMode
 import com.lalilu.lplayer.playback.PlaybackMode
@@ -84,8 +84,8 @@ internal suspend fun DesktopTray.collectArtwork(
                         skia.encodeToData()?.let { data -> try { data.bytes } finally { data.close() } }
                     } finally { skia.close() }
                 } else null
-                TrayArtwork(request.audio.playbackId, bitmap,
-                    trayPalette(bitmap.themeColorOrNullLocal() ?: DefaultSeed), png)
+                val seed = runCatching { bitmap.coverPalette().feature }.getOrDefault(DefaultSeed)
+                TrayArtwork(request.audio.playbackId, bitmap, trayPalette(seed), png)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -117,7 +117,7 @@ internal fun TrayContent(tray: DesktopTray) {
     val id = song?.playbackId
     val art = tray.artwork?.takeIf { it.id == id }
     val colors = art?.palette ?: trayPalette(DefaultSeed)
-    val shape = RoundedCornerShape(17.dp)
+    val shape = RoundedCornerShape(TRAY_CORNER_RADIUS.dp)
     var submenu by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().clip(shape).background(colors.background)

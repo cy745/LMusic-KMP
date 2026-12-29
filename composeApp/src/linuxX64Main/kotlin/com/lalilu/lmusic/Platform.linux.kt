@@ -19,7 +19,7 @@ internal inline fun <T> withWindowDispatcher(create: () -> T): T = create()
 internal fun ComposeWindowScope.DesktopWindowFrame(app: ApplicationScope, content: @Composable () -> Unit) = content()
 
 actual fun getPlatform(): Platform = object : Platform { override val name = "Linux" }
-internal actual fun persistentAppSettings(): Settings = LinuxSettings(desktopDataDirectory() / "settings.json")
+internal actual fun persistentAppSettings(): Settings = DesktopFileSettings(desktopDataDirectory() / "settings.json")
 
 private fun xdg(key: String, fallback: String) =
     (getenv(key)?.toKString()?.takeIf { it.startsWith('/') }?.toPath()

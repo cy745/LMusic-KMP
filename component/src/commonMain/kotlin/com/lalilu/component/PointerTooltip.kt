@@ -1,5 +1,6 @@
 package com.lalilu.component
 
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -57,7 +58,7 @@ fun PointerTooltip(
         }
         Popup(popupPositionProvider = position) {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                color = animateThemeColor(MaterialTheme.colorScheme.surfaceContainerHighest).value,
                 shape = RoundedCornerShape(7.dp), shadowElevation = 4.dp,
                 modifier = modifier.widthIn(max = 256.dp),
             ) { TooltipDescription(title, subtitle, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) }

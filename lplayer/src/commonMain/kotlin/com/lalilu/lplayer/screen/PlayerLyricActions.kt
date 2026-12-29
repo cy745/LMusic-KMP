@@ -1,5 +1,6 @@
 package com.lalilu.lplayer.screen
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -121,7 +122,7 @@ private fun showLyricQuickSettings() {
                         MaterialTheme.colorScheme.onBackground.copy(alpha = 0.1f),
                     ),
                     shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.background,
+                    color = animateThemeColor(MaterialTheme.colorScheme.background).value,
                 ) {
                     SettingsScreenContent(
                         groups = listOf(

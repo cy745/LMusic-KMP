@@ -322,6 +322,12 @@ h3 {
 .logs {
   color: var(--sub);
 }
+.logs > p {
+  margin-bottom: 24px;
+  color: var(--hi);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
 .logs h3 {
   color: var(--hi);
   display: flex;

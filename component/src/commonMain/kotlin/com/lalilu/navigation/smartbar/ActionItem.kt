@@ -33,7 +33,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -72,10 +71,13 @@ internal fun ActionItem(
         }
 
         is ScreenAction.Static -> {
+            val color = animateActionColor(
+                action.color().takeIf { it.isSpecified } ?: MaterialTheme.colorScheme.onPrimaryContainer
+            )
             if (action.longClick(actionContext)) {
                 LongClickActionItemContent(
                     modifier = modifier,
-                    color = action.color(),
+                    color = color,
                     title = action.title(),
                     subTitle = action.subTitle(),
                     icon = action.icon(),
@@ -85,7 +87,7 @@ internal fun ActionItem(
             } else {
                 ActionItemContent(
                     modifier = modifier,
-                    color = action.color(),
+                    color = color,
                     title = action.title(),
                     subTitle = action.subTitle(),
                     icon = action.icon(),
@@ -173,7 +175,6 @@ fun LongClickActionItemContent(
                         ) { show ->
                             if (show) {
                                 Text(
-                                    modifier = Modifier.alpha(0.6f),
                                     text = "长按以执行",
                                     fontSize = 10.sp,
                                     lineHeight = 10.sp,
@@ -185,14 +186,13 @@ fun LongClickActionItemContent(
                                     text = subTitle,
                                     fontSize = 10.sp,
                                     lineHeight = 10.sp,
-                                    color = color.copy(0.5f),
+                                    color = color,
                                 )
                             }
                         }
                     } else {
                         AnimatedVisibility(visible = tipsShow.longValue > 0) {
                             Text(
-                                modifier = Modifier.alpha(0.6f),
                                 text = subTitle ?: "长按以执行",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -287,7 +287,7 @@ fun ActionItemContent(
                             text = subTitle,
                             fontSize = 10.sp,
                             lineHeight = 10.sp,
-                            color = contentColor.copy(0.5f),
+                            color = contentColor,
                         )
                     }
                 }

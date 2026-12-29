@@ -1,5 +1,6 @@
 package com.lalilu.lplayer.screen
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -46,7 +47,7 @@ internal fun PlayerScreenContent(
 ) {
     val density = LocalDensity.current
     val navigationBar = WindowInsets.navigationBars
-    val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    val contentColor = animateThemeColor(MaterialTheme.colorScheme.onPrimaryContainer)
     var isManuallyScrollingLyrics by remember { mutableStateOf(false) }
     // 「歌词页展开时隐藏其他组件」与歌词设置页 / 播放页弹窗共用同一份设置
     val lyricSettings = remember { obtainLyricSettings() }
@@ -81,7 +82,7 @@ internal fun PlayerScreenContent(
                     modifier = Modifier.fillMaxWidth(),
                     title = { currentItem.value?.title ?: "LMusic" },
                     subtitle = { currentItem.value?.subtitle ?: "....." },
-                    contentColor = { contentColor },
+                    contentColor = { contentColor.value },
                     isPlaying = { isPlaying.value },
                     isUserTouchEnabled = {
                         currentAnchor == DragAnchor.Min || currentAnchor == DragAnchor.Max
@@ -149,7 +150,6 @@ internal fun PlayerScreenContent(
                             },
                         ),
                     timeline = timeline,
-                    animateColor = { backgroundColor.value },
                     onDispatchDragOffset = { deltaY -> bottomSheetState.anchoredDraggableState.dispatchRawDelta(deltaY) },
                     onDragStop = { result ->
                         if (result == 0) {

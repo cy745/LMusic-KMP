@@ -1,5 +1,7 @@
 package com.lalilu.lplayer.components
 
+import com.lalilu.animateThemeColor
+import com.lalilu.rememberPlaybackColors
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -34,7 +36,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -91,12 +92,12 @@ private class SeekbarGestureState {
 @Composable
 fun SeekbarLayout(
     modifier: Modifier = Modifier,
+    coverColor: Color = MaterialTheme.colorScheme.primary,
     positionMs: () -> Long = { 0L },
     durationMs: () -> Long = { 0L },
     progress: () -> Float = { 0f },
     bufferedProgress: () -> Float = { 0f },
     scrollThreadHold: Float = 200f,
-    animateColor: () -> Color = { Color.DarkGray },
     onSeekStart: (Long) -> Unit = {},
     onSeekDrag: (Long) -> Unit = {},
     onSeekCancel: () -> Unit = {},
@@ -112,10 +113,8 @@ fun SeekbarLayout(
             fontSize = 16.sp,
             lineHeight = 16.sp,
             fontWeight = FontWeight.Bold,
-            baselineShift = BaselineShift.None,
+            fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.End,
-            color = Color.White,
-            fontFamily = FontFamily.Monospace
         )
     }
 
@@ -375,6 +374,10 @@ fun SeekbarLayout(
                 }
                 .clip(RoundedCornerShape(16.dp))
         ) {
+            val colors = rememberPlaybackColors(coverColor)
+            val progressColor = animateThemeColor(colors.progress)
+            val ink = animateThemeColor(MaterialTheme.colorScheme.onSurface)
+            val labelStyle = textStyle.copy(color = animateThemeColor(colors.time).value)
             SeekbarBackground(visible = { isTouching && !isCanceled })
             SeekbarContentMask(clip = { isTouching && !isCanceled })
             // 层级即声明顺序：背景 < 遮罩 < 缓冲进度 < 总时长 < 播放滑块 < 当前时间。
@@ -382,7 +385,7 @@ fun SeekbarLayout(
             // 时长元素必须留在播放滑块之下，不要在这里加 zIndex。
             SeekbarBufferedProgress(
                 clip = { isTouching && !isCanceled },
-                thumbColor = animateColor,
+                thumbColor = { progressColor.value },
                 bufferedProgress = bufferedProgress,
                 switching = { isSwitching },
             )
@@ -390,12 +393,12 @@ fun SeekbarLayout(
                 modifier = Modifier
                     .align(Alignment.CenterEnd),
                 visible = { !isSwitching },
-                textStyle = textStyle,
+                textStyle = labelStyle,
                 durationMs = durationMs,
             )
             SeekbarThumb(
                 clip = { isTouching && !isCanceled },
-                thumbColor = animateColor,
+                thumbColor = { progressColor.value },
                 progress = progress,
                 switching = { isSwitching },
                 switchModeX = { switchModeX.floatValue }
@@ -405,10 +408,10 @@ fun SeekbarLayout(
                     .align(Alignment.CenterStart),
                 visible = { !isSwitching },
                 text = { currentTimeText.value },
-                textStyle = textStyle,
+                textStyle = labelStyle,
                 offsetProgress = progress
             )
-            SeekbarSwitcher(switching = { isSwitching })
+            SeekbarSwitcher(tint = ink.value, switching = { isSwitching })
         }
     }
 }
@@ -416,7 +419,7 @@ fun SeekbarLayout(
 @Composable
 private fun SeekbarBackground(
     modifier: Modifier = Modifier,
-    bgColor: Color = MaterialTheme.colorScheme.background,
+    bgColor: Color = animateThemeColor(MaterialTheme.colorScheme.background).value,
     visible: () -> Boolean = { false }
 ) {
     val bgAlpha = animateFloatAsState(
@@ -508,22 +511,17 @@ private fun SeekbarMaxDuration(
             Text(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 text = duration.durationToTime(),
-                style = textStyle.copy(
-                    shadow = Shadow(
-                        color = Color.Black.copy(alpha = 0.2f),
-                        blurRadius = 5f
-                    )
-                )
+                style = textStyle
             )
         } else {
-            SeekbarDurationPlaceholder()
+            SeekbarDurationPlaceholder(color = textStyle.color)
         }
     }
 }
 
 /** 未知总时长：一条呼吸的短条，代替 `00:00`。 */
 @Composable
-private fun SeekbarDurationPlaceholder(modifier: Modifier = Modifier) {
+private fun SeekbarDurationPlaceholder(color: Color, modifier: Modifier = Modifier) {
     val pulseAlpha by rememberInfiniteTransition(label = "SeekbarDurationPlaceholder")
         .animateFloat(
             initialValue = 1f,
@@ -542,7 +540,7 @@ private fun SeekbarDurationPlaceholder(modifier: Modifier = Modifier) {
             .graphicsLayer { alpha = pulseAlpha }
     ) {
         drawRoundRect(
-            color = Color.White,
+            color = color,
             cornerRadius = CornerRadius(4.dp.toPx()),
         )
     }
@@ -580,12 +578,7 @@ private fun SeekbarDuration(
                             .coerceAtLeast(0f)
                 },
             text = text(),
-            style = textStyle.copy(
-                shadow = Shadow(
-                    color = Color.Black.copy(0.2f),
-                    blurRadius = 5f
-                )
-            )
+            style = textStyle
         )
     }
 }
@@ -599,7 +592,7 @@ private fun SeekbarDuration(
 @Composable
 private fun SeekbarBufferedProgress(
     modifier: Modifier = Modifier,
-    thumbColor: () -> Color = { Color(0xFF007AD5) },
+    thumbColor: () -> Color,
     bufferedProgress: () -> Float = { 0f },
     clip: () -> Boolean = { false },
     switching: () -> Boolean = { false },
@@ -657,7 +650,7 @@ private fun SeekbarBufferedProgress(
 @Composable
 private fun SeekbarThumb(
     modifier: Modifier = Modifier,
-    thumbColor: () -> Color = { Color(0xFF007AD5) },
+    thumbColor: () -> Color,
     progress: () -> Float = { 1f },
     clip: () -> Boolean = { false },
     switching: () -> Boolean = { false },
@@ -685,6 +678,7 @@ private fun SeekbarThumb(
         val innerHeight = size.height - (paddingValue * 2f)
         val innerWidth = size.width - (paddingValue * 2f)
 
+        if (innerWidth <= 0f || innerHeight <= 0f) return@Canvas
         val thumbWidth = lerp(
             start = innerWidth * progress(),    // 根据进度计算的宽度
             stop = innerWidth / 3f,                 // 进度条均分宽度
@@ -725,6 +719,7 @@ private fun SeekbarThumb(
 
 @Composable
 private fun SeekbarSwitcher(
+    tint: Color,
     modifier: Modifier = Modifier,
     switching: () -> Boolean = { false },
 ) {
@@ -744,17 +739,17 @@ private fun SeekbarSwitcher(
             Icon(
                 imageVector = vectorResource(RemixIcon.Media.orderPlayFill),
                 contentDescription = null,
-                tint = Color.White
+                tint = tint
             )
             Icon(
                 imageVector = vectorResource(RemixIcon.Media.repeatOneFill),
                 contentDescription = null,
-                tint = Color.White
+                tint = tint
             )
             Icon(
                 imageVector = vectorResource(RemixIcon.Media.shuffleFill),
                 contentDescription = null,
-                tint = Color.White
+                tint = tint
             )
         }
     }

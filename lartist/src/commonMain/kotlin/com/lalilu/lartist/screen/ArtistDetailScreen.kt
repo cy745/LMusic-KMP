@@ -17,6 +17,7 @@ import com.lalilu.lmedia.domain.model.LArtist
 import kotlinx.coroutines.flow.map
 import com.lalilu.lplayer.LPlayer
 import com.lalilu.lplayer.action.PlayerAction
+import com.lalilu.navigation.smartbar.SmartBarColors
 import com.lalilu.navigation.*
 import com.lalilu.navigation.smartbar.CancellableInputerBarPanel
 import com.lalilu.navigation.smartbar.CancellableScreenBarPanel
@@ -53,13 +54,13 @@ data class ArtistDetailScreen(
             val sortAction = ScreenAction.Static(
                 title = { "排序" },
                 icon = { RemixIcon.Editor.sortDesc },
-                color = { Color(0xFF1793FF) },
+                color = { SmartBarColors.Sort },
                 onAction = { vm.intent(ArtistDetailAction.ToggleSortPanel) }
             )
             val selectAction = ScreenAction.Static(
                 title = { "选择" },
                 icon = { RemixIcon.Design.editBoxLine },
-                color = { Color(0xFF009673) },
+                color = { SmartBarColors.Select },
                 onAction = {
                     vm.selector.isSelecting.value = true
                     DialogWrapper.dismiss()
@@ -72,7 +73,7 @@ data class ArtistDetailScreen(
                     if (keyword.isNotBlank()) "搜索中： $keyword" else null
                 },
                 icon = { RemixIcon.System.menuSearchLine },
-                color = { Color(0xFF8BC34A) },
+                color = { SmartBarColors.Search },
                 dotColor = {
                     if (state.searchKeyWord.isNotBlank()) Color.Red else null
                 },
@@ -84,7 +85,7 @@ data class ArtistDetailScreen(
             val locateAction = ScreenAction.Static(
                 title = { "定位当前播放歌曲" },
                 icon = { RemixIcon.Design.focus3Line },
-                color = { Color(0xFF8700FF) },
+                color = { SmartBarColors.Locate },
                 onAction = { vm.intent(ArtistDetailAction.LocaleToPlayingItem) }
             )
             listOf(
@@ -145,14 +146,14 @@ data class ArtistDetailScreen(
                 listOfNotNull(
                     ScreenAction.Static(
                         title = { "全选" },
-                        color = { Color(0xFF00ACF0) },
+                        color = { SmartBarColors.SelectAll },
                         icon = { RemixIcon.System.checkboxMultipleLine },
                         onAction = { vm.selector.selectAll(songs.itemList) }
                     ),
                     ScreenAction.Static(
                         title = { "取消全选" },
                         icon = { RemixIcon.System.checkboxMultipleBlankLine },
-                        color = { Color(0xFFFF5100) },
+                        color = { SmartBarColors.DeselectAll },
                         onAction = { vm.selector.clear() }
                     ),
                     requestFor<ScreenAction>(

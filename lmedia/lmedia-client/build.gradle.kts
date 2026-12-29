@@ -35,6 +35,11 @@ kotlin {
         },
     )
     setupKoin()
+    // Native 测试单独链接 lmedia-core 依赖的 TagLib，不经过应用的打包配置。
+    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>()
+        .matching { it.name in setOf("macosArm64", "linuxX64") }.configureEach {
+            binaries.all { linkerOpts("-L" + rootDir.resolve("build/native/lib")) }
+        }
 
     sourceSets {
         commonMain.dependencies {

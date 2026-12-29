@@ -1,5 +1,6 @@
 package com.lalilu.lplaylist.screen
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -17,6 +18,7 @@ import com.lalilu.lplaylist.lplaylist.generated.resources.playlist_screen_detail
 import com.lalilu.lplaylist.repository.PlaylistRepository
 import com.lalilu.lplaylist.viewmodel.PlaylistDetailAction
 import com.lalilu.lplaylist.viewmodel.PlaylistDetailVM
+import com.lalilu.navigation.smartbar.SmartBarColors
 import com.lalilu.navigation.*
 import com.lalilu.navigation.smartbar.CancellableInputerBarPanel
 import com.lalilu.navigation.smartbar.CancellableScreenBarPanel
@@ -55,13 +57,13 @@ data class PlaylistDetailScreen(
             val sortAction = ScreenAction.Static(
                 title = { "排序" },
                 icon = { RemixIcon.Editor.sortDesc },
-                color = { Color(0xFF1793FF) },
+                color = { SmartBarColors.Sort },
                 onAction = { vm.intent(PlaylistDetailAction.ToggleSortPanel) }
             )
             val selectAction = ScreenAction.Static(
                 title = { "选择" },
                 icon = { RemixIcon.Design.editBoxLine },
-                color = { Color(0xFF009673) },
+                color = { SmartBarColors.Select },
                 onAction = {
                     vm.selector.isSelecting.value = true
                     DialogWrapper.dismiss()
@@ -74,7 +76,7 @@ data class PlaylistDetailScreen(
                     if (keyword.isNotBlank()) "搜索中： $keyword" else null
                 },
                 icon = { RemixIcon.System.menuSearchLine },
-                color = { Color(0xFF8BC34A) },
+                color = { SmartBarColors.Search },
                 dotColor = {
                     val keyword = state.searchKeyWord
                     if (keyword.isNotBlank()) Color.Red else null
@@ -87,7 +89,7 @@ data class PlaylistDetailScreen(
             val locateAction = ScreenAction.Static(
                 title = { "定位当前播放歌曲" },
                 icon = { RemixIcon.Design.focus3Line },
-                color = { Color(0xFF8700FF) },
+                color = { SmartBarColors.Locate },
                 onAction = { vm.intent(PlaylistDetailAction.LocaleToPlayingItem) }
             )
             listOf(
@@ -143,21 +145,21 @@ data class PlaylistDetailScreen(
             screenActions = listOfNotNull(
                 ScreenAction.Static(
                     title = { "全选" },
-                    color = { Color(0xFF00ACF0) },
+                    color = { SmartBarColors.SelectAll },
                     icon = { RemixIcon.System.checkboxMultipleLine },
                     onAction = { vm.selector.selectAll(songs.itemList) }
                 ),
                 ScreenAction.Static(
                     title = { "取消全选" },
                     icon = { RemixIcon.System.checkboxMultipleBlankLine },
-                    color = { Color(0xFFFF5100) },
+                    color = { SmartBarColors.DeselectAll },
                     onAction = { vm.selector.clear() }
                 ),
                 ScreenAction.Static(
                     title = { "删除" },
                     icon = { RemixIcon.System.deleteBinLine },
                     longClick = { true },
-                    color = { Color(0xFFF5381D) },
+                    color = { MaterialTheme.colorScheme.error },
                     onAction = {
                         val ids = vm.selector.selected().map { it.playbackId }
                         vm.intent(PlaylistDetailAction.RemoveItems(ids))

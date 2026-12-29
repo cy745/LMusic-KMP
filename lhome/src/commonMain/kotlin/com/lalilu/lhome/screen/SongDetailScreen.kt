@@ -65,6 +65,7 @@ import com.lalilu.navigation.ScreenInfo
 import com.lalilu.navigation.ScreenInfoFactory
 import com.lalilu.navigation.screenCoverFrom
 import com.lalilu.navigation.smartbar.ActionIconButton
+import com.lalilu.navigation.smartbar.SmartBarColors
 import com.lalilu.packed.CoverTitleHeader
 import com.lalilu.packed.CoverTitleHeaderVisibility
 import com.lalilu.preview.preview
@@ -140,6 +141,7 @@ internal fun rememberSongDetailActions(
             ActionIconButton(
                 context = context,
                 title = "下一首播放",
+                color = SmartBarColors.PlayNext,
                 icon = if (mode == PlaybackMode.SHUFFLE) RemixIcon.Editor.insertRowTop
                 else RemixIcon.Editor.insertRowBottom,
                 onClick = { next(context) },

@@ -7,11 +7,10 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalOverscrollFactory
-import androidx.compose.foundation.background
+import com.lalilu.themeBackground
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -59,7 +58,7 @@ import org.koin.compose.koinInject
 
 @Composable
 fun App() = ScreenModeHandler {
-    AppTheme { AppContent(Modifier.background(MaterialTheme.colorScheme.background)) }
+    AppTheme { AppContent(Modifier.themeBackground()) }
 }
 
 @Composable

@@ -132,11 +132,14 @@ internal class DesktopTray(val exit: () -> Unit) {
     }
 }
 
+internal const val TRAY_PANEL_WIDTH = 310
+internal const val TRAY_CORNER_RADIUS = 17
+
 internal data class PanelBounds(val x: Int, val y: Int, val width: Int, val height: Int, val scale: Float)
 
 internal fun panelBounds(x: Int, y: Int, left: Int, top: Int, width: Int, height: Int, dpi: Float): PanelBounds {
-    val scale = minOf(dpi.takeIf { it > 0 } ?: 1f, width / 310f, height / 366f)
-    val w = (310 * scale).roundToInt()
+    val scale = minOf(dpi.takeIf { it > 0 } ?: 1f, width.toFloat() / TRAY_PANEL_WIDTH, height / 366f)
+    val w = (TRAY_PANEL_WIDTH * scale).roundToInt()
     val h = (366 * scale).roundToInt()
     val gap = (10 * scale).roundToInt().coerceAtMost(minOf(width - w, height - h) / 2)
     val origin = if (y - top < height / 2) y + gap else y - gap - h

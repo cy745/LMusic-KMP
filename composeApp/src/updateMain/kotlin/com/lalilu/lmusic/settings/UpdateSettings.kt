@@ -1,5 +1,7 @@
 package com.lalilu.lmusic.settings
 
+import com.lalilu.animateThemeColor
+import com.lalilu.themeBackground
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -134,7 +136,7 @@ data object UpdateSettingsScreen : Screen, ScreenInfoFactory {
         val colors = MaterialTheme.colorScheme
         val bars = WindowInsets.navigationBars.asPaddingValues()
         val bottom = PassThroughHelper.getValue("SmartBarHeight", default = { bars.calculateBottomPadding() })
-        BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
+        BoxWithConstraints(Modifier.fillMaxSize().themeBackground(colors.background)) {
             val short = maxHeight < 665.dp
             val narrow = maxWidth < 550.dp
             val gutter = if (narrow) 16.dp else 24.dp
@@ -217,7 +219,7 @@ private fun UpdateHeader(step: UpdateStep) {
             fontSize = 12.sp, lineHeight = 18.sp, color = colors.onBackground.copy(alpha = .63f))
     }
     if (linkFailed) androidx.compose.foundation.text.selection.SelectionContainer {
-        Text(REPOSITORY, fontSize = 12.sp, color = colors.primary)
+        Text(REPOSITORY, fontSize = 12.sp, color = animateThemeColor(colors.primary).value)
     }
 }
 
@@ -232,10 +234,12 @@ private fun ReleaseCard(
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
     val dark = colors.background.luminance() < .45f
-    val base = lerp(colors.background, colors.onBackground, .085f)
+    val background = animateThemeColor(colors.background)
+    val foreground = animateThemeColor(colors.onBackground)
     val glow = Color(0xffff8366).copy(alpha = if (dark) .35f else .2f)
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(shape).background(base)
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(shape)
         .drawBehind {
+            drawRect(lerp(background.value, foreground.value, .085f))
             drawRect(Brush.radialGradient(listOf(glow, glow.copy(alpha = 0f)),
                 Offset(size.width * .12f, size.height * .48f), size.width * .34f))
             drawRect(Brush.radialGradient(listOf(Color(0x36ef5b79), Color.Transparent),
@@ -371,7 +375,7 @@ private fun PreparationProgress() {
     val fraction by animateFloatAsState(percent / 100f, tween(130, easing = LinearEasing))
     Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         LinearProgressIndicator(progress = { fraction }, modifier = Modifier.weight(1f).height(4.dp))
-        Text("$percent%", modifier = Modifier.padding(start = 10.dp), color = MaterialTheme.colorScheme.primary,
+        Text("$percent%", modifier = Modifier.padding(start = 10.dp), color = animateThemeColor(MaterialTheme.colorScheme.primary).value,
             fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
@@ -390,8 +394,12 @@ private fun ReleaseNotes(release: AppRelease?, narrow: Boolean, short: Boolean) 
     val features = release.features.filter { it.isNotBlank() }
     val changes = release.changes.filter { it.isNotBlank() }
     val fixes = release.fixes.filter { it.isNotBlank() }
-    if (features.isEmpty() && changes.isEmpty() && fixes.isEmpty()) return
+    if (release.summary == null && features.isEmpty() && changes.isEmpty() && fixes.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(top = spacing), verticalArrangement = Arrangement.spacedBy(spacing)) {
+        release.summary?.let {
+            Text(it, fontSize = if (narrow || short) 14.sp else 16.sp, lineHeight = 24.sp,
+                color = MaterialTheme.colorScheme.onBackground)
+        }
         if (features.isNotEmpty()) NoteGroup("新功能", if (dark) Color(0xffffbb90) else Color(0xff934700), narrow, short, features)
         if (changes.isNotEmpty()) NoteGroup("调整", if (dark) Color(0xffcbb9ff) else Color(0xff6140a2), narrow, short, changes)
         if (fixes.isNotEmpty()) NoteGroup("问题修复", if (dark) Color(0xff92dec4) else Color(0xff00664e), narrow, short, fixes)

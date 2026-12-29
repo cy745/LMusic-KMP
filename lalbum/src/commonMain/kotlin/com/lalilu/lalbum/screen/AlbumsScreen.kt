@@ -12,6 +12,7 @@ import com.lalilu.lalbum.lalbum.generated.resources.album_screen_title
 import com.lalilu.lalbum.viewmodel.AlbumsAction
 import com.lalilu.lalbum.viewmodel.AlbumsVM
 import com.lalilu.lmedia.dialog.SortPanelDialog
+import com.lalilu.navigation.smartbar.SmartBarColors
 import com.lalilu.navigation.*
 import com.lalilu.navigation.smartbar.CancellableInputerBarPanel
 import org.jetbrains.compose.resources.stringResource
@@ -48,14 +49,14 @@ data class AlbumsScreen(
         return remember {
             val toggleTitleAction = ScreenAction.Static(
                 title = { if (state.showText) "隐藏专辑名" else "显示专辑名" },
-                color = { Color(0xFF6E4AC3) },
+                color = { SmartBarColors.ToggleTitle },
                 icon = { if (state.showText) RemixIcon.Editor.text else RemixIcon.Editor.formatClear },
                 onAction = { vm.intent(AlbumsAction.ToggleShowText) }
             )
             val sortAction = ScreenAction.Static(
                 title = { "排序" },
                 icon = { RemixIcon.Editor.sortDesc },
-                color = { Color(0xFF1793FF) },
+                color = { SmartBarColors.Sort },
                 onAction = { vm.intent(AlbumsAction.ToggleSortPanel) }
             )
             val searchAction = ScreenAction.Static(
@@ -65,7 +66,7 @@ data class AlbumsScreen(
                     if (keyword.isNotBlank()) "搜索中： $keyword" else null
                 },
                 icon = { RemixIcon.System.search2Line },
-                color = { Color(0xFF8BC34A) },
+                color = { SmartBarColors.Search },
                 dotColor = {
                     if (state.searchKeyWord.isNotBlank()) Color.Red else null
                 },

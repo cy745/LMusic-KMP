@@ -1,5 +1,7 @@
 package com.lalilu.lmedia.cache
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.io.Sink
 import kotlinx.io.Source
 import kotlinx.io.buffered
@@ -42,7 +44,7 @@ internal data class MediaCacheEntry(
  * 长度本身。这样做的好处是不需要随机写，而且进程被杀掉也不会留下"记了却没写进去"的假覆盖——
  * 文件实际长度就是唯一真相。
  *
- * 代价：向前跳转播放时，要把中间没缓存的那段一起下完（单曲大小有界，且这段数据本来也会被缓存）。
+ * 跨过前缀跳转时，单独请求的远端区间只用于播放，不追加到文件中。
  *
  * 另有一份 `usage.json` 账目（最近使用时间 + 远端总长），用于容量上限下的 LRU 淘汰；账目丢失
  * 只会让淘汰顺序退化到"按文件修改时间"，不影响正确性。
@@ -75,9 +77,30 @@ internal class MediaCacheStore(
         SystemFileSystem.createDirectories(audioDirectory, mustCreate = false)
     }
 
-    /** 已缓存的前缀长度。 */
+    // Windows 目录项的长度可能直到写句柄关闭才更新。下载期间只发布已 flush 的连续字节数。
+    private val flushedSizes = MutableStateFlow<Map<String, Long>>(emptyMap())
+
     fun filledSize(key: String): Long =
-        SystemFileSystem.metadataOrNull(audioPath(key))?.size ?: 0L
+        flushedSizes.value[key] ?: SystemFileSystem.metadataOrNull(audioPath(key))?.size ?: 0L
+
+    /** 同一个键由代理串行写入，关闭（包括取消和失败）后恢复以文件本身为准。 */
+    suspend fun appendStream(key: String, start: Long, block: suspend ((ByteArray) -> Long) -> Unit) {
+        var filled = start
+        flushedSizes.update { it + (key to start) }
+        try {
+            openAppendSink(key).use { sink ->
+                block { bytes ->
+                    sink.write(bytes)
+                    sink.flush()
+                    filled += bytes.size
+                    flushedSizes.update { it + (key to filled) }
+                    filled
+                }
+            }
+        } finally {
+            flushedSizes.update { it - key }
+        }
+    }
 
     /** 打开从 [start] 起始的读取源；文件不存在时返回 null。 */
     fun openSource(key: String, start: Long): Source? {
@@ -89,7 +112,7 @@ internal class MediaCacheStore(
     }
 
     /** 以追加方式打开写入端，调用方负责 flush 与 close。目录不存在时自动创建。 */
-    fun openAppendSink(key: String): Sink {
+    private fun openAppendSink(key: String): Sink {
         ensureReady()
         return SystemFileSystem.sink(audioPath(key), append = true).buffered()
     }
@@ -111,7 +134,7 @@ internal class MediaCacheStore(
     fun localPath(key: String): String? {
         val path = audioPath(key)
         if (!SystemFileSystem.exists(path)) return null
-        if ((SystemFileSystem.metadataOrNull(path)?.size ?: 0L) <= 0L) return null
+        if (filledSize(key) <= 0L) return null
         return path.toString()
     }
 
@@ -132,6 +155,12 @@ internal class MediaCacheStore(
         }.getOrDefault(emptyList())
 
     // ── 账目与淘汰 ──
+
+    /** 只复用已由上游确认、且仍完整保存在磁盘上的文件长度。 */
+    fun completeSize(key: String): Long? {
+        loadUsage()
+        return usage[key]?.totalSize?.takeIf { it > 0 && filledSize(key) == it }
+    }
 
     /** 记一次使用。[totalSize] 由远端声明，用于判断"是否已完整缓存"。 */
     fun touch(key: String, totalSize: Long? = null, at: Long = clock()) {

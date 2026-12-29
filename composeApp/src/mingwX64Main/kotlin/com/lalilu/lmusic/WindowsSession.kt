@@ -3,10 +3,12 @@ package com.lalilu.lmusic
 
 import androidx.compose.runtime.*
 import com.lalilu.lmusic.settings.*
+import com.lalilu.lmusic.win32.lm_reopen_player
 import dev.nativedesktop.WindowsRuntime
 import kotlin.io.encoding.Base64
 import kotlinx.cinterop.*
 import kotlinx.coroutines.*
+import okio.Path
 import platform.windows.*
 import kotlin.system.exitProcess
 
@@ -36,7 +38,9 @@ internal class StartupCheck {
 
 internal object WindowsSession {
     private val startupCheck = StartupCheck()
-    const val managed = DESKTOP_PACKAGE_BUILD != 0
+    var portableData: Path? = null
+        private set
+    val managed get() = ::runtime.isInitialized
     private lateinit var runtime: WindowsRuntime
     fun databasePath(path: String) = if (managed) runtime.databasePath(path) else path
     fun selectedAtMillis() = if (managed) runtime.selectedAtMillis() else null
@@ -46,8 +50,14 @@ internal object WindowsSession {
     private var thread = 0u
 
     fun start(args: Array<String>) {
-        if (!managed) {
+        if (DESKTOP_PACKAGE_BUILD == 0) {
             require(args.firstOrNull()?.startsWith("--lmusic-setup-") != true)
+            return
+        }
+        // Only a direct launch of the full ZIP bypasses SetupKit. Never fall
+        // back to a portable profile if the launcher's handshake fails.
+        if (args.isEmpty()) {
+            portableData = executableDirectory() / "data"
             return
         }
         runtime = WindowsRuntime(DESKTOP_PACKAGE_BUILD, args)
@@ -74,13 +84,38 @@ internal object WindowsSession {
             ready = true
         }
     }
+    // The window used for reactivation does not exist during cold startup.
+    // Lock the profile itself so separate portable copies can still run together.
+    private fun lockProfile(directory: Path): HANDLE? {
+        check(CreateDirectoryW(directory.toString(), null) != 0 || GetLastError() == ERROR_ALREADY_EXISTS.toUInt()) {
+            "Cannot create portable data directory (${GetLastError()})"
+        }
+        val lock = CreateFileW((directory / "player.lock").toString(), GENERIC_WRITE.toUInt(),
+            0u, null, OPEN_ALWAYS.toUInt(), FILE_ATTRIBUTE_NORMAL.toUInt(), null)
+        if (lock != null && lock != INVALID_HANDLE_VALUE) return lock
+        val error = GetLastError()
+        check(error == ERROR_SHARING_VIOLATION.toUInt()) { "Cannot lock portable data directory ($error)" }
+        return null
+    }
+
     fun run() {
+        val lock = portableData?.let { directory ->
+            lockProfile(directory) ?: run {
+                repeat(50) {
+                    if (lm_reopen_player()) return
+                    Sleep(100u)
+                }
+                return
+            }
+        }
         try {
             runWindowsApplication()
             if (ready) runtime.finish(false)
         } catch (failure: Throwable) {
             if (ready) runtime.finish(true)
             throw failure
+        } finally {
+            if (lock != null) CloseHandle(lock)
         }
     }
 

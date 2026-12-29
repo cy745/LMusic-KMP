@@ -16,12 +16,12 @@
 
 package com.lalilu.lfont.component
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -92,17 +93,15 @@ fun FontItemCard(
     val fontManager = koinInject<FontManager>()
     var configExpanded by remember { mutableStateOf(false) }
 
-    val itemBackground by animateColorAsState(
-        targetValue = when {
-            isSelected() -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+    val itemBackground by animateThemeColor(
+        when {
+            isSelected() -> MaterialTheme.colorScheme.primaryContainer
             isSelecting() -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.05f)
-            else -> Color.Transparent
-        },
-        label = "font_item_background"
+            else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0f)
+        }
     )
     val marqueeFadeColor =
-        if (itemBackground == Color.Transparent) MaterialTheme.colorScheme.background
-        else itemBackground
+        itemBackground.compositeOver(animateThemeColor(MaterialTheme.colorScheme.background).value)
 
     Column(
         modifier = modifier
@@ -153,7 +152,7 @@ fun FontItemCard(
                         ApplyTag(
                             text = "界面",
                             fontFamily = previewFont,
-                            color = Color(0xFF1793FF),
+                            color = animateThemeColor(MaterialTheme.colorScheme.onPrimaryContainer).value,
                             modifier = Modifier.padding(start = 6.dp)
                         )
                     }
@@ -165,7 +164,7 @@ fun FontItemCard(
                         ApplyTag(
                             text = "歌词",
                             fontFamily = previewFont,
-                            color = Color(0xFF8BC34A),
+                            color = animateThemeColor(MaterialTheme.colorScheme.onSecondaryContainer).value,
                             modifier = Modifier.padding(start = 6.dp)
                         )
                     }
@@ -201,7 +200,7 @@ fun FontItemCard(
                         onDismissRequest = { configExpanded = false },
                         modifier = Modifier.widthIn(min = 180.dp),
                         shape = RoundedCornerShape(12.dp),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        containerColor = animateThemeColor(MaterialTheme.colorScheme.surfaceContainerLow).value,
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
                         border = BorderStroke(

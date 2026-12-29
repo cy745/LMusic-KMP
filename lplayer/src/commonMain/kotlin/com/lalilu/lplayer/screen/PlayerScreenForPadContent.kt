@@ -1,6 +1,7 @@
 package com.lalilu.lplayer.screen
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
@@ -10,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -29,9 +31,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 val LocalPadPlayerSheet = staticCompositionLocalOf<BottomSheetState?> { null }
+val LocalPadCoverPalette = staticCompositionLocalOf<MutableState<CoverPalette>?> { null }
 
-// 两种模式共用同一条进度带和固定的歌曲信息基线，封面裁切只随窗口和模式改变。
-internal class PadPlayerLayout(val width: Dp, val height: Dp, topInset: Dp = 0.dp) {
+// 两种模式共用进度条和歌曲信息的布局，沉浸封面的收起位置跟随歌曲信息下沿。
+internal class PadPlayerLayout(
+    val width: Dp,
+    val height: Dp,
+    topInset: Dp = 0.dp,
+    val leftInset: Dp = 0.dp,
+) {
     private val available = height - topInset
     val unit = minOf((available / 53f).coerceIn(10.dp, 22.dp), (width / 68f).coerceAtLeast(13.dp))
     val top = topInset + (available * .027f).coerceIn(8.dp, 28.dp)
@@ -44,10 +52,10 @@ internal class PadPlayerLayout(val width: Dp, val height: Dp, topInset: Dp = 0.d
     val side = minOf(width * .385f, limit - header - gap, unit * 29f).coerceAtLeast(0.dp)
     val artTop = header + (limit - header - side - gap).coerceAtLeast(0.dp) * .49f
     val controlsTop = minOf(artTop + side + gap, height - controlsHeight - 4.dp).coerceAtLeast(0.dp)
+    val metadataHeight = unit * 5f
+    val metadataLift = unit * 1.1f
+    val compactCoverHeight = controlsTop - metadataLift + metadataHeight + unit * .25f
     val sink = unit * 9.7f
-    val immersiveSize = maxOf(controlsTop * 1.6f, height * 1.06f, width * .89f)
-    val immersiveX = minOf(0.dp, width * .285f - immersiveSize * .5f)
-    val immersiveY = minOf(0.dp, controlsTop * .365f - immersiveSize * .375f) * .68f
     val wide = minOf(width * .38f, unit * 34f)
     val normal = minOf(wide, maxOf(side, unit * 24f))
     private val edge = width * .5f - unit * 4.8f
@@ -70,7 +78,9 @@ internal fun PlayerScreenForPadContent(
     mode: State<PlaybackMode> = LPlayer.instance.playbackMode.collectAsState(),
 ) {
     val seed = LocalSeedColor.current
-    var palette by remember { mutableStateOf(CoverPalette(seed.value)) }
+    val paletteState: MutableState<CoverPalette> = LocalPadCoverPalette.current
+        ?: remember { mutableStateOf(CoverPalette(seed.value)) }
+    var palette by paletteState
     val sheet = LocalPadPlayerSheet.current
     val visible by remember(sheet) {
         derivedStateOf {
@@ -84,7 +94,7 @@ internal fun PlayerScreenForPadContent(
     val toggleQueue = { drawer.settle(!drawer.open) }
     val mix = animateFloatAsState(
         if (immersive.value) 1f else 0f,
-        tween(580, easing = PadEase),
+        tween(620, easing = CubicBezierEasing(.22f, .77f, .24f, 1f)),
         label = "PadCoverMode",
     )
 
@@ -94,27 +104,34 @@ internal fun PlayerScreenForPadContent(
         derivedStateOf { sheet == null || sheet.progress(BottomSheetValue.Collapsed, BottomSheetValue.Expanded) >= 1f }
     }
     val browsing = remember { mutableStateOf(false) }
-    rest.Timer(immersive.value && expanded && LocalWindowActive.current && currentItem.value != null &&
-        !drawer.open && !drawer.moving && !browsing.value)
+    val active = immersive.value && expanded && LocalWindowActive.current && currentItem.value != null
+    rest.Timer(active && !drawer.open && !drawer.moving && !browsing.value)
     val quiet = rest.quiet
     val sink = animateFloatAsState(
         if (quiet) 1f else 0f,
         if (quiet) tween(760, delayMillis = 80, easing = PadEase) else tween(380, easing = PadEase),
-        label = "PadTitleSink",
+        label = "PadImmersion",
     )
     val input = if (window == null) rest.observeInput(modifier) else modifier
-    Box(input.fillMaxSize().clipToBounds()) {
-        PadAmbientBackground(palette, visible && isPlaying.value)
-        // 桌面标题栏通过 statusBars 提供高度。控件和方形封面避开它，沉浸图仍铺到窗口顶端。
+    BoxWithConstraints(input.fillMaxSize().clipToBounds()) {
+        PadAmbientBackground(palette, moving = active || (visible && isPlaying.value))
+        // 沉浸封面和渐隐遮罩使用完整视口，方形封面与控件共用安全区坐标。
         val insets = WindowInsets.safeDrawing.union(WindowInsets.statusBars)
-        val topInset = insets.asPaddingValues().calculateTopPadding()
+        val padding = insets.asPaddingValues()
+        val direction = LocalLayoutDirection.current
+        val topInset = padding.calculateTopPadding()
+        val leftInset = padding.calculateLeftPadding(direction)
+        val safeWidth = (maxWidth - leftInset - padding.calculateRightPadding(direction)).coerceAtLeast(0.dp)
+        val safeHeight = (maxHeight - padding.calculateBottomPadding()).coerceAtLeast(0.dp)
+        val layout = remember(safeWidth, safeHeight, topInset, leftInset) {
+            PadPlayerLayout(safeWidth, safeHeight, topInset, leftInset)
+        }
+        PadCover(layout, mix, sink, coverData) {
+            palette = it
+            seed.value = it.feature
+        }
         val edges = insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(edges)) {
-            val layout = remember(maxWidth, maxHeight, topInset) { PadPlayerLayout(maxWidth, maxHeight, topInset) }
-            PadCover(layout, mix, sink, coverData) {
-                palette = it
-                seed.value = it.base
-            }
+        Box(Modifier.fillMaxSize().windowInsetsPadding(edges)) {
             PadNowPlayingPanel(
                 modifier = Modifier
                     .offset(
@@ -122,9 +139,9 @@ internal fun PlayerScreenForPadContent(
                         y = layout.controlsTop,
                     )
                     .size(lerp(layout.normal, layout.wide, mix.value), layout.controlsHeight),
-                unit = layout.unit,
+                layout = layout,
                 quiet = quiet,
-                titleOffset = { layout.sink * sink.value },
+                immersionProgress = sink,
                 currentItem = currentItem.value,
                 isPlaying = isPlaying.value,
                 mode = mode.value,
@@ -151,7 +168,7 @@ internal fun PlayerScreenForPadContent(
             ) { queueModifier ->
                 PlaylistPanel(queueModifier, queue, playlistState, layout.queueUnit, accent.value, isPlaying, pending, mode)
             }
-            PadControls(quiet, Modifier.offset(maxWidth * .03f, layout.top)) {
+            PadControls(quiet, Modifier.offset(layout.width * .03f, layout.top)) {
                 PadButton(
                     RemixIcon.Arrows.arrowDownSLine, "收起播放页",
                     iconSize = maxOf(28.dp, layout.unit * 2f),

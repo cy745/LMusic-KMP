@@ -212,11 +212,11 @@ jobs:
         with:
           path: incoming
           pattern: package-*
-      - name: Verify packages and stage installers only
+      - name: Verify packages and stage installers and portable player
         run: |
           for dir in incoming/package-*; do mv "$dir" "incoming/${dir#incoming/package-}"; done
           python tools/release/distribution.py --snapshot --input incoming
-          for platform in windows macos android linux; do
+          for platform in windows windows-portable macos android linux; do
             python tools/release/snapshot.py "$platform" build/distribution
           done
       - if: needs.build-ios.result == 'success'
@@ -252,6 +252,7 @@ jobs:
             exit 1
           fi
           git log -1 --format='Auto-built from %H%n%s' > "$RUNNER_TEMP/snapshot.md"
+          printf '\nWindows 便携版请下载 `Windows-x64-Portable.zip` 结尾的文件，全部解压到可写目录后运行 `Player.exe`。\n' >> "$RUNNER_TEMP/snapshot.md"
           gh release create snapshot outgoing/* --target "$GITHUB_SHA" --title "Snapshot Build" \
             --notes-file "$RUNNER_TEMP/snapshot.md" --prerelease --latest=false
 

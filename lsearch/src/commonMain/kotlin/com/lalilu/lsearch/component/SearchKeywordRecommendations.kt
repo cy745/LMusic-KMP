@@ -1,5 +1,7 @@
 package com.lalilu.lsearch.component
 
+import com.lalilu.themeBackground
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -137,13 +139,13 @@ private fun SearchKeywordChip(
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(percent = 50)
-    val progressColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
+    val progressColor = animateThemeColor(MaterialTheme.colorScheme.primaryContainer).value.copy(alpha = 0.8f)
 
     Box(
         modifier = modifier
             .widthIn(max = RECOMMENDATION_MAX_WIDTH)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .themeBackground(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

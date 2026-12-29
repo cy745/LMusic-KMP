@@ -8,9 +8,9 @@ import shutil
 from distribution import PACKAGES, ReleaseError, package_name
 
 
-# Only installers go to Snapshot. The Windows update ZIP stays in CI.
 SUFFIXES = {
     "windows": PACKAGES["windows-x64"][1],
+    "windows-portable": "Windows-x64-Portable.zip",
     "macos": PACKAGES["macos-arm64"][1],
     "linux": PACKAGES["linux-x64"][1],
     "android": PACKAGES["android"][1],
@@ -23,7 +23,8 @@ def stage(platform, source, output, sha):
         raise ReleaseError("Snapshot 需要完整的 Git 提交号")
     suffix = SUFFIXES[platform]
     extension = Path(suffix).suffix
-    files = list(source.glob(f"*{extension}"))
+    pattern = "LMusic-*-Windows-x64.zip" if platform == "windows-portable" else f"*{extension}"
+    files = list(source.glob(pattern))
     if (len(files) != 1 or files[0].is_symlink() or not files[0].is_file()
             or not files[0].stat().st_size):
         raise ReleaseError(f"{source} 应包含唯一且非空的 {extension} 安装包")

@@ -1,6 +1,8 @@
 package com.lalilu.lmedia.component
 
-import androidx.compose.animation.animateColorAsState
+import com.lalilu.animateThemeColor
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -73,17 +75,14 @@ fun AudioItemCard(
         is AudioPlaybackPresentation.Failed -> true
         else -> enabled
     }
-    val selectionColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-    val bgColor by animateColorAsState(
-        targetValue = if (isSelected()) selectionColor else Color.Transparent,
-        label = "selection_bg"
-    )
+    val selectionColor = animateThemeColor(MaterialTheme.colorScheme.primaryContainer)
+    val selectionAlpha = animateFloatAsState(if (isSelected()) 1f else 0f, label = "selection_bg")
 
     Row(
         modifier = modifier
             .alpha(if (canInteract) 1f else 0.38f)
             .clip(RoundedCornerShape(2.dp))
-            .background(color = bgColor)
+            .drawBehind { if (selectionAlpha.value > 0f) drawRect(selectionColor.value, alpha = selectionAlpha.value) }
             .combinedClickable(
                 enabled = canInteract,
                 onClick = { if (isSelecting()) onSelect() else onPlay() },
@@ -101,7 +100,13 @@ fun AudioItemCard(
             modifier = Modifier.weight(1f).padding(end = if (table == null) 0.dp else 14.dp),
         ) {
             val highlight = current && table != null
-            val titleColor = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
+            val titleColor = animateThemeColor(
+                when {
+                    !highlight -> MaterialTheme.colorScheme.onBackground
+                    isSelected() -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> MaterialTheme.colorScheme.primary
+                }
+            ).value
             val indicator = if (highlight) Modifier
                 .semantics { stateDescription = "当前播放" }
                 .drawBehind {

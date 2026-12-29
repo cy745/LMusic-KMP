@@ -21,6 +21,7 @@ import com.russhwolf.settings.Settings
 
 @OptIn(ExperimentalSettingsImplementation::class)
 internal actual fun persistentAppSettings(): Settings {
+    WindowsSession.portableData?.let { return DesktopFileSettings(it / "settings.json") }
     val root = if (lowIntegrityProcess) "Software\\AppDataLow" else "Software"
     return RegistrySettings("$root\\LMusic\\Native")
 }

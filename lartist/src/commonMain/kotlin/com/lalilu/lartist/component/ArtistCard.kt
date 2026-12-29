@@ -1,5 +1,6 @@
 package com.lalilu.lartist.component
 
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -39,7 +40,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun artistSubtitle(artist: LArtist): androidx.compose.ui.text.AnnotatedString? {
     val subtitle = artist.subtitle.takeIf { it.isNotBlank() } ?: return null
     val title = artist.title
-    val color = MaterialTheme.colorScheme.primary
+    val color = animateThemeColor(MaterialTheme.colorScheme.primary).value
     return remember(subtitle, title, color) {
         buildAnnotatedString {
             append(subtitle)
@@ -123,11 +124,11 @@ fun ArtistCard(
             contentAlignment = Alignment.Center
         ) {
             val isPressed by interactionSource.collectIsPressedAsState()
-            val borderColor = if (isPressed) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+            val borderColor = if (isPressed) animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(alpha = 0.4f)
             else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)
 
-            val containerColor = if (isPressed) MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
-            else MaterialTheme.colorScheme.surfaceContainerLow
+            val containerColor = if (isPressed) animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(alpha = 0.06f)
+            else animateThemeColor(MaterialTheme.colorScheme.surfaceContainerLow).value
 
             Box(
                 modifier = Modifier
@@ -139,7 +140,7 @@ fun ArtistCard(
                         shape = RoundedCornerShape(8.dp)
                     )
             ) {
-                val textColor = MaterialTheme.colorScheme.background
+                val textColor = animateThemeColor(MaterialTheme.colorScheme.background).value
 
                 SharedCoverImage(
                     modifier = Modifier

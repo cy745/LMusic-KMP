@@ -9,12 +9,13 @@
 | 平台 | 正式版 | Snapshot |
 | --- | --- | --- |
 | Windows | `LMusic-1.0.0-Windows-x64-Setup.exe` | `LMusic-snapshot-da7a030-Windows-x64-Setup.exe` |
+| Windows 便携版 | `LMusic-1.0.0-Windows-x64.zip` | `LMusic-snapshot-da7a030-Windows-x64-Portable.zip` |
 | macOS | `LMusic-1.0.0-macOS-arm64.dmg` | `LMusic-snapshot-da7a030-macOS-arm64.dmg` |
 | Android | `LMusic-1.0.0-Android.apk` | `LMusic-snapshot-da7a030-Android.apk` |
 | Linux | `LMusic-1.0.0-Linux-x64.deb` | `LMusic-snapshot-da7a030-Linux-x64.deb` |
 | iOS | 暂不发布 | `LMusic-snapshot-da7a030-iOS.ipa` |
 
-Beta 示例为 `LMusic-1.1.0-beta.1-Android.apk`。Windows 应用内升级仍用 `LMusic-1.0.0-Windows-x64.zip`。CI 上传前整理文件名，保留已签名包的内容和签名。Snapshot 标签会滚动更新，分享时使用 [Snapshot 发布页](https://github.com/cy745/LMusic-KMP/releases/tag/snapshot)。
+Beta 示例为 `LMusic-1.1.0-beta.1-Android.apk`。Windows 安装版升级与便携版共用唯一的完整 ZIP，保留正式版文件名和 `windows-x64-update` 键以兼容旧客户端。下载页仅将带 `portable: true` 标记的正式版 ZIP 展示为便携版。CI 上传前整理文件名，保留已签名包的内容和签名。Snapshot 标签会滚动更新，分享时使用 [Snapshot 发布页](https://github.com/cy745/LMusic-KMP/releases/tag/snapshot)。
 
 ## 日常开发
 
@@ -22,6 +23,10 @@ Beta 示例为 `LMusic-1.1.0-beta.1-Android.apk`。Windows 应用内升级仍用
 
 ```md
 ## [Unreleased]
+
+### 更新简报
+
+桌面端可以直接在播放队列里搜歌。iOS 暂停播放时，歌词也会停在当前行。
 
 ### 新功能
 - [Desktop] 可以在播放队列中搜索歌曲。
@@ -33,6 +38,8 @@ Beta 示例为 `LMusic-1.1.0-beta.1-Android.apk`。Windows 应用内升级仍用
 - [iOS] 修复暂停后歌词仍在滚动的问题。
 ```
 
+- 待发布区有条目时，在分类前写一段更新简报。选出最有价值的新体验和修复，用一到三句话说明适用平台和使用效果。使用单行纯文本，最多 160 个 UTF-16 单元。简报随版本归档，旧版本无需补写。
+- 简报在发布说明、下载页和应用内更新日志中优先展示。平台范围和更新提醒仍以分类明细为准。
 - 平台名区分大小写，多项用英文逗号加空格分隔。可选 Windows、macOS、Linux、Android、iOS、Web。Desktop 包含前三项，Mobile 包含 Android 和 iOS，All 包含全部六项。按实际影响填写，范围不得重叠。
 - 只保留有内容的分类，待发布区允许完全为空。每条占一行，最多 500 个 UTF-16 单元，每类最多 50 条。归档后单版元数据上限为 64 KiB。
 - 使用 Python 3.11+ 和 Node.js 22+，在仓库根目录运行下列命令。工作区与 HEAD 比较，包含未跟踪文件。
@@ -59,7 +66,7 @@ python -B -X utf8 tools/release/changelog.py --metadata 1.0.1
 
 第一条命令将待发布内容移入新版本，顶部保留空的待发布区。也可直接运行 `python -B -X utf8 tools/release/changelog.py --prepare 1.0.1`。十位构建号使用北京时间 YYYYMMDD 加两位序号，01 起步。归档会跳过已合入的 Snapshot 构建号，99 后拒绝继续。发布后将 `main` 合回 `dev`，再开始下一轮 Snapshot。构建号前八位与发布日期一致，版本和构建号均严格递增。校验失败不写入。不自动提交、打标签或上传。
 
-第二条命令向标准输出写入统一 JSON。只包含已归档的目标版本，未发布和未来条目不会混入。每条日志携带展开后的小写平台名。`affectedPlatforms` 表示本版影响的平台，`lastAffectedBuild` 记录截至本版每个平台最后受影响的构建号，未出现为 0。正式版只统计正式历史，beta 也统计此前预发布。
+第二条命令向标准输出写入统一 JSON。只包含已归档的目标版本，未发布和未来条目不会混入。版本简报写入顶层 `summary` 字段，旧版本没有简报时省略该字段。每条日志携带展开后的小写平台名。`affectedPlatforms` 表示本版影响的平台，`lastAffectedBuild` 记录截至本版每个平台最后受影响的构建号，未出现为 0。正式版只统计正式历史，beta 也统计此前预发布。
 
 当目标构建号更大时，如果本机构建号小于本平台的 `lastAffectedBuild`，应提示有适用的变化，否则只告知有新版。例如 1.0.1 修复 Windows，1.0.2 只调整 Android，那么 Windows 1.0.0 应看到更新提示，Windows 1.0.1 只看到版本信息。是否可安装还要看是否存在适用的包及本机回退状态。
 
@@ -71,7 +78,7 @@ Windows 签名尚未启用。下载页的 [Code signing policy](../../CODE_SIGNI
 
 macOS CI 先用小程序验证 Developer ID 和 Apple 时间戳服务，再签名 TagLib 和 VLC。全部通过后才链接主程序。单次签名限时 20 秒，仅当时间戳服务明确报告不可用时，按 3、10、30 秒间隔重试当前文件。超时、其他错误或重试耗尽均终止该平台构建。应用和 DMG 同样要求时间戳，DMG 公证和验证限时 15 分钟。
 
-日常改动合入 `dev`。推送代码后自动构建 Snapshot，手动运行默认只生成 `snapshot-preview`，不发布、不通知、不上传 TestFlight。单独指定 TestFlight 重试任务时仅重试分发。Snapshot 沿用最新归档版本名，下载文件用提交号区分。内部构建号从最新归档提交起，按提交日期和父提交中的最大编号顺增，跨日从 01 开始，同一提交重跑不变。请勿改写 `dev` 历史。Windows、Android、macOS 和 Linux 共用该编号，Linux 包版本附加 `+构建号`。用户可下载后覆盖安装，随后升级到下一正式版。只公开安装包，更新 ZIP 和清单仅用于校验，不进入正式更新渠道。
+日常改动合入 `dev`。推送代码后自动构建 Snapshot，手动运行默认只生成 `snapshot-preview`，不发布、不通知、不上传 TestFlight。单独指定 TestFlight 重试任务时仅重试分发。Snapshot 沿用最新归档版本名，下载文件用提交号区分。内部构建号从最新归档提交起，按提交日期和父提交中的最大编号顺增，跨日从 01 开始，同一提交重跑不变。请勿改写 `dev` 历史。Windows、Android、macOS 和 Linux 共用该编号，Linux 包版本附加 `+构建号`。用户可下载后覆盖安装，随后升级到下一正式版。公开安装包和 Windows 便携 ZIP，清单仅用于校验，不进入正式更新渠道。
 
 下载页在请求时读取 GitHub Releases，发布 Snapshot 后等待页面缓存刷新即可。仅当 `dev` 上的 `release-page/`、`CODE_SIGNING.md` 或部署工作流本身有变更时自动部署到 Vercel。需要单独重部署时手动运行 [Deploy Snapshot Page](../../.github/workflows/deploy-snapshot-page.yml)。
 
@@ -84,7 +91,7 @@ Windows 构建从 Maven Central 获取版本目录中指定的 SetupKit 插件�
 
 | 平台 | 发布产物和版本 |
 | --- | --- |
-| Windows x64 | [原生安装 EXE 和升级 ZIP](../windows-native-setup/README.md)，检查 ZIP 内版本、构建号和包摘要 |
+| Windows x64 | [原生安装 EXE 和便携 ZIP](../windows-native-setup/README.md)，检查 ZIP 内版本、构建号和包摘要 |
 | Android | 正式签名 APK，版本名使用完整版本，版本代码使用构建号 |
 | macOS arm64 | 签名并公证的 DMG，应用版本使用三段数字，构建号区分 beta |
 | Linux x64 | DEB，预发布包版本使用 `~beta.N` |

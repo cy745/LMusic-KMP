@@ -3,8 +3,8 @@ package com.lalilu.lplayer.screen
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import co.touchlab.kermit.Logger
+import com.lalilu.LocalSeedColor
 import com.lalilu.lplayer.action.PlayerAction
 import com.lalilu.lplayer.components.ClickPart
 import com.lalilu.lplayer.components.SeekbarLayout
@@ -15,14 +15,13 @@ import com.lalilu.lplayer.extensions.PlayMode
 internal fun PlayerTransportControls(
     modifier: Modifier = Modifier,
     timeline: PlaybackTimelineState,
-    animateColor: () -> Color,
     onDragStart: suspend (Offset) -> Unit = {},
     onDragStop: suspend (Int) -> Unit = {},
     onDispatchDragOffset: (Float) -> Unit = {},
 ) {
     SeekbarLayout(
         modifier = modifier,
-        animateColor = animateColor,
+        coverColor = LocalSeedColor.current.value,
         positionMs = { timeline.positionMs },
         durationMs = { timeline.durationMs },
         progress = { timeline.progress },

@@ -16,6 +16,7 @@
 
 package com.lalilu.lsettings.component.preferences
 
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -120,12 +121,12 @@ fun <T : Any> DropdownPreferenceRow(
                 Text(
                     text = pref.optionLabel(pref.value),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    color = animateThemeColor(MaterialTheme.colorScheme.primary).value
                 )
                 Icon(
                     imageVector = vectorResource(RemixIcon.Arrows.arrowDownSLine),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = animateThemeColor(MaterialTheme.colorScheme.primary).value,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -141,7 +142,7 @@ fun <T : Any> DropdownPreferenceRow(
                 shape = RoundedCornerShape(12.dp),
                 // 静态容器色：与 surface 区分开（用 surfaceContainerLow 给一点对比），
                 // 但不依赖 elevation 抬色 —— 保持扁平
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                containerColor = animateThemeColor(MaterialTheme.colorScheme.surfaceContainerLow).value,
                 // 阴影 / 色调阴影都关掉，popup 走"纯描边 + 静态背景"路线
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
@@ -162,7 +163,7 @@ fun <T : Any> DropdownPreferenceRow(
                                 text = pref.optionLabel(option),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
+                                    animateThemeColor(MaterialTheme.colorScheme.primary).value
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
                                 }
@@ -175,7 +176,7 @@ fun <T : Any> DropdownPreferenceRow(
                                     imageVector = vectorResource(leadingIcon),
                                     contentDescription = null,
                                     tint = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
+                                        animateThemeColor(MaterialTheme.colorScheme.primary).value
                                     } else {
                                         MaterialTheme.colorScheme.onSurface
                                     },
@@ -191,7 +192,7 @@ fun <T : Any> DropdownPreferenceRow(
                                 Icon(
                                     imageVector = vectorResource(RemixIcon.System.checkLine),
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = animateThemeColor(MaterialTheme.colorScheme.primary).value,
                                     modifier = Modifier.size(18.dp)
                                 )
                             } else {

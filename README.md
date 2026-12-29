@@ -37,6 +37,7 @@
 | --- | --- | --- |
 | Android | APK | Android 7.0 及以上 |
 | Windows | x64 · EXE | 选择文件名以 `Setup.exe` 结尾的安装器，当前未签名 |
+| Windows 便携版 | x64 · ZIP | 选择下载页标有「便携 ZIP」的包，全部解压到可写目录后双击 `Player.exe`。旧版 1.1.4 及更早的 ZIP 无法独立启动 |
 | macOS | arm64 · DMG | 适用于 Apple 芯片，将 LMusic 拖到“应用程序” |
 | Linux | x64 · DEB | 在 Debian / Ubuntu 上用 `apt` 安装本地包及依赖 |
 | iOS | 测试版 | 暂无正式版。TestFlight 需受邀，部分 Snapshot 提供需自行签名的 IPA |

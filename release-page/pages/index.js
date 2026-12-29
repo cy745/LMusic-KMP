@@ -89,6 +89,7 @@ function Packages({ items, snap }) {
               {format}
               <span className="size"> · {size}</span>
             </p>
+            {name.endsWith(".zip") && <p>全部解压后运行 Player.exe</p>}
           </div>
           <i>
             <Icon name="download" />
@@ -116,6 +117,7 @@ function Changes({ release }) {
         </a>
       </div>
       <div className="logs">
+        {release.summary && <p>{release.summary}</p>}
         {release.groups.map(({ title, entries }) => {
           const common = entries.every(
             (item) => item.label === entries[0].label,

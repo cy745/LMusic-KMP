@@ -1,8 +1,7 @@
 package com.lalilu.navigation
 
-import androidx.compose.foundation.background
+import com.lalilu.themeBackground
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavEntryDecorator
@@ -12,7 +11,7 @@ import androidx.navigation3.runtime.NavKey
 fun rememberDefaultBackgroundColorNavEntryDecorator(): NavEntryDecorator<NavKey> {
     return NavEntryDecorator { entry ->
         Box(
-            modifier = Modifier.background(MaterialTheme.colorScheme.background),
+            modifier = Modifier.themeBackground(),
             content = { entry.Content() }
         )
     }

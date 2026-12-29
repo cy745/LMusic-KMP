@@ -1,5 +1,6 @@
 package com.lalilu.lmedia.component
 
+import com.lalilu.animateThemeColor
 import com.lalilu.lmedia.sortable.SortManager
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.animateDp
@@ -99,7 +100,7 @@ fun SharedContextScope.SongListDetail(
                             onClick = onClickAddToPlaylist,
                             enabled = songs.itemList.isNotEmpty(),
                             colors = ButtonDefaults.elevatedButtonColors(),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(0.08f)),
+                            border = BorderStroke(1.dp, animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(0.08f)),
                             shape = RoundedCornerShape(4.dp),
                         ) {
                             Text(text = "添加到播放列表")
@@ -108,7 +109,7 @@ fun SharedContextScope.SongListDetail(
                             onClick = onClickPlayAll,
                             enabled = songs.itemList.isNotEmpty(),
                             colors = ButtonDefaults.elevatedButtonColors(),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(0.08f)),
+                            border = BorderStroke(1.dp, animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(0.08f)),
                             shape = RoundedCornerShape(4.dp),
                         ) {
                             Text(text = "播放全部")

@@ -1,5 +1,6 @@
 package com.lalilu.lmedia.component
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -182,10 +183,10 @@ fun SourceActionButton(
             modifier = modifier,
             enabled = enabled,
             shape = compactShape,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+            border = BorderStroke(1.dp, animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(alpha = 0.24f)),
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.055f),
-                contentColor = MaterialTheme.colorScheme.primary,
+                containerColor = animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(alpha = 0.055f),
+                contentColor = animateThemeColor(MaterialTheme.colorScheme.primary).value,
             ),
             contentPadding = contentPadding,
             onClick = onClick,
@@ -287,7 +288,7 @@ fun SourceTextField(
             unfocusedContainerColor = Color.Transparent,
             disabledContainerColor = Color.Transparent,
             errorContainerColor = Color.Transparent,
-            focusedIndicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+            focusedIndicatorColor = animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(alpha = 0.72f),
             unfocusedIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
         ),
     )
@@ -310,7 +311,7 @@ fun SourceInfoPanel(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = if (emphasized) {
-                MaterialTheme.colorScheme.primary
+                animateThemeColor(MaterialTheme.colorScheme.primary).value
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
             },
@@ -377,11 +378,11 @@ private fun SourceStatusBadge(
     idleLabel: String,
 ) {
     val (label, color) = when {
-        enablementChanging -> "切换中" to MaterialTheme.colorScheme.primary
+        enablementChanging -> "切换中" to animateThemeColor(MaterialTheme.colorScheme.primary).value
         enablementError != null -> "切换失败" to MaterialTheme.colorScheme.error
         !enabled -> "已停用" to MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f)
-        syncState is SnapshotState.Loading -> "同步中" to MaterialTheme.colorScheme.primary
-        commitState is SnapshotCommitState.Committing -> "写入中" to MaterialTheme.colorScheme.primary
+        syncState is SnapshotState.Loading -> "同步中" to animateThemeColor(MaterialTheme.colorScheme.primary).value
+        commitState is SnapshotCommitState.Committing -> "写入中" to animateThemeColor(MaterialTheme.colorScheme.primary).value
         syncState is SnapshotState.Error -> "同步失败" to MaterialTheme.colorScheme.error
         commitState is SnapshotCommitState.Failed -> "写入失败" to MaterialTheme.colorScheme.error
         snapshot != null -> "已就绪" to Color(0xFF009673)

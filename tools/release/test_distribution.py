@@ -45,11 +45,27 @@ class DistributionTest(unittest.TestCase):
                 path.write_bytes(key.encode())
 
     def write_metadata(self):
-        win = dict(self.info, size=self.update.stat().st_size, sha256=sha256(self.update))
+        win = dict(self.info, portable=True, size=self.update.stat().st_size, sha256=sha256(self.update))
         self.update.with_name("lmusic-windows-x64.json").write_bytes(json.dumps(win).encode())
 
     def bundle(self):
         return assemble(self.info, self.source, self.out, ORIGIN)
+
+    def test_reject_legacy_update_only_archive(self):
+        path = self.update.with_name("lmusic-windows-x64.json")
+        data = json.loads(path.read_bytes())
+        del data["portable"]
+        path.write_bytes(json.dumps(data).encode())
+        with self.assertRaises(ReleaseError):
+            self.bundle()
+
+    def test_summary_precedes_details_in_published_notes(self):
+        summary = "可以从上次的位置继续播放。"
+        self.prepare(latest(LOG.replace("### 调整", f"### 更新简报\n\n{summary}\n\n### 调整")))
+        self.bundle()
+        self.assertEqual(json.loads((self.out / "latest.json").read_bytes())["summary"], summary)
+        notes = (self.out / "notes.md").read_text("utf8")
+        self.assertLess(notes.index(summary), notes.index("### 调整"))
 
     def test_dual_downloads_and_scope(self):
         (self.source / "android/extra").write_bytes(b"ignored")
@@ -58,6 +74,9 @@ class DistributionTest(unittest.TestCase):
         self.assertEqual(len(list(self.out.iterdir())), len(PACKAGES) + 2)
         notes = (self.out / "notes.md").read_text("utf8")
         self.assertIn("[Android, Web] 保留播放位置。", notes)
+        self.assertIn("全部解压后运行 `Player.exe`", notes)
+        self.assertIs(info["assets"]["windows-x64-update"]["portable"], True)
+        self.assertEqual(list(self.out.glob("*.zip")), [self.out / self.update.name])
         self.assertIn("[Code signing policy](https://github.com/cy745/LMusic-KMP/blob/v1.2.0-beta.1/CODE_SIGNING.md)", notes)
         self.assertEqual(info["affectedPlatforms"], ["android", "web"])
         self.assertEqual(set(info["assets"]), {"windows-x64", "windows-x64-update", "android", "macos-arm64", "linux-x64"})

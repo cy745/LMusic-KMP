@@ -16,6 +16,7 @@
 
 package com.lalilu.llyricview
 
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -361,9 +362,9 @@ private fun CalibrationRingCard(
     val latestTap = taps.lastOrNull()
     val latestOnTap by rememberUpdatedState(onTap)
     val feedbackColor = when {
-        latestTap == null -> MaterialTheme.colorScheme.primary
-        abs(latestTap.errorMs) <= 40L -> MaterialTheme.colorScheme.tertiary
-        abs(latestTap.errorMs) <= 100L -> MaterialTheme.colorScheme.primary
+        latestTap == null -> animateThemeColor(MaterialTheme.colorScheme.primary).value
+        abs(latestTap.errorMs) <= 40L -> animateThemeColor(MaterialTheme.colorScheme.tertiary).value
+        abs(latestTap.errorMs) <= 100L -> animateThemeColor(MaterialTheme.colorScheme.primary).value
         else -> MaterialTheme.colorScheme.error
     }
 
@@ -371,7 +372,7 @@ private fun CalibrationRingCard(
         modifier = modifier,
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = animateThemeColor(MaterialTheme.colorScheme.surfaceContainer).value,
         ),
     ) {
         Box(
@@ -452,7 +453,7 @@ private fun FineTunePanel(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = animateThemeColor(MaterialTheme.colorScheme.surfaceContainerLow).value,
         shape = RoundedCornerShape(20.dp),
     ) {
         Column(
@@ -592,7 +593,7 @@ private fun CalibrationStatus(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = animateThemeColor(MaterialTheme.colorScheme.surfaceContainerLow).value,
         shape = RoundedCornerShape(20.dp),
     ) {
         Column(

@@ -1,13 +1,14 @@
 package com.lalilu.lplaylist.screen
 
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
 import com.lalilu.RemixIcon
 import com.lalilu.krouter.annotation.Destination
 import com.lalilu.lplaylist.viewmodel.PlaylistEditAction
 import com.lalilu.lplaylist.viewmodel.PlaylistEditVM
+import com.lalilu.navigation.smartbar.SmartBarColors
 import com.lalilu.navigation.*
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -42,7 +43,7 @@ data class PlaylistEditScreen(
                     title = { "删除歌单" },
                     icon = { RemixIcon.System.deleteBinLine },
                     longClick = { true },
-                    color = { Color(0xFFF5381D) },
+                    color = { MaterialTheme.colorScheme.error },
                     onAction = { vm.intent(PlaylistEditAction.Delete) }
                 )
             } else null
@@ -50,7 +51,7 @@ data class PlaylistEditScreen(
                 title = { if (vm.playlist.value == null) "创建歌单" else "更新歌单" },
                 icon = { RemixIcon.Design.editBoxFill },
                 longClick = { true },
-                color = { Color(0xFF0074FF) },
+                color = { SmartBarColors.Save },
                 onAction = { vm.intent(PlaylistEditAction.Confirm) }
             )
             listOfNotNull(

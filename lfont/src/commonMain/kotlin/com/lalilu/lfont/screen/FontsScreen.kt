@@ -35,7 +35,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import co.touchlab.kermit.Logger
@@ -46,6 +45,7 @@ import com.lalilu.krouter.annotation.Destination
 import com.lalilu.lfont.component.FontItemCard
 import com.lalilu.lfont.entity.FontItem
 import com.lalilu.lfont.viewmodel.FontsScreenVM
+import com.lalilu.navigation.smartbar.SmartBarColors
 import com.lalilu.navigation.AppRouter
 import com.lalilu.navigation.ScreenAction
 import com.lalilu.navigation.ScreenActionFactory
@@ -90,7 +90,7 @@ data object FontsScreen : Screen, ScreenInfoFactory, ScreenActionFactory, Screen
             val importAction = ScreenAction.Static(
                 title = { "导入" },
                 icon = { RemixIcon.System.addLine },
-                color = { Color(0xFF009673) },
+                color = { SmartBarColors.Select },
                 onAction = {
                     scope.launch {
                         val file = FileKit.openFilePicker(
@@ -112,7 +112,7 @@ data object FontsScreen : Screen, ScreenInfoFactory, ScreenActionFactory, Screen
             val selectAction = ScreenAction.Static(
                 title = { "选择" },
                 icon = { RemixIcon.Design.editBoxLine },
-                color = { Color(0xFF009673) },
+                color = { SmartBarColors.Select },
                 onAction = { vm.selector.isSelecting.value = true }
             )
             listOf(
@@ -136,20 +136,20 @@ data object FontsScreen : Screen, ScreenInfoFactory, ScreenActionFactory, Screen
                 ScreenAction.Static(
                     title = { "全选" },
                     icon = { RemixIcon.System.checkboxMultipleLine },
-                    color = { Color(0xFF00ACF0) },
+                    color = { SmartBarColors.SelectAll },
                     onAction = { vm.selector.selectAll(state.fonts) }
                 ),
                 ScreenAction.Static(
                     title = { "取消全选" },
                     icon = { RemixIcon.System.checkboxMultipleBlankLine },
-                    color = { Color(0xFFFF5100) },
+                    color = { SmartBarColors.DeselectAll },
                     onAction = { vm.selector.clear() }
                 ),
                 ScreenAction.Static(
                     title = { "删除" },
                     icon = { RemixIcon.System.deleteBinLine },
                     longClick = { true },
-                    color = { Color(0xFFF5381D) },
+                    color = { MaterialTheme.colorScheme.error },
                     onAction = { vm.deleteSelected() }
                 )
             )

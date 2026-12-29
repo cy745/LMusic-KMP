@@ -11,6 +11,7 @@ class SnapshotTest(unittest.TestCase):
     def test_downloads_keep_package_bytes_and_extension(self):
         cases = [
             ("windows", "LMusic-1.1.0-Windows-x64-Setup.exe", "Windows-x64-Setup.exe"),
+            ("windows-portable", "LMusic-1.1.0-Windows-x64.zip", "Windows-x64-Portable.zip"),
             ("macos", "com.lalilu.lmusic-1.0.0.dmg", "macOS-arm64.dmg"),
             ("android", "androidApp-release.apk", "Android.apk"),
             ("linux", "com.lalilu.lmusic_1.0.0_amd64.deb", "Linux-x64.deb"),
@@ -35,6 +36,9 @@ class SnapshotTest(unittest.TestCase):
             with self.assertRaises(ReleaseError):
                 stage("windows", source, output, self.sha)
             (source / "setup.exe").write_bytes(b"installer")
+            (source / "update.zip").write_bytes(b"internal")
+            with self.assertRaises(ReleaseError):
+                stage("windows-portable", source, output, self.sha)
             for platform in ("windows", "android", "macos", "linux"):
                 stage(platform, source, output, self.sha)
             self.assertEqual({p.suffix for p in output.iterdir()}, {".exe", ".apk", ".dmg", ".deb"})

@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.unit.IntSize
+import com.lalilu.coverHighlight
 import kotlin.math.roundToInt
 
 data class CoverPalette(
@@ -13,7 +14,9 @@ data class CoverPalette(
     val shadow: Color = base,
     val reflected: Color = base,
     val sideShare: Float = 1f,
-    val accent: Color = base.highlight(),
+    val accent: Color = base.coverHighlight(),
+    /** 全局主题、底栏和托盘共用的原始特征色。accent 为深色模式的强调色。 */
+    val feature: Color = base,
 ) {
     internal val sky = base.tint(1f, 103f / 255f)
     internal val bloom = side.tint(1f, minOf(108f / 255f, lightness(base) + (16f + 60f * sideShare) / 255f))
@@ -37,16 +40,6 @@ private fun Color.tint(gain: Float, limit: Float): Color {
     return Color(channel(red), channel(green), channel(blue))
 }
 
-// 前景色直接按色相拉亮，避免与白色插值把暖色和低饱和度封面冲成灰色。
-private fun Color.highlight(): Color {
-    val peak = maxOf(red, green, blue)
-    val range = peak - minOf(red, green, blue)
-    if (range < 12f / 255f) return Color(0xFFE8E8E8)
-    val chroma = minOf(.34f, .16f + .4f * range, 3f * range)
-    fun channel(v: Float) = 1f - (peak - v) * chroma / range
-    return Color(channel(red), channel(green), channel(blue))
-}
-
 private class Swatch(val index: Int = -1) {
     var count = 0
     var r = 0f
@@ -67,7 +60,7 @@ private class Swatch(val index: Int = -1) {
 private fun lightness(color: Color) = .23f * color.red + .68f * color.green + .09f * color.blue
 
 /** 取色只读取一次 64 × 64 缩略图。保留暗部面积，降低接近纯白的边框对主色的影响。 */
-internal fun ImageBitmap.coverPalette(): CoverPalette {
+fun ImageBitmap.coverPalette(): CoverPalette {
     val tile = ImageBitmap(64, 64)
     Canvas(tile).drawImageRect(this, srcSize = IntSize(width, height), dstSize = IntSize(64, 64), paint = Paint())
     val pixels = IntArray(64 * 64)
@@ -120,5 +113,5 @@ internal fun ImageBitmap.coverPalette(): CoverPalette {
         remaining -= n
         if (remaining == 0) break
     }
-    return CoverPalette(base, side, shadow, reflected, share, feature.highlight())
+    return CoverPalette(base, side, shadow, reflected, share, feature.coverHighlight(), feature)
 }

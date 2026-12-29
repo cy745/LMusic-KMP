@@ -1,5 +1,7 @@
 package com.lalilu.lhome.component
 
+import com.lalilu.themeBackground
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -79,7 +81,7 @@ fun SongAlbumInfoCard(
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(
             width = 0.5.dp,
-            color = MaterialTheme.colorScheme.primary.copy(0.1f)
+            color = animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(0.1f)
         ),
         tonalElevation = 2.dp,
         onClick = onClick
@@ -112,7 +114,7 @@ fun SongAlbumInfoCard(
                     Box(
                         modifier = coverModifier.size(60.dp)
                             .clip(shape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .themeBackground(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(0.1f), shape),
                         contentAlignment = Alignment.Center
                     ) {

@@ -16,6 +16,7 @@
 
 package com.lalilu.navigation.smartbar
 
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,7 +77,7 @@ private fun MoreActionPanelDialogContent(
             .padding(bottom = 8.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.onBackground.copy(0.1f)),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.background,
+        color = animateThemeColor(MaterialTheme.colorScheme.background).value,
     ) {
         Column(
             modifier = Modifier

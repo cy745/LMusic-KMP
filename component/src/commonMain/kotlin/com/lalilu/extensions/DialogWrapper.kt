@@ -16,6 +16,7 @@
 
 package com.lalilu.extensions
 
+import com.lalilu.themeBackground
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -179,7 +180,7 @@ object DialogWrapper : DialogHost, DialogContext {
                     modifier = Modifier
                         .wrapContentHeight()
                         .fillMaxWidth()
-                        .background(color = backgroundColor ?: MaterialTheme.colorScheme.background),
+                        .themeBackground(backgroundColor ?: MaterialTheme.colorScheme.background),
                     targetState = dialogItem,
                     label = "",
                     transitionSpec = {

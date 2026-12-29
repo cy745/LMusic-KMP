@@ -1,5 +1,6 @@
 package com.lalilu.lmedia.screen
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -232,7 +233,7 @@ private fun SandboxFileCard(
 
     Surface(
         modifier = modifier.fillMaxWidth().animateContentSize(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = animateThemeColor(MaterialTheme.colorScheme.surfaceContainerLow).value,
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)),
     ) {
@@ -377,7 +378,7 @@ private fun SandboxMessageCard(
         color = if (isError) {
             MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
         } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+            animateThemeColor(MaterialTheme.colorScheme.surfaceContainerLow).value
         },
         shape = RoundedCornerShape(16.dp),
     ) {

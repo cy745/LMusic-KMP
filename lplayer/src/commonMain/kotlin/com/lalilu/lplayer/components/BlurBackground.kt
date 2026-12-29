@@ -1,11 +1,14 @@
 package com.lalilu.lplayer.components
 
+import com.lalilu.themeBackground
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -18,7 +21,6 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -40,9 +42,6 @@ import com.lalilu.RemixIcon
 import co.touchlab.kermit.Logger
 import com.lalilu.common.ext.io
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
 import org.jetbrains.compose.resources.vectorResource
 import kotlin.math.roundToInt
 import kotlin.time.Duration
@@ -121,7 +120,7 @@ private class CoverLoadTimeoutException : Exception("cover load timed out")
  * 它与 [BlurBackgroundViewModel.imageState]（"当前该显示哪张图"）是正交的两件事：
  * 相位只驱动"加载中"的附加视觉（旧封面加糊 + 白色遮罩），不参与 [AnimatedContent] 的转场身份，
  * 所以相位的来回变化不会产生任何多余的淡入淡出——转场始终只由"位图换了没"触发。
- * 失败态不在相位里：它由 [BlurBackgroundViewModel.imageState] 置 null 切到占位背景表达。
+ * 加载失败时结束加载相位，保留已有的封面和色板。
  *
  * @param source 进入加载时仍在显示的那张旧封面，用来判定"遮罩归属哪张图"。
  *               冷启动时没有旧封面，这里为 null，也就没有可归属的遮罩。
@@ -149,8 +148,7 @@ class BlurBackgroundViewModel : ViewModel() {
     /**
      * 当前该显示的封面。
      *
-     * null 有两种来源：冷启动还没有任何加载结果，以及本次加载失败/超时。
-     * 两种情况都会让 [DefaultBlurBackground] 显示占位背景。
+     * 首张封面加载成功前为 null，后续加载失败时保留已有封面和色板。
      */
     val imageState = mutableStateOf<ImageBitmap?>(null)
 
@@ -165,26 +163,22 @@ class BlurBackgroundViewModel : ViewModel() {
     /**
      * 非空表示本次加载失败，保持到下一次 [loadImage] 开始。
      *
-     * 目前只作可观测性记录：UI 的失败态由 [imageState] 置 null 驱动，没有消费方。
+     * 只作可观测性记录，不清空已显示的封面。
      */
     val errorState = mutableStateOf<Throwable?>(null)
 
     internal val palette = mutableStateOf<CoverPalette?>(null)
-    val bgColorState = MutableStateFlow<Color?>(null)
-    val contentColorState = MutableStateFlow<Color?>(null)
 
     suspend fun loadImage(
         context: PlatformContext,
         imageData: Any?,
         size: Int = 1200,
-        sampleDisplayedCover: Boolean = false,
     ) = withContext(Dispatchers.Unconfined) {
         errorState.value = null
         if (imageData == null) {
             loadingState.value = null
             // 切歌瞬间曲目可能短暂为空（队列的一个中间快照），此时**不能**把当前封面清掉：
             // 清掉就等于旧图直接消失，等新图到达再"啪"地出现，过渡动画自然也没了。
-            // 真的没有封面（冷启动 / 加载失败）由后面的失败路径负责切到占位背景。
             if (imageState.value != null) {
                 logger.i { "封面数据暂时为空，保留当前封面等下一次数据" }
             }
@@ -193,39 +187,17 @@ class BlurBackgroundViewModel : ViewModel() {
 
         // 本次加载开始前先记下"此刻仍在显示的那张图"：加载期间 imageState 不动，旧封面继续显示，
         // 它同时也是加载遮罩（LoadingPhase.source）的归属对象；
-        // 只有真的拿到新图才会替换它，失败/超时则走 imageState = null 的占位背景。
+        // 只有真的拿到新图才会替换它。
         val lastDisplayed = imageState.value
         logger.i {
             "开始加载封面 data=${imageData::class.simpleName} 当前显示=${lastDisplayed != null}"
-        }
-
-        val paletteFetch = if (sampleDisplayedCover) null else async(Dispatchers.io) {
-            val request = ImageRequest.Builder(context)
-                .data(imageData)
-                .size(400)
-                .build()
-
-            val imageLoader = SingletonImageLoader.get(context)
-            val result = imageLoader.fetchWithRetry(request)
-
-            ensureActive()
-
-            val image = result.image
-            val color = image?.toBitmap()?.toImageBitmap()
-                ?.themeColorOrNullLocal(maxColors = 8)
-                ?: Color.DarkGray
-
-            ensureActive()
-
-            bgColorState.value = color
-            contentColorState.value = Color.White.compositeOver(color)
         }
 
         val coverFetch = async(Dispatchers.io) {
             val request = ImageRequest.Builder(context)
                 .data(imageData)
                 .size(size)
-                .apply { if (sampleDisplayedCover) readableCover() }
+                .apply { readableCover() }
                 .build()
 
             ensureActive()
@@ -237,7 +209,7 @@ class BlurBackgroundViewModel : ViewModel() {
             // 2. 慢路径：需要网络加载（这里不关心它的实现），通常超过 150ms；
             //    - 150ms 仍未完成：旧封面变糊并淡入一层白色遮罩（LoadingBlur / veilAlpha）；
             //    - 10s 内完成：新图带着模糊淡入并逐渐清晰，旧封面与遮罩随后淡出；
-            //    - 超过 10s：放弃本次加载，切到占位背景。
+            //    - 超过 10s：放弃本次加载，保留原封面。
             // 请求只在这里发起，计时与相位判断全部交给下面的 fastPath / slowPath。
             // 窗口内的失败会重试：真正决定"没有封面"的是加载超时，不是第一次请求的结果。
             imageLoader.fetchWithRetry(request)
@@ -267,18 +239,14 @@ class BlurBackgroundViewModel : ViewModel() {
             ?.toBitmap()
             ?.toImageBitmap()
 
-        // 大屏在显示前只对胜出的解码结果取色，加载慢、失败或被取消均保留上一张图的颜色。
-        val seed = if (sampleDisplayedCover && bitmap != null) withContext(Dispatchers.io) {
+        // 手机和宽屏都只对即将显示的封面取色，避免独立请求与显示的封面错位。
+        val colors = if (bitmap != null) withContext(Dispatchers.io) {
             runCatching { bitmap.coverPalette() }.getOrElse { CoverPalette(Color.DarkGray) }
         } else null
         ensureActive()
         loadingState.value = null
         if (bitmap != null) {
-            if (seed != null) {
-                palette.value = seed
-                bgColorState.value = seed.base
-                contentColorState.value = Color.White
-            }
+            palette.value = colors
             logger.i { "封面就绪，替换当前封面（VM=#$instanceId）" }
             imageState.value = bitmap
         } else {
@@ -293,8 +261,6 @@ class BlurBackgroundViewModel : ViewModel() {
             )
             errorState.value = failure
         }
-
-        paletteFetch?.await()
     }
 }
 
@@ -370,6 +336,7 @@ fun DefaultBlurBackground(
     imageData: () -> Any?,
     onColorPairFetched: (bgColor: Color, contentColor: Color) -> Unit,
     blurProgress: () -> Float,
+    imageModifier: @Composable BoxWithConstraintsScope.(ImageBitmap?) -> Modifier = { Modifier },
     onWidePalette: ((CoverPalette) -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier = modifier.clipToBounds()) {
@@ -380,15 +347,10 @@ fun DefaultBlurBackground(
         LaunchedEffect(vm) { compositionLogger.i { "封面 VM 绑定到组合：#${vm.instanceId}" } }
         val windowInfo = LocalWindowInfo.current
         val wideCover = onWidePalette != null
-        if (onWidePalette != null) {
-            val palette = vm.palette.value
-            if (palette != null) LaunchedEffect(palette) { onWidePalette(palette) }
-        }
-
-        LaunchedEffect(Unit) {
-            vm.bgColorState
-                .onEach { onColorPairFetched(it ?: Color.DarkGray, Color.White) }
-                .launchIn(this)
+        val palette = vm.palette.value
+        if (palette != null) LaunchedEffect(palette, wideCover) {
+            onWidePalette?.invoke(palette)
+            onColorPairFetched(palette.feature, Color.White)
         }
 
         LaunchedEffect(imageData()) {
@@ -398,7 +360,7 @@ fun DefaultBlurBackground(
             val windowWidth = windowInfo.containerSize.width.takeIf { it > 0 } ?: constraints.maxWidth
             // 两种展示模式使用同一份足以铺开的封面，切换时无需重新加载。
             val size = if (wideCover) windowWidth.coerceAtMost(2048) else minOf(windowWidth, constraints.maxWidth)
-            vm.loadImage(context, imageData(), size.coerceAtLeast(1), sampleDisplayedCover = wideCover)
+            vm.loadImage(context, imageData(), size.coerceAtLeast(1))
         }
 
         // 加载中遮罩的归属引用。它必须活到淡出动画结束：如果直接读 loadingState 判断归属，
@@ -431,8 +393,10 @@ fun DefaultBlurBackground(
             modifier = Modifier.fillMaxSize(),
             targetState = vm.imageState.value,
             transitionSpec = {
-                // 旧封面不淡出，并保留到新封面的淡入动画结束；新封面始终绘制在上层。
-                (fadeIn(tween(500)) togetherWith ExitTransition.KeepUntilTransitionsFinished)
+                // 大屏封面的渐隐边缘会透出下层，旧图需在新图淡入结束前同步消退。
+                val exit = if (wideCover) fadeOut(tween(300, delayMillis = 200))
+                    else ExitTransition.KeepUntilTransitionsFinished
+                (fadeIn(tween(500)) togetherWith exit)
                     .apply { targetContentZIndex = 1f }
             }
         ) { cover ->
@@ -461,13 +425,14 @@ fun DefaultBlurBackground(
                 }
             }
 
-            // 占位背景：冷启动还没有任何图，或本次加载失败/超时（imageState 被置 null）。
+            val artwork = imageModifier(this@BoxWithConstraints, cover)
+            // 首张封面加载成功前显示占位背景。
             // 与图片分支共用同一套模糊与压黑，切换时亮度不会跳；图标随 blurProgress 一起淡出。
             if (cover == null) {
                 Box(
-                    modifier = Modifier
+                    modifier = artwork
                         .fillMaxSize()
-                        .background(color = MaterialTheme.colorScheme.primaryContainer)
+                        .themeBackground(MaterialTheme.colorScheme.primaryContainer)
                         // 与 Modifier.blur(Unbounded) 等价，但半径在图层阶段求值（只重绘不重组）
                         .graphicsLayer {
                             val radiusPx = targetBlur().toPx().coerceAtLeast(0f)
@@ -491,7 +456,7 @@ fun DefaultBlurBackground(
                     Icon(
                         imageVector = vectorResource(RemixIcon.Media.music2Line),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tint = animateThemeColor(MaterialTheme.colorScheme.onPrimaryContainer).value,
                         modifier = Modifier
                             .size(72.dp)
                             .graphicsLayer {
@@ -503,7 +468,7 @@ fun DefaultBlurBackground(
             }
 
             Image(
-                modifier = Modifier
+                modifier = artwork
                     .fillMaxSize()
                     .scaleBlur(
                         scale = 0.4f,

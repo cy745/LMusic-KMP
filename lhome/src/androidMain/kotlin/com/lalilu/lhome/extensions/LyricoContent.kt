@@ -1,5 +1,6 @@
 package com.lalilu.lhome.extensions
 
+import com.lalilu.animateThemeColor
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -61,7 +62,7 @@ class LyricoContent : SlotContent {
                 }
             },
             colors = ButtonDefaults.elevatedButtonColors(),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(0.08f)),
+            border = BorderStroke(1.dp, animateThemeColor(MaterialTheme.colorScheme.primary).value.copy(0.08f)),
             shape = RoundedCornerShape(4.dp),
         ) {
             Text(text = "Lyrico 编辑")

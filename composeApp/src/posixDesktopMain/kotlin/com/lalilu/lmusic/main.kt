@@ -2,10 +2,9 @@
 
 package com.lalilu.lmusic
 
-import androidx.compose.foundation.background
+import com.lalilu.themeBackground
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -97,7 +96,7 @@ private fun ComposeWindowScope.DesktopContent(
     ) {
         ProvideDesktopScrollbars(onDragChanged = { draggingScrollbar.value = it }) {
             AppTheme {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                Box(Modifier.fillMaxSize().themeBackground()) {
                     DesktopWindowFrame(app) {
                         ScreenModeHandler { AppContent(Modifier) }
                     }

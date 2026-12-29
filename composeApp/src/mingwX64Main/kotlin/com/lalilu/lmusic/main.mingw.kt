@@ -17,6 +17,7 @@ package com.lalilu.lmusic
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
+import com.lalilu.themeBackground
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -69,9 +70,11 @@ import kotlinx.coroutines.runBlocking
  */
 @OptIn(ExperimentalForeignApi::class)
 fun main(args: Array<String>) {
-    if (!WindowsSession.managed && com.lalilu.lmusic.win32.lm_reopen_player()) return
     WindowsSession.start(args)
-    com.lalilu.lmusic.media.lm_use_launcher_identity(if (WindowsSession.managed) 1 else 0)
+    if (!WindowsSession.managed && com.lalilu.lmusic.win32.lm_reopen_player()) return
+    if (WindowsSession.portableData == null) {
+        com.lalilu.lmusic.media.lm_use_launcher_identity(if (WindowsSession.managed) 1 else 0)
+    }
     WindowsSession.run()
 }
 
@@ -155,7 +158,7 @@ private fun startDesktop(
                             ProvideDesktopScrollbars(onDragChanged = { draggingScrollbar.value = it }) {
                                 // Keep the page background outside the size gate and its fade, including during resize.
                                 AppTheme {
-                                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                                    Box(Modifier.fillMaxSize().themeBackground()) {
                                         ScreenModeHandler {
                                             val content = if (WindowsSession.managed) Modifier.drawWithContent {
                                                 drawContent()

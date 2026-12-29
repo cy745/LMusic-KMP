@@ -21,7 +21,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
+import com.lalilu.themeBackground
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -163,7 +163,7 @@ fun NavigationSmartBar(
             modifier = barModifier
                 .fillMaxWidth()
                 .pointerInput(Unit) {}
-                .background(color = MaterialTheme.colorScheme.background.copy(0.9f))
+                .themeBackground(MaterialTheme.colorScheme.background.copy(alpha = SmartBarOpacity))
                 .navigationBarsPadding()
                 .imePadding()
                 .height(SmartBarContentHeight)

@@ -1,6 +1,7 @@
 package com.lalilu.lmusic.screen
 
 import androidx.compose.animation.core.animateFloatAsState
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -71,8 +72,10 @@ internal fun SidebarCell(
     val colors = MaterialTheme.colorScheme
     val hovered by interactions.collectIsHoveredAsState()
     val accent = !source && selection == SidebarSelection.Primary
+    val selectionFill = if (accent) animateThemeColor(colors.primaryContainer) else null
+    val selectionInk = if (accent) animateThemeColor(colors.onPrimaryContainer) else null
     val base = when {
-        accent -> colors.primaryContainer
+        selectionFill != null -> selectionFill.value
         source || selection == SidebarSelection.Subdued -> colors.scrim.copy(alpha = 0.18f)
         compact > 0f -> colors.onSurface.copy(alpha = compact * if (hovered) 0.1f else 0.055f)
         else -> Color.Transparent
@@ -135,8 +138,8 @@ internal fun SidebarCell(
             is SidebarItem.Visit -> row.info
             else -> return@Row
         }
-        val text = lerp(if (accent) colors.onPrimaryContainer else colors.onSurface, colors.onSurface, lift)
-        val secondary = lerp(if (accent) colors.onPrimaryContainer else colors.onSurfaceVariant, colors.onSurfaceVariant, lift)
+        val text = lerp(selectionInk?.value ?: colors.onSurface, colors.onSurface, lift)
+        val secondary = lerp(selectionInk?.value ?: colors.onSurfaceVariant, colors.onSurfaceVariant, lift)
         val alpha = if (source) 0.73f else 1f
         if (info.icon != null || info.cover != null || compact > 0f) {
             SidebarArtwork(info, secondary.copy(alpha = alpha), compact)
@@ -148,7 +151,7 @@ internal fun SidebarCell(
                 fontWeight = FontWeight.Medium, color = text.copy(alpha = alpha))
             if (info.subtitle != null) {
                 Text(info.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
-                    fontSize = 9.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, color = secondary.copy(alpha = alpha * 0.60f))
+                    fontSize = 9.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, color = secondary.copy(alpha = alpha * if (accent) 0.88f else 0.60f))
             }
         }
     }

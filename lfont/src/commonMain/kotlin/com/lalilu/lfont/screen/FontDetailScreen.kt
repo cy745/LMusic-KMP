@@ -16,6 +16,7 @@
 
 package com.lalilu.lfont.screen
 
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -99,7 +100,7 @@ private fun FontDetailScreenContent(
     fileName: String,
 ) {
     val previewFont = rememberPreviewFont(fileName)
-    val background = MaterialTheme.colorScheme.background
+    val background = animateThemeColor(MaterialTheme.colorScheme.background).value
 
     val statusBar = WindowInsets.statusBars.asPaddingValues()
     val navigationBar = WindowInsets.navigationBars.asPaddingValues()

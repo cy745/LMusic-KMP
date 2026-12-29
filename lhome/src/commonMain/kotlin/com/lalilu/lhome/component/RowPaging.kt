@@ -1,5 +1,6 @@
 package com.lalilu.lhome.component
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -115,7 +116,7 @@ private fun PagingButton(
         },
         tween(140),
     )
-    val fill = contentColor.copy(alpha = stateAlpha).compositeOver(colors.secondaryContainer.copy(alpha = 0.93f))
+    val fill = contentColor.copy(alpha = stateAlpha).compositeOver(animateThemeColor(colors.secondaryContainer).value.copy(alpha = 0.93f))
     // 淡出开始就把命中区域交还给卡片，阴影单独淡出以免被透明图层裁掉。
     val click = if (visible) {
         Modifier.clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)

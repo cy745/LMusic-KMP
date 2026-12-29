@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from release import build_release, order, parse_changelog, ReleaseError
+from release import build_release, order, parse_changelog, render_notes, ReleaseError
 
 
 NOTES = """# 更新日志
@@ -28,6 +28,13 @@ NOTES = """# 更新日志
 
 
 class ReleaseTest(unittest.TestCase):
+    def test_summary_in_embedded_metadata(self):
+        notes = NOTES.replace("### 新功能", "### 更新简报\n\n播放体验更新。\n\n### 新功能")
+        data = parse_changelog(notes, "1.0.0")
+        self.assertEqual(data["summary"], "播放体验更新。")
+        self.assertIn("播放体验更新。\n\n### 新功能", render_notes(data))
+        self.assertNotIn("summary", parse_changelog(notes, "1.0.0-beta.1"))
+
     def test_stable_and_beta(self):
         self.assertEqual(parse_changelog(NOTES, "1.0.0")["features"], ["示例"])
         beta = parse_changelog(NOTES, "1.0.0-beta.1")
@@ -77,6 +84,10 @@ class ReleaseTest(unittest.TestCase):
                            "com.lalilu.lmusic|2026122401|1.0.1", "com.lalilu.lmusic|2026122401|1.0.0"):
                 with zipfile.ZipFile(base / "update.zip", "w") as z:
                     z.writestr("nd-manifest", header + "\n")
+                    for name in ("Player.exe", "data.kres", "icudtl.dat", "skiko-windows-x64.dll",
+                                 "tag.dll", "tag_c.dll", "z.dll", "vlc/libvlc.dll", "vlc/libvlccore.dll",
+                                 "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+                        z.writestr(name, b"test")
                 if header != "com.lalilu.lmusic|2026122401|1.0.0":
                     with self.assertRaises(ReleaseError):
                         build_release("1.0.0", base, out)
@@ -84,6 +95,16 @@ class ReleaseTest(unittest.TestCase):
             build_release("1.0.0", base, out)
             data = json.loads((out / "lmusic-windows-x64.json").read_text(encoding="utf8"))
             archive = (out / "LMusic-1.0.0-Windows-x64.zip").read_bytes()
+            self.assertIs(data["portable"], True)
+            self.assertEqual(len(list(out.glob("*.zip"))), 1)
+            with zipfile.ZipFile(base / "update.zip", "a") as z:
+                z.writestr("update.zip", b"nested")
+            with self.assertRaisesRegex(ReleaseError, "update.zip"):
+                build_release("1.0.0", base, out)
+            with zipfile.ZipFile(base / "update.zip", "w") as z:
+                z.writestr("nd-manifest", header + "\n")
+            with self.assertRaisesRegex(ReleaseError, "Player.exe"):
+                build_release("1.0.0", base, out)
             self.assertEqual(data["sha256"], hashlib.sha256(archive).hexdigest())
             self.assertEqual(data["size"], len(archive))
             self.assertEqual((out / "LMusic-1.0.0-Windows-x64-Setup.exe").read_bytes(), b"test")

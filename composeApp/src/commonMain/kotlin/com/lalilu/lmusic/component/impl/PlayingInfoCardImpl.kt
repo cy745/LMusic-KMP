@@ -3,6 +3,7 @@ package com.lalilu.lmusic.component.impl
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import com.lalilu.lmusic.component.PlayingInfoCard
 import com.lalilu.lplayer.LPlayer
 import com.lalilu.lplayer.action.PlayerAction
@@ -11,6 +12,7 @@ import kotlinx.coroutines.isActive
 
 @Composable
 fun PlayingInfoCardImpl(
+    feature: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {}
 ) {
@@ -34,9 +36,13 @@ fun PlayingInfoCardImpl(
 
     PlayingInfoCard(
         modifier = modifier,
+        feature = feature,
+        durationMs = currentDuration.value,
+        onSeek = { PlayerAction.SeekTo(it).action() },
         currentPlaying = { currentPlaying.value },
         currentProgress = {
-            (currentPosition.value / currentDuration.value.toFloat()).coerceIn(0f, 1f)
+            val duration = currentDuration.value
+            if (duration > 0) (currentPosition.value / duration.toFloat()).coerceIn(0f, 1f) else 0f
         },
         isPlaying = { isPlaying.value },
         hasNext = { hasNext.value },

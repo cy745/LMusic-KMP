@@ -16,6 +16,7 @@
 
 package com.lalilu.lmedia.dialog
 
+import com.lalilu.animateThemeColor
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
@@ -28,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
@@ -83,13 +83,13 @@ private fun SortPanelDialogContent(
     onUpdateSortConfig: (SortConfig) -> Unit = {},
     onDismiss: () -> Unit = {}
 ) {
+    val ink = animateThemeColor(MaterialTheme.colorScheme.onSurface).value
+    val descriptionInk = animateThemeColor(MaterialTheme.colorScheme.onSurfaceVariant)
     val colors = FilterChipDefaults.filterChipColors(
-        selectedContainerColor = Color(0xFF029DF3),
-        selectedLabelColor = Color.Black,
-        labelColor = MaterialTheme.colorScheme.onBackground,
-        containerColor = MaterialTheme.colorScheme.onSurface
-            .compositeOver(MaterialTheme.colorScheme.surface)
-            .copy(alpha = 0.05f)
+        selectedContainerColor = animateThemeColor(MaterialTheme.colorScheme.primaryContainer).value,
+        selectedLabelColor = animateThemeColor(MaterialTheme.colorScheme.onPrimaryContainer).value,
+        labelColor = ink,
+        containerColor = ink.copy(alpha = 0.05f)
     )
 
     Surface(
@@ -99,9 +99,10 @@ private fun SortPanelDialogContent(
             .padding(horizontal = 16.dp)
             .padding(bottom = 8.dp)
             .navigationBarsPadding(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onBackground.copy(0.1f)),
+        border = BorderStroke(1.dp, ink.copy(0.1f)),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.background,
+        color = animateThemeColor(MaterialTheme.colorScheme.surface).value,
+        contentColor = ink,
     ) {
         Grid(
             modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
@@ -124,6 +125,7 @@ private fun SortPanelDialogContent(
                         .gridItem(columnSpan = if (needSpanIndex == index) 6 else 3),
                     title = info.title,
                     subTitle = info.subTitle ?: "",
+                    descriptionColor = descriptionInk.value,
                     colors = colors,
                     selected = { selectedSortAction() == sortAction },
                     onClick = { onSelectSortAction(sortAction) }
@@ -136,7 +138,7 @@ private fun SortPanelDialogContent(
                     .padding(vertical = 4.dp)
                     .height(1.dp)
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.onBackground.copy(0.05f))
+                    .background(ink.copy(0.05f))
             )
 
             SortItem(
@@ -144,12 +146,9 @@ private fun SortPanelDialogContent(
                     .gridItem(columnSpan = 2),
                 title = "取消",
                 center = true,
-                selected = { true },
+                selected = { false },
                 onClick = { onDismiss() },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Color(0x52EF0606),
-                    selectedLabelColor = Color(0xFFEF0606),
-                ),
+                colors = colors,
             )
             SortItem(
                 modifier = Modifier
@@ -158,14 +157,7 @@ private fun SortPanelDialogContent(
                 center = true,
                 selected = { sortConfig().hideGroup },
                 onClick = { onUpdateSortConfig(sortConfig().let { it.copy(hideGroup = !it.hideGroup) }) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Color(0x523F51B5),
-                    selectedLabelColor = Color(0xFF3F51B5),
-                    labelColor = MaterialTheme.colorScheme.onBackground,
-                    containerColor = MaterialTheme.colorScheme.onSurface
-                        .compositeOver(MaterialTheme.colorScheme.surface)
-                        .copy(alpha = 0.05f)
-                ),
+                colors = colors,
             )
             SortItem(
                 modifier = Modifier
@@ -174,15 +166,7 @@ private fun SortPanelDialogContent(
                 center = true,
                 selected = { sortConfig().reverse },
                 onClick = { onUpdateSortConfig(sortConfig().let { it.copy(reverse = !it.reverse) }) },
-                colors = FilterChipDefaults.filterChipColors(
-                    disabledContainerColor = Color.LightGray,
-                    selectedContainerColor = Color(0x526A10F5),
-                    selectedLabelColor = Color(0xFF6A10F5),
-                    labelColor = MaterialTheme.colorScheme.onBackground,
-                    containerColor = MaterialTheme.colorScheme.onSurface
-                        .compositeOver(MaterialTheme.colorScheme.surface)
-                        .copy(alpha = 0.05f)
-                ),
+                colors = colors,
             )
         }
     }
@@ -194,6 +178,7 @@ private fun SortItem(
     enabled: Boolean = true,
     title: String,
     subTitle: String? = "",
+    descriptionColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     center: Boolean = false,
     colors: SelectableChipColors = FilterChipDefaults.filterChipColors(),
     selected: () -> Boolean,
@@ -230,8 +215,8 @@ private fun SortItem(
                         text = it,
                         fontSize = 10.sp,
                         lineHeight = 10.sp,
-                        fontWeight = FontWeight.Light,
-                        color = LocalContentColor.current.copy(0.5f)
+                        fontWeight = FontWeight.Normal,
+                        color = descriptionColor
                     )
                 }
             }

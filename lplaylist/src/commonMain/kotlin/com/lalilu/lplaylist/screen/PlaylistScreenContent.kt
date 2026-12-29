@@ -1,5 +1,6 @@
 package com.lalilu.lplaylist.screen
 
+import com.lalilu.animateThemeColor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -81,8 +82,8 @@ internal fun PlaylistScreenContent(
                     TextButton(
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(0.3f),
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.7f),
+                            containerColor = animateThemeColor(MaterialTheme.colorScheme.primaryContainer).value,
+                            contentColor = animateThemeColor(MaterialTheme.colorScheme.onPrimaryContainer).value,
                         ),
                         onClick = {
                             AppRouter.route("/pages/playlist/edit")
