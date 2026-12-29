@@ -133,6 +133,12 @@ internal class MediaCacheStore(
 
     // ── 账目与淘汰 ──
 
+    /** 只复用已由上游确认、且仍完整保存在磁盘上的文件长度。 */
+    fun completeSize(key: String): Long? {
+        loadUsage()
+        return usage[key]?.totalSize?.takeIf { it > 0 && filledSize(key) == it }
+    }
+
     /** 记一次使用。[totalSize] 由远端声明，用于判断"是否已完整缓存"。 */
     fun touch(key: String, totalSize: Long? = null, at: Long = clock()) {
         loadUsage()

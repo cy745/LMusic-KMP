@@ -23,7 +23,7 @@ import kotlin.time.TimeSource
  *
  * @property url 原始媒体地址（含协议与主机）
  * @property headers 访问该地址所需的请求头（认证等）
- * @property totalSize 远端文件总长度；0 表示未知，此时只能整文件透传缓存
+ * @property totalSize 远端文件总长度；0 表示待从实际播放响应中获取
  * @property contentType 媒体类型提示，为空时由字节自行嗅探
  */
 data class CachedOrigin(
@@ -41,8 +41,7 @@ data class CachedOrigin(
  */
 internal class UpstreamStatusException(
     val statusCode: Int,
-    url: String,
-) : IllegalStateException("上游返回 $statusCode：$url")
+) : IllegalStateException("上游返回 $statusCode")
 
 /**
  * 用普通 HTTP Range 请求访问上游。
@@ -89,32 +88,53 @@ internal class HttpRangeUpstream(
         target: UpstreamTarget,
         start: Long,
         endInclusive: Long?,
+        onSize: (Long?) -> Unit,
         onChunk: suspend (ByteArray) -> Unit,
     ) {
         val origin = mutex.withLock { origins[target.token] }
             ?: throw IllegalStateException("缓存键没有对应的上游：${target.token}")
 
         val startedAt = TimeSource.Monotonic.markNow()
-        upstreamLogger.i { "上游请求 ${target.token} bytes=$start-${endInclusive ?: ""} → ${origin.url}" }
+        upstreamLogger.i { "上游请求 ${target.token} bytes=$start-${endInclusive ?: ""}" }
         http.prepareGet(origin.url) {
             origin.headers.forEach { (name, value) -> header(name, value) }
             header(HttpHeaders.Range, "bytes=$start-${endInclusive ?: ""}")
         }.execute { response ->
-            if (!response.status.isSuccess()) {
-                throw UpstreamStatusException(response.status.value, origin.url)
+            val contentRange = response.headers[HttpHeaders.ContentRange]
+            // 升级前缓存的完整文件没有长度记录，从 EOF 续传时只有这个响应能确认它已完整。
+            if (response.status == HttpStatusCode.RequestedRangeNotSatisfiable &&
+                target.totalSize <= 0 && start > 0 && contentRange.equals("bytes */$start", ignoreCase = true)
+            ) {
+                onSize(start)
+                return@execute
             }
+            if (!response.status.isSuccess()) {
+                throw UpstreamStatusException(response.status.value)
+            }
+            val fullLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+                ?.takeIf { response.status == HttpStatusCode.OK && it > 0 && response.headers[HttpHeaders.ContentEncoding] == null }
             // 从中间开始却拿到 200：上游忽略了 Range，字节其实是从 0 开始的。
             // 照单全收会把"文件开头"写进缓存中间位置，整份缓存从此错位。
             if (start > 0L && response.status != HttpStatusCode.PartialContent) {
-                throw IllegalStateException("上游不支持 Range：${origin.url}")
+                if (target.totalSize <= 0 && fullLength == start) {
+                    onSize(start)
+                    return@execute
+                }
+                throw IllegalStateException("上游不支持 Range")
             }
             // 回了 206 但起点不是我们要的：同样会把字节写错位置，直接丢弃这次响应。
-            val contentRangeStart = RangeHeader.startFromContentRange(response.headers[HttpHeaders.ContentRange])
+            val contentRangeStart = RangeHeader.startFromContentRange(contentRange)
             if (contentRangeStart != null && contentRangeStart != start) {
                 throw IllegalStateException(
-                    "上游返回了错误的区间起点（请求 $start，实际 $contentRangeStart）：${origin.url}"
+                    "上游返回了错误的区间起点（请求 $start，实际 $contentRangeStart）"
                 )
             }
+            // 206 的 Content-Length 仅代表本次分段，不一定等于整首长度。
+            onSize(
+                if (response.status == HttpStatusCode.PartialContent && contentRangeStart == start) {
+                    RangeHeader.totalSizeFromContentRange(contentRange)?.takeIf { it > start }
+                } else fullLength
+            )
             val channel = response.bodyAsChannel()
             var received = 0L
             while (true) {

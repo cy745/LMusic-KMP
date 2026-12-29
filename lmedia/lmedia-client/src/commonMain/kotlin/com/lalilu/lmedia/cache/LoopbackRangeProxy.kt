@@ -23,6 +23,7 @@ import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeBuffer
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -34,6 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -52,12 +54,13 @@ internal interface RangeUpstream {
 
     /**
      * 从远端拉取 `[start, endInclusive]`（闭区间；[endInclusive] 为 null 表示到文件末尾），
-     * 按到达顺序回调。[onChunk] 返回后才会继续拉取下一段。
+     * 先通过 [onSize] 回报文件总长度（未知为 null），再按到达顺序回调 [onChunk]。
      */
     suspend fun fetch(
         target: UpstreamTarget,
         start: Long,
         endInclusive: Long?,
+        onSize: (Long?) -> Unit,
         onChunk: suspend (ByteArray) -> Unit,
     )
 }
@@ -145,6 +148,7 @@ internal class LoopbackRangeProxy(
     ) {
         var readers: Int = 0
         var error: Throwable? = null
+        val responseSize = CompletableDeferred<Long?>()
     }
 
     /** 启动代理并返回基地址；重复调用返回同一地址。 */
@@ -229,15 +233,16 @@ internal class LoopbackRangeProxy(
         val job = downloadScope.launch(start = CoroutineStart.LAZY) {
             try {
                 // 写入串行化：缓存是只追加的连续前缀，两个写者会把它写坏
-                lockFor(key).withLock { downloadLocked(key, target) }
+                lockFor(key).withLock { downloadLocked(key, target, entry) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (throwable: Throwable) {
                 // 上游 404/断网都是正常业务结果：记下原因让读端回明确的状态码。
                 // 这里绝不能让异常逃出任务——它是独立作用域里 launch 出来的，逃出去就是进程崩溃。
                 entry.error = throwable
-                logger.w(messageString = "补缓存失败 key=$key：${throwable.message}")
+                logger.w(messageString = "补缓存失败 key=$key：${throwable::class.simpleName}")
             } finally {
+                entry.responseSize.complete(null)
                 // 完成的记录必须摘掉，否则每听一首就多留一条（任务对象本身也不小）
                 downloadsGuard.withLock {
                     if (downloads[key] === entry) downloads.remove(key)
@@ -272,14 +277,16 @@ internal class LoopbackRangeProxy(
      * 一次补齐而不是只补到某个偏移：读的人随时可以取走已经落盘的部分，多下的那截本来也会
      * 成为离线缓存，不存在"为了一次 seek 白下"的问题。
      */
-    private suspend fun downloadLocked(key: String, target: UpstreamTarget) {
+    private suspend fun downloadLocked(key: String, target: UpstreamTarget, entry: Download) {
         markActive(key)
         try {
             // 远端文件被换成更小的文件时，旧缓存的前缀比新文件还长，必须重建
             cache.ensureConsistent(key, target.totalSize)
             val cached = cache.filledSize(key)
-            if (target.totalSize > 0L && cached >= target.totalSize) {
-                cache.touch(key, target.totalSize)
+            var total = target.totalSize.takeIf { it > 0 } ?: cache.completeSize(key)
+            if (cached == total) {
+                cache.touch(key, total)
+                entry.responseSize.complete(total)
                 return
             }
 
@@ -292,7 +299,10 @@ internal class LoopbackRangeProxy(
             var written = 0L
             var nextReport = PROGRESS_STEP_BYTES
             try {
-                upstream.fetch(target = target, start = cached, endInclusive = null) { bytes ->
+                upstream.fetch(target, cached, endInclusive = null, onSize = { size ->
+                    total = total ?: size
+                    entry.responseSize.complete(total)
+                }) { bytes ->
                     sink.write(bytes)
                     written += bytes.size
                     // 边下边报进度：提取要能在 1MB / 30% 这些早期节点就介入，
@@ -307,7 +317,7 @@ internal class LoopbackRangeProxy(
             } finally {
                 sink.close()
             }
-            cache.touch(key, target.totalSize)
+            cache.touch(key, total)
             logger.i {
                 "补缓存完成 key=$key 共 ${cache.filledSize(key)}B 用时 ${clock() - startedAt}ms"
             }
@@ -364,93 +374,58 @@ internal class LoopbackRangeProxy(
             return
         }
 
-        val total = target.totalSize
-        val resolution = RangeHeader.resolve(request.headers[HttpHeaders.Range], total)
-
-        if (resolution.disposition == RangeDisposition.UNSATISFIABLE) {
-            response.header(HttpHeaders.ContentRange, "bytes */$total")
-            respond(HttpStatusCode.RequestedRangeNotSatisfiable)
-            return
-        }
-
-        val contentType = target.contentType
-            ?.let { raw -> runCatching { ContentType.parse(raw) }.getOrNull() }
-            ?: ContentType.Application.OctetStream
-        response.header(HttpHeaders.AcceptRanges, "bytes")
-
-        // 服务器没给长度：无法承诺 Range，只能整文件透传（仍会写进缓存）
-        if (total <= 0L) {
-            serveUnknownLength(key, target, contentType, head)
-            return
-        }
-
-        val range = resolution.range ?: RequestedRange(0L, total - 1)
-        val isPartial = resolution.disposition == RangeDisposition.SATISFIABLE
-
-        // 远端文件被替换成更小的文件时，旧缓存前缀比新文件还长，必须重建
-        cache.ensureConsistent(key, total)
-        cache.touch(key, total)
-
-        if (isPartial) {
-            response.header(
-                HttpHeaders.ContentRange,
-                "bytes ${range.start}-${range.endInclusive}/$total",
-            )
-        }
-
-        if (head) {
-            // HEAD 只需要元信息；不触发下载
-            response.header(HttpHeaders.ContentLength, range.length)
-            respond(if (isPartial) HttpStatusCode.PartialContent else HttpStatusCode.OK)
-            return
-        }
-
-        // 先确认"这段能拿到"或"上游确实失败了"，再决定状态码：
-        // 先回 206 再截断，播放器只能看到一个模糊的 Source error。
-        val entry = acquireForRead(key, target)
+        var total = target.totalSize.takeIf { it > 0 } ?: cache.completeSize(key) ?: 0L
+        var reader: Download? = null
         try {
-            if (!awaitRangeReady(key, range.start, entry)) {
+            // VLC 根据第一次 GET 的响应决定能否拖动。复用正在进行的下载，拿到响应头即可，
+            // 不为探测长度额外发请求，也不用等到整首下载结束。HEAD 保持只读。
+            if (!head && total <= 0) {
+                val download = acquireForRead(key, target)
+                reader = download
+                total = withTimeoutOrNull(FIRST_BYTE_TIMEOUT_MILLIS) { download.responseSize.await() } ?: 0L
+            }
+
+            val resolution = RangeHeader.resolve(request.headers[HttpHeaders.Range], total)
+            if (resolution.disposition == RangeDisposition.UNSATISFIABLE) {
+                response.header(HttpHeaders.ContentRange, "bytes */$total")
+                respond(HttpStatusCode.RequestedRangeNotSatisfiable)
+                return
+            }
+            val range = resolution.range ?: if (total > 0) RequestedRange(0L, total - 1) else null
+            val status = if (resolution.disposition == RangeDisposition.SATISFIABLE) {
+                HttpStatusCode.PartialContent
+            } else HttpStatusCode.OK
+
+            if (range != null) {
+                cache.ensureConsistent(key, total)
+                cache.touch(key, total)
+                response.header(HttpHeaders.AcceptRanges, "bytes")
+                if (head) response.header(HttpHeaders.ContentLength, range.length)
+            }
+            val entry = if (head) null else reader ?: acquireForRead(key, target).also { reader = it }
+            if (entry != null && !awaitRangeReady(key, range?.start ?: 0L, entry)) {
                 respond(upstreamStatusOf(entry.error))
                 return
             }
-            respondBytesWriter(
-                contentType = contentType,
-                status = if (isPartial) HttpStatusCode.PartialContent else HttpStatusCode.OK,
-                contentLength = range.length,
-            ) {
-                serveRange(key, range, entry, this)
+            if (resolution.range != null) {
+                response.header(HttpHeaders.ContentRange, "bytes ${resolution.range.start}-${resolution.range.endInclusive}/$total")
             }
-        } finally {
-            releaseForRead(entry)
-        }
-    }
-
-    private suspend fun ApplicationCall.serveUnknownLength(
-        key: String,
-        target: UpstreamTarget,
-        contentType: ContentType,
-        head: Boolean,
-    ) {
-        if (head) {
-            respond(HttpStatusCode.OK)
-            return
-        }
-        val entry = acquireForRead(key, target)
-        try {
-            if (!awaitRangeReady(key, start = 0L, entry = entry)) {
-                respond(upstreamStatusOf(entry.error))
+            if (entry == null) {
+                respond(status)
                 return
             }
-            respondBytesWriter(contentType = contentType, status = HttpStatusCode.OK) {
-                streamFromCache(
-                    key = key,
-                    range = 0L..Long.MAX_VALUE,
-                    download = entry.job,
-                    channel = this,
-                )
+            val contentType = target.contentType
+                ?.let { raw -> runCatching { ContentType.parse(raw) }.getOrNull() }
+                ?: ContentType.Application.OctetStream
+            respondBytesWriter(contentType = contentType, status = status, contentLength = range?.length) {
+                if (range != null) {
+                    serveRange(key, range, entry, this)
+                } else {
+                    streamFromCache(key, 0L..Long.MAX_VALUE, entry.job, this)
+                }
             }
         } finally {
-            releaseForRead(entry)
+            reader?.let { releaseForRead(it) }
         }
     }
 
