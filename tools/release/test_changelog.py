@@ -23,10 +23,33 @@ DAY = date(2026, 12, 24)
 
 
 def pending(text, tag="Windows"):
-    return text.replace("[Unreleased]", f"[Unreleased]\n\n### 新功能\n- [{tag}] 显示歌词")
+    return text.replace("[Unreleased]", f"[Unreleased]\n\n### 更新简报\n\n播放时可查看歌词。\n\n### 新功能\n- [{tag}] 显示歌词")
 
 
 class ChangelogTest(unittest.TestCase):
+    def test_summary_is_archived_per_version_and_cannot_replace_notes(self):
+        first = prepare(pending(BASE), "1.0.1", DAY)
+        entries = parse(pending(first).replace("播放时可查看歌词。", "歌词随播放滚动。", 1))
+        self.assertEqual(metadata(entries, "1.0.1")["summary"], "播放时可查看歌词。")
+        self.assertNotIn("summary", metadata(entries, "1.0.0"))
+        with self.assertRaisesRegex(ReleaseError, "归档"):
+            check_changes(first, first.replace("播放时", "暂停时"), ["CHANGELOG.md"])
+        with self.assertRaisesRegex(ReleaseError, "产品代码"):
+            check_changes(pending(BASE), pending(BASE).replace("播放时", "暂停时"), ["app/src/main/A.kt"])
+
+    def test_summary_validation(self):
+        summary = "### 更新简报\n\n播放时可查看歌词。"
+        old = pending(BASE).replace(summary, "")
+        check_changes(old, pending(BASE), ["CHANGELOG.md"])
+        for invalid in ("", "### 更新简报", summary + "\n第二段", summary + "\n" + summary,
+                        "### 更新简报\n- [All] 一条明细", "### 更新简报\n" + "歌" * 161):
+            with self.subTest(invalid=invalid), self.assertRaises(ReleaseError):
+                prepare(pending(BASE).replace(summary, invalid), "1.0.1", DAY)
+        for text in (BASE.replace("[Unreleased]", "[Unreleased]\n\n" + summary),
+                     old.replace("显示歌词", "显示歌词\n\n" + summary), old):
+            with self.assertRaises(ReleaseError):
+                check_changes(BASE, text, ["CHANGELOG.md"])
+
     def test_platforms(self):
         self.assertEqual(platforms("Android, Windows"), ["windows", "android"])
         self.assertEqual(platforms("Desktop, iOS"), ["windows", "macos", "linux", "ios"])

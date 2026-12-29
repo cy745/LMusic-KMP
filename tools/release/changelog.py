@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BUILD_ZONE = timezone(timedelta(hours=8))
 TITLE = "# 更新日志"
 PENDING = "## [Unreleased]"
+SUMMARY = "### 更新简报"
 PLATFORMS = ("Windows", "macOS", "Linux", "Android", "iOS", "Web")
 GROUPS = {"Desktop": PLATFORMS[:3], "Mobile": PLATFORMS[3:5], "All": PLATFORMS}
 FIELDS = {"新功能": "features", "调整": "changes", "问题修复": "fixes"}
@@ -45,7 +46,7 @@ def platforms(tags):
     return [name.lower() for name in PLATFORMS if name in chosen]
 
 
-def parse(text):
+def parse(text, *, require_summary=False):
     """Validate the entire file, including the unpublished section."""
     lines = text.splitlines()
     if lines[:3] != [TITLE, "", PENDING]:
@@ -54,21 +55,31 @@ def parse(text):
     notes = {}
     field = None
     previous = None
+    summary = None
     for line_no, line in enumerate(lines[3:] + [None], 4):
         if line == "":
             continue
         where = f"CHANGELOG.md:{line_no}"
         if line is None or line.startswith("#"):
+            if summary == "":
+                raise ReleaseError(f"{where} 更新简报不能为空")
             if field and not notes[field]:
                 raise ReleaseError(f"{where} 上一分类无内容")
+            if line == SUMMARY:
+                if notes or summary is not None:
+                    raise ReleaseError(f"{where} 更新简报只能在分类前出现一次")
+                summary = ""
+                continue
             if line is not None and line.startswith("### "):
                 field = FIELDS.get(line[4:])
                 if not field or field in notes:
                     raise ReleaseError(f"{where} 分类错误或重复")
                 notes[field] = []
                 continue
-            if previous and not notes:
+            if (previous or summary is not None) and not notes:
                 raise ReleaseError(f"{where} 上一版本没有条目")
+            if require_summary and not previous and notes and summary is None:
+                raise ReleaseError(f"{where} 请在 Unreleased 分类前添加 {SUMMARY}")
             if line is None:
                 break
             match = HEADER.fullmatch(line)
@@ -87,7 +98,14 @@ def parse(text):
                 raise ReleaseError(f"{where} 版本号与构建号必须严格降序")
             notes = {}
             entries[version] = dict(version=version, date=day, build=build, changelog=notes)
-            previous, field = version, None
+            previous, field, summary = version, None, None
+            continue
+        if summary == "":
+            if line != line.strip() or line.startswith(("- ", "* ", "+ ", "> ")) or len(line.encode("utf-16-le")) > 320:
+                raise ReleaseError(f"{where} 更新简报应为一段纯文本，最多 160 个 UTF-16 单元")
+            summary = line
+            if previous:
+                entries[previous]["summary"] = summary
             continue
         match = re.fullmatch(r"- \[([^\]]+)\] (\S(?:.*\S)?)", line)
         if not field or not match:
@@ -157,7 +175,7 @@ def metadata(entries, version, snapshot=None):
 
 
 def prepare(text, version, today, minimum=0):
-    releases = parse(text)
+    releases = parse(text, require_summary=True)
     if len(version) > 48 or not re.fullmatch(VERSION, version):
         raise ReleaseError("版本格式应为 1.2.3 或 1.2.3-beta.1")
     first = next(iter(releases.values()))
@@ -185,7 +203,7 @@ def check_changes(before, after, paths, reason=""):
     if before.startswith("## [1.0.0] - "):
         # Import the original Windows-only archive without allowing edits to its contents.
         before = f"{TITLE}\n\n{PENDING}\n\n" + re.sub(r"(?m)^- ", "- [Windows] ", before)
-    old, new = parse(before) if before else {}, parse(after)
+    old, new = parse(before) if before else {}, parse(after, require_summary=True)
     if any(new.get(v) != release for v, release in old.items()):
         raise ReleaseError("不能改写或删除已归档版本")
     if old and any(new[v]["build"] <= next(iter(old.values()))["build"] for v in new.keys() - old.keys()):
@@ -234,7 +252,7 @@ def main():
     elif args.metadata:
         print(dump_json(metadata(parse(text), args.metadata)))
     else:
-        entries = parse(text)
+        entries = parse(text, require_summary=True)
         for version in entries:
             metadata(entries, version)
         if args.base:

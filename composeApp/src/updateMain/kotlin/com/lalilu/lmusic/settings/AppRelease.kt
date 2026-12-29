@@ -29,6 +29,7 @@ internal data class AppRelease(
     val fixes: List<String>,
     val lastAffectedBuild: Int = build,
     val cloudflare: String? = null,
+    val summary: String? = null,
 )
 
 private const val RELEASE_ASSET_HOST = "release-assets.githubusercontent.com"
@@ -119,6 +120,8 @@ private fun readRelease(
         features = notes("features"),
         changes = notes("changes"),
         fixes = notes("fixes"),
+        summary = (obj["summary"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?.trim()?.takeIf { it.length in 1..160 && '\n' !in it && '\r' !in it },
     )
 }
 

@@ -44,6 +44,8 @@ def sha256(path):
 
 def notes(info):
     lines = [f"LMusic {info['version']} · {info['date']}"]
+    if info.get("summary"):
+        lines.extend(["", info["summary"]])
     for title, field in FIELDS.items():
         items = info["changelog"][field]
         if items:

@@ -70,6 +70,10 @@ export function stableRelease(data, mirror = true) {
   return {
     items,
     groups,
+    summary:
+      typeof data.summary === "string" && /^[^\r\n]{1,160}$/.test(data.summary)
+        ? data.summary.trim()
+        : "",
     version,
     date: date.replace(/-/, " 年 ").replace(/-/, " 月 ") + " 日",
   };

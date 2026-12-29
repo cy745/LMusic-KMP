@@ -22,6 +22,16 @@ private fun manifest() = """
 
 class WindowsUpdateTest {
     @Test
+    fun releaseSummaryIsOptionalAndDoesNotChangePlatformNotes() {
+        val original = parseManifest(manifest(), "stable", CDN)
+        assertNull(original.summary)
+        val text = "桌面端可在播放队列里搜歌。"
+        val json = manifest().replaceFirst("{", """{"summary":"$text",""")
+        assertEquals(original.copy(summary = text), parseManifest(json, "stable", CDN))
+        assertEquals(original, parseManifest(json.replace(text, "字".repeat(161)), "stable", CDN))
+    }
+
+    @Test
     fun androidRequiresItsOwnApkAndOnlyOffersRelevantChanges() {
         val apk = "LMusic-1.0.2-Android.apk"
         val json = manifest().replace("windows-x64-update", "android").replace(ZIP, apk)

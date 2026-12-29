@@ -51,6 +51,14 @@ class DistributionTest(unittest.TestCase):
     def bundle(self):
         return assemble(self.info, self.source, self.out, ORIGIN)
 
+    def test_summary_precedes_details_in_published_notes(self):
+        summary = "可以从上次的位置继续播放。"
+        self.prepare(latest(LOG.replace("### 调整", f"### 更新简报\n\n{summary}\n\n### 调整")))
+        self.bundle()
+        self.assertEqual(json.loads((self.out / "latest.json").read_bytes())["summary"], summary)
+        notes = (self.out / "notes.md").read_text("utf8")
+        self.assertLess(notes.index(summary), notes.index("### 调整"))
+
     def test_dual_downloads_and_scope(self):
         (self.source / "android/extra").write_bytes(b"ignored")
         info = self.bundle()

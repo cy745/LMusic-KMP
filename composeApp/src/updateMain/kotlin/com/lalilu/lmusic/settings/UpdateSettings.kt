@@ -390,8 +390,12 @@ private fun ReleaseNotes(release: AppRelease?, narrow: Boolean, short: Boolean) 
     val features = release.features.filter { it.isNotBlank() }
     val changes = release.changes.filter { it.isNotBlank() }
     val fixes = release.fixes.filter { it.isNotBlank() }
-    if (features.isEmpty() && changes.isEmpty() && fixes.isEmpty()) return
+    if (release.summary == null && features.isEmpty() && changes.isEmpty() && fixes.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(top = spacing), verticalArrangement = Arrangement.spacedBy(spacing)) {
+        release.summary?.let {
+            Text(it, fontSize = if (narrow || short) 14.sp else 16.sp, lineHeight = 24.sp,
+                color = MaterialTheme.colorScheme.onBackground)
+        }
         if (features.isNotEmpty()) NoteGroup("新功能", if (dark) Color(0xffffbb90) else Color(0xff934700), narrow, short, features)
         if (changes.isNotEmpty()) NoteGroup("调整", if (dark) Color(0xffcbb9ff) else Color(0xff6140a2), narrow, short, changes)
         if (fixes.isNotEmpty()) NoteGroup("问题修复", if (dark) Color(0xff92dec4) else Color(0xff00664e), narrow, short, fixes)

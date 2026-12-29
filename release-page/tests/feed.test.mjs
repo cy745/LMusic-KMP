@@ -35,6 +35,16 @@ const snapshot = {
     { name: "partial.exe", size: 0, state: "starter" },
   ],
 };
+test("release summary is optional and independent of note groups", () => {
+  const summary = "播放时可查看歌词。";
+  const legacy = stableRelease(stable);
+  assert.equal(legacy.summary, "");
+  assert.deepEqual(stableRelease({ ...stable, summary }), { ...legacy, summary });
+  for (const invalid of [123, "a\nb", "字".repeat(161)]) {
+    assert.deepEqual(stableRelease({ ...stable, summary: invalid }), legacy);
+  }
+});
+
 test("stable shows only available installers and populated note groups", async () => {
   const { release } = await loadRelease(false, async (url) => {
     assert.equal(url, "https://lmusic.lalilu.cn/stable/latest.json");
