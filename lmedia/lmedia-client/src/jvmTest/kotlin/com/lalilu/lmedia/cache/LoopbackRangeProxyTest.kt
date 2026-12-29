@@ -331,6 +331,28 @@ class LoopbackRangeProxyTest {
     }
 
     @Test
+    fun `stop waits for a stalled writer before another proxy resumes`() = runTest {
+        val root = Files.createTempDirectory("lmusic-proxy-stop").toString()
+        val gate = CompletableDeferred<Unit>()
+        upstreamFake = FakeBackend(payload).also {
+            it.blockAfterBytes = 100
+            it.gate = gate
+        }
+        proxy = LoopbackRangeProxy(MediaCacheStore(root, json, "test"), upstreamFake)
+        try {
+            assertContentEquals(payload.copyOf(100), get("${proxy.start()}/audio/testkey", "bytes=0-99").body)
+            proxy.stop()
+            assertTrue(upstreamFake.leftGate.isCompleted, "写入任务必须在 stop 返回前退出")
+        } finally {
+            gate.complete(Unit)
+        }
+        val next = FakeBackend(payload)
+        proxy = LoopbackRangeProxy(MediaCacheStore(root, json, "test"), next)
+        assertContentEquals(payload, get("${proxy.start()}/audio/testkey", "bytes=0-").body)
+        assertEquals(100L, next.fetched.single().first)
+    }
+
+    @Test
     fun `evicts the least recently used track once the cache exceeds the quota`() = runTest {
         val first = ByteArray(600) { index -> (index % 97).toByte() }
         val second = ByteArray(600) { index -> (index % 89).toByte() }
@@ -417,6 +439,7 @@ class LoopbackRangeProxyTest {
         /** 吐够这么多字节后卡住，用来模拟"后台正在下载同一首"的时序。 */
         var blockAfterBytes = Long.MAX_VALUE
         var gate: CompletableDeferred<Unit>? = null
+        val leftGate = CompletableDeferred<Unit>()
         private val entered = CompletableDeferred<Unit>()
 
         suspend fun awaitEntered() = entered.await()
@@ -446,7 +469,13 @@ class LoopbackRangeProxyTest {
             val last = (endInclusive ?: (payload.size - 1L)).coerceAtMost(payload.size - 1L)
             var position = start
             while (position <= last) {
-                if (position >= start + blockAfterBytes) gate?.await()
+                if (position - start >= blockAfterBytes) {
+                    try {
+                        gate?.await()
+                    } finally {
+                        leftGate.complete(Unit)
+                    }
+                }
                 val untilGate = if (position == start) blockAfterBytes else Long.MAX_VALUE
                 val size = minOf(4096L, last - position + 1L, untilGate).toInt()
                 onChunk(payload.copyOfRange(position.toInt(), position.toInt() + size))

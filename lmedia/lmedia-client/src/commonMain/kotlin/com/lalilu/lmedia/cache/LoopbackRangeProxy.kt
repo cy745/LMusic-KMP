@@ -32,6 +32,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -119,7 +121,9 @@ internal class LoopbackRangeProxy(
      * 以前播放要等整首下完才拿到锁，慢速源上这就是播放器 8 秒读超时的直接原因。
      * 任务跑在自己的作用域里，不与调用方的 Job 绑定：调用方被取消不该中断已经开始的下载。
      */
-    private val downloadScope = CoroutineScope(
+    private var downloadScope = newDownloadScope()
+
+    private fun newDownloadScope() = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, throwable ->
             // 兜底：下载任务里的任何漏网异常都不允许掀掉整个进程
             logger.w(messageString = "补缓存任务异常：${throwable.message}", throwable = throwable)
@@ -158,6 +162,9 @@ internal class LoopbackRangeProxy(
     /** 启动代理并返回基地址；重复调用返回同一地址。 */
     suspend fun start(): String {
         baseUrl?.let { return it }
+        downloadsGuard.withLock {
+            if (!downloadScope.isActive) downloadScope = newDownloadScope()
+        }
         cache.ensureReady()
 
         val started = embeddedServer(CIO, port = 0, host = LOOPBACK) { proxyModule() }
@@ -168,7 +175,11 @@ internal class LoopbackRangeProxy(
     }
 
     suspend fun stop() {
+        // 下载独立于 HTTP 请求。等写句柄全部关闭，下一次启动才可从同一前缀续传。
+        // join 期间不能持有 downloadsGuard，任务的 finally 也会申请这把锁。
+        downloadScope.coroutineContext.job.cancelAndJoin()
         server?.stopSuspend()
+        downloadsGuard.withLock { downloads.clear() }
         server = null
         baseUrl = null
         cache.persistUsage()
@@ -229,6 +240,7 @@ internal class LoopbackRangeProxy(
         target: UpstreamTarget,
         prefetch: Boolean = false,
     ): Download = downloadsGuard.withLock {
+        if (!downloadScope.isActive) throw CancellationException("缓存代理已停止")
         downloads[key]?.takeIf { it.job.isActive }?.let { return@withLock it }
 
         // 任务体要读到自己这条记录（记录失败原因 / 结束时把自己从表里摘掉），
