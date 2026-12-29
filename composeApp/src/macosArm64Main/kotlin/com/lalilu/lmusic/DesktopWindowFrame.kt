@@ -29,7 +29,7 @@ import platform.Foundation.NSNotificationCenter
 import sdl3.SDL_GetPointerProperty
 import sdl3.SDL_GetWindowProperties
 
-private fun ComposeNativeWindow.cocoaWindow(): NSWindow? {
+internal fun ComposeNativeWindow.cocoaWindow(): NSWindow? {
     val handle = rawSdlHandles().window ?: return null
     val properties = SDL_GetWindowProperties(handle.reinterpret())
     val pointer = SDL_GetPointerProperty(properties, "SDL.window.cocoa.window", null) ?: return null

@@ -6,10 +6,27 @@ import com.compose.sdl.ComposeNativeWindow
 import com.compose.sdl.GpuMode
 import com.lalilu.lmusic.status.*
 import kotlinx.cinterop.*
+import platform.AppKit.NSColor
+import platform.AppKit.NSWindow
 
 internal fun panelScale(display: UInt) = 1f
 internal fun panelGpu() = GpuMode.Auto
-internal fun configurePanel(window: ComposeNativeWindow) = lm_status_activate()
+internal fun configurePanel(window: ComposeNativeWindow) {
+    window.cocoaWindow()?.configureTrayCorners()
+    lm_status_activate()
+}
+
+internal fun NSWindow.configureTrayCorners() {
+    setOpaque(false)
+    backgroundColor = NSColor.clearColor
+    val view = contentView ?: return
+    // Clip the entire SDL surface, including opaque Metal frames. AppKit uses points on Retina too.
+    view.wantsLayer = true
+    view.layer?.apply {
+        cornerRadius = view.bounds.useContents { size.width } * TRAY_CORNER_RADIUS / TRAY_PANEL_WIDTH
+        masksToBounds = true
+    }
+}
 
 internal fun createTrayIcon(window: ComposeNativeWindow, tray: DesktopTray): TrayIcon = object : TrayIcon {
     private val ref = StableRef.create(tray)

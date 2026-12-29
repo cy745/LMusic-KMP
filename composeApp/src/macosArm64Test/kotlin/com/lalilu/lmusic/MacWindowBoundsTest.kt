@@ -15,8 +15,35 @@ import platform.AppKit.*
 import platform.CoreGraphics.CGRectMake
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class MacWindowBoundsTest {
+    @Test
+    fun trayClipsTheNativeSurfaceInPointsAtFullAndReducedSize() {
+        NSApplication.sharedApplication
+        for (scale in listOf(1.0, 0.5)) {
+            val panel = NSWindow(
+                contentRect = CGRectMake(0.0, 0.0, 310.0 * scale, 366.0 * scale),
+                styleMask = NSWindowStyleMaskBorderless,
+                backing = NSBackingStoreBuffered,
+                defer = false,
+            )
+            panel.setReleasedWhenClosed(false)
+            try {
+                panel.configureTrayCorners()
+                assertFalse(panel.isOpaque())
+                assertEquals(0.0, panel.backgroundColor?.alphaComponent)
+                val layer = assertNotNull(panel.contentView?.layer)
+                assertTrue(layer.masksToBounds)
+                assertEquals(17.0 * scale, layer.cornerRadius)
+            } finally {
+                panel.close()
+            }
+        }
+    }
+
     @Test
     fun attachedSidebarReadsTheCurrentTitleInsetAcrossScaleAndFullscreenChanges() {
         val parent = object : PlatformWindowInsets {

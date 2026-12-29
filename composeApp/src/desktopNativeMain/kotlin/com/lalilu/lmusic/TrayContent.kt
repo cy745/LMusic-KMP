@@ -117,7 +117,7 @@ internal fun TrayContent(tray: DesktopTray) {
     val id = song?.playbackId
     val art = tray.artwork?.takeIf { it.id == id }
     val colors = art?.palette ?: trayPalette(DefaultSeed)
-    val shape = RoundedCornerShape(17.dp)
+    val shape = RoundedCornerShape(TRAY_CORNER_RADIUS.dp)
     var submenu by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().clip(shape).background(colors.background)
